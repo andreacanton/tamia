@@ -20,6 +20,8 @@ bun run dev            # server (watch) and Vite dev server; needs DATABASE_PATH
 bun run build          # build the PWA into web/dist
 bun run start          # run the server (serves web/dist if built)
 bun run db:migrate     # apply pending migrations to DATABASE_PATH
+bun run import <export.json>   # Keep import, first pass: writes data/keep-review.json, prints counts only
+bun run import --apply data/keep-review.json --author <login> [--replace]   # second pass, needs DATABASE_PATH
 bun run test:e2e       # Playwright end-to-end test (builds web, temp DB, free port)
 scripts/update.sh      # on the Pi: fast-forward to origin/main, rebuild and restart if changed
 docker compose up -d --build   # build the image from the clone and run it (host network)

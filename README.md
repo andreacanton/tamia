@@ -172,6 +172,12 @@ What the parser does:
 3. "max X" becomes a threshold, following the [threshold rules](#thresholds).
 4. Text that cannot be parsed goes into the item's note.
 
+Steps, from the repo root, with the export placed in `data/`:
+
+1. `bun run import data/<export>.json` writes `data/keep-review.json` and prints counts (lines, parsed, partial, unparsed, stores, prices).
+2. Edit the review file by hand. Every entry keeps the original `text`; `status` is informational. Fix or remove entries with an empty `name` (unparsed lines, whose text is in `note`), set `state` to `reminder` for non-grocery lines, assign a `store` to prices that have none (prices without store are skipped), and adjust `observedOn` if needed (default: the note's last edit day).
+3. With `DATABASE_PATH` set: `bun run import --apply data/keep-review.json --author <tailscale-login>`. Open clients pick the new events up on their next sync. Items and prices are created through the same domain rules as the app, as `keep-import` events, in one transaction. On a DB that already has items it refuses, unless `--replace` is given: existing items move to catalog and nothing is deleted.
+
 The script never prints note contents. The real export never enters git (see `CONTRIBUTING.md`). A one-off step outside the app is considered only if too many lines stay unparsed on the real export.
 
 ## MVP scope

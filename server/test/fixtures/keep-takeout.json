@@ -1,0 +1,15 @@
+{
+  "title": "Spesa",
+  "isTrashed": false,
+  "isArchived": false,
+  "userEditedTimestampUsec": 1767225600000000,
+  "listContent": [
+    { "text": "Biscotti Alfa [Marca X] 4,50 €/kg (Store A)", "isChecked": true },
+    { "text": "Olio Zeta 1.89€ al kg offerta (Store B)", "isChecked": true },
+    { "text": "Latte Beta", "isChecked": false },
+    { "text": "Succo Gamma max 9 €/l", "isChecked": false },
+    { "text": "Detersivo Delta € 3,20/l (Store A) 2,90 €/l (Store B)", "isChecked": true },
+    { "text": "Sarto Epsilon (Store C)", "isChecked": false },
+    { "text": "???", "isChecked": false }
+  ]
+}

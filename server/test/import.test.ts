@@ -1,0 +1,178 @@
+import { beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { priceKey, project } from "@tamia/domain";
+import { eventsAfter } from "../src/db/events.ts";
+import { openDb } from "../src/db/index.ts";
+import { runImport } from "../src/import/cli.ts";
+import { parseLine } from "../src/import/parse-line.ts";
+
+describe("parseLine", () => {
+  test("name only", () => {
+    expect(parseLine("Latte Beta")).toMatchObject({ name: "Latte Beta", brand: null, prices: [], threshold: null, note: "", status: "parsed" });
+  });
+
+  test("name, price, unit and store", () => {
+    const p = parseLine("Biscotti Alfa 4,50 €/kg (Store A)");
+    expect(p).toMatchObject({ name: "Biscotti Alfa", unit: "kg", status: "parsed", prices: [{ store: "Store A", cents: 450, offer: false }] });
+  });
+
+  test("brand in square brackets", () => {
+    expect(parseLine("Biscotti [Marca X] 4,50 €/kg (Store A)")).toMatchObject({ name: "Biscotti", brand: "Marca X" });
+  });
+
+  test("euro before or after, comma or dot decimals, al kg", () => {
+    expect(parseLine("Pane € 1,89/kg (Store A)").prices[0]).toMatchObject({ cents: 189 });
+    expect(parseLine("Pane 1.89€ al kg (Store A)")).toMatchObject({ unit: "kg", prices: [{ cents: 189 }] });
+  });
+
+  test("units /l, /lt, /pz and cad", () => {
+    expect(parseLine("Succo 1,20 €/lt (Store A)").unit).toBe("l");
+    expect(parseLine("Succo 1,20 €/l (Store A)").unit).toBe("l");
+    expect(parseLine("Uova 0,30 €/pz (Store A)").unit).toBe("piece");
+    expect(parseLine("Uova 0,30 € cad (Store A)").unit).toBe("piece");
+  });
+
+  test("offerta sets the offer flag", () => {
+    expect(parseLine("Olio 5,00 €/l offerta (Store A)").prices[0]).toMatchObject({ offer: true });
+  });
+
+  test("max with the item's unit becomes the threshold", () => {
+    expect(parseLine("Succo max 9 €/l")).toMatchObject({ name: "Succo", unit: "l", threshold: 900, status: "parsed" });
+    expect(parseLine("Succo 1,20 €/l (Store A) max 9 €/l")).toMatchObject({ threshold: 900, prices: [{ cents: 120 }] });
+  });
+
+  test("max with a different unit goes to the note", () => {
+    expect(parseLine("Uova 0,30 €/pz (Store A) max 5 €/kg")).toMatchObject({ threshold: null, note: "max 5 €/kg", status: "partial" });
+  });
+
+  test("two stores on one line", () => {
+    const p = parseLine("Detersivo € 3,20/l (Store A) 2,90 €/l (Store B)");
+    expect(p.name).toBe("Detersivo");
+    expect(p.prices).toEqual([
+      { store: "Store A", cents: 320, offer: false },
+      { store: "Store B", cents: 290, offer: false },
+    ]);
+  });
+
+  test("a quantity in the name is not a price", () => {
+    expect(parseLine("Pasta 500 g 1,29 € (Store A)")).toMatchObject({ name: "Pasta 500 g", prices: [{ cents: 129 }] });
+  });
+
+  test("price with no unit is partial", () => {
+    expect(parseLine("Pane 1,50 € (Store A)").status).toBe("partial");
+  });
+
+  test("garbage is unparsed and kept in the note", () => {
+    expect(parseLine("???")).toMatchObject({ name: "", note: "???", status: "unparsed" });
+  });
+});
+
+const FIXTURE = join(import.meta.dir, "fixtures/keep-takeout.json");
+const NAMES = ["Biscotti", "Olio", "Latte", "Succo", "Detersivo", "Sarto", "Store A"];
+
+let dir: string;
+let review: string;
+let dbPath: string;
+const run = (args: string[]) => {
+  const lines: string[] = [];
+  const code = runImport(args, { DATABASE_PATH: dbPath }, (t) => lines.push(t), new Date("2026-02-02T00:00:00Z"));
+  return { code, output: lines.join("\n") };
+};
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "keep-import-"));
+  review = join(dir, "review.json");
+  dbPath = join(dir, "t.db");
+});
+
+describe("first pass", () => {
+  test("writes the review file and prints counts only", () => {
+    const { code, output } = run([FIXTURE, "--out", review]);
+    expect(code).toBe(0);
+    expect(output).toBe("lines: 7\nparsed: 5\npartial: 1\nunparsed: 1\nstores: 3\nprices: 4");
+    for (const name of NAMES) expect(output).not.toContain(name);
+    const file = JSON.parse(readFileSync(review, "utf8"));
+    expect(file.observedOn).toBe("2026-01-01");
+    expect(file.entries[0]).toMatchObject({ text: expect.any(String), name: "Biscotti Alfa", state: "catalog", brand: "Marca X" });
+    expect(file.entries[3]).toMatchObject({ state: "watchlist", threshold: 900 });
+    expect(file.entries[2]).toMatchObject({ state: "needed" });
+  });
+
+  test("an invalid file prints no content", () => {
+    writeFileSync(review, '{"secret": nope');
+    const { code, output } = run([review, "--out", join(dir, "x.json")]);
+    expect(code).toBe(1);
+    expect(output).not.toContain("secret");
+  });
+});
+
+describe("--apply", () => {
+  const reviewed = () => {
+    run([FIXTURE, "--out", review]);
+    const file = JSON.parse(readFileSync(review, "utf8"));
+    file.entries[6].name = "Rubrica Eta";
+    file.entries[5].state = "reminder";
+    writeFileSync(review, JSON.stringify(file));
+  };
+  const state = () => {
+    const db = openDb(dbPath);
+    const { events } = eventsAfter(db, 0, 10_000);
+    db.close();
+    return { events, state: project(events) };
+  };
+  const byName = (s: ReturnType<typeof state>["state"], name: string) => [...s.items.values()].find((i) => i.name === name)!;
+
+  test("refuses an unreviewed file with an unnamed entry", () => {
+    run([FIXTURE, "--out", review]);
+    const { code, output } = run(["--apply", review, "--author", "marta@example.com"]);
+    expect(code).toBe(1);
+    expect(output).toContain("entry 6");
+  });
+
+  test("creates items, places and prices", () => {
+    reviewed();
+    const { code, output } = run(["--apply", review, "--author", "marta@example.com"]);
+    expect(code).toBe(0);
+    expect(output).toBe("items: 7\nplaces: 3\nprices: 4\npricesSkipped: 0\nmoved: 0");
+    const { events, state: s } = state();
+    expect(events.every((e) => e.clientId === "keep-import" && e.author === "marta@example.com")).toBe(true);
+    const oil = byName(s, "Olio Zeta");
+    expect(oil).toMatchObject({ state: "catalog", unit: "kg" });
+    const storeB = [...s.places.values()].find((p) => p.name === "Store B")!;
+    expect(s.prices.get(priceKey(oil.id, storeB.id))).toEqual({ cents: 189, observedOn: "2026-01-01", offer: true });
+    expect(byName(s, "Succo Gamma")).toMatchObject({ state: "watchlist", unit: "l", threshold: 900 });
+    expect(byName(s, "Biscotti Alfa").brand).toBe("Marca X");
+    const tailor = byName(s, "Sarto Epsilon");
+    expect(tailor.state).toBe("reminder");
+    expect(s.places.get(tailor.placeId!)).toMatchObject({ name: "Store C", kind: "other", position: null });
+  });
+
+  test("a second apply without --replace is refused", () => {
+    reviewed();
+    run(["--apply", review, "--author", "marta@example.com"]);
+    const before = state().events.length;
+    const { code, output } = run(["--apply", review, "--author", "marta@example.com"]);
+    expect(code).toBe(1);
+    expect(output).toContain("--replace");
+    expect(state().events.length).toBe(before);
+  });
+
+  test("--replace keeps previous items in the log, moved to catalog", () => {
+    reviewed();
+    run(["--apply", review, "--author", "marta@example.com"]);
+    const before = state().events.length;
+    const file = JSON.parse(readFileSync(review, "utf8"));
+    file.entries = [{ ...file.entries[2], name: "Pane Theta" }];
+    writeFileSync(review, JSON.stringify(file));
+    const { code, output } = run(["--apply", review, "--author", "marta@example.com", "--replace"]);
+    expect(code).toBe(0);
+    expect(output).toContain("moved: 4");
+    const { events, state: s } = state();
+    expect(events.length).toBeGreaterThan(before);
+    expect(s.items.size).toBe(8);
+    expect(byName(s, "Succo Gamma").state).toBe("catalog");
+    expect(byName(s, "Latte Beta").state).toBe("catalog");
+    expect(byName(s, "Pane Theta").state).toBe("needed");
+  });
+});

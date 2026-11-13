@@ -1,0 +1,259 @@
+import { parseEntry, thresholdFor } from "./entry.ts";
+import { DomainError } from "./errors.ts";
+import {
+  DEFAULT_RADIUS_M,
+  UNITS,
+  priceKey,
+  routeKey,
+  type DomainEvent,
+  type Entity,
+  type ItemFields,
+  type PlaceFields,
+  type PlaceKind,
+  type Position,
+} from "./model.ts";
+import { unitPrice, type QuantityUnit } from "./price.ts";
+import type { ItemState } from "./item-state.ts";
+import type { DomainState, Item, Place } from "./project.ts";
+import { normalizeText } from "./text.ts";
+
+export interface PlanContext {
+  now: number;
+  clientId: string;
+  newId(): string;
+}
+
+export type Intent =
+  | { type: "add"; text: string }
+  | { type: "setState"; itemId: string; state: ItemState }
+  | { type: "editItem"; itemId: string; fields: Partial<ItemFields> }
+  | { type: "check"; itemId: string }
+  | { type: "checkAt"; itemId: string; placeId: string; index: number }
+  | { type: "reorder"; placeId: string; itemId: string; beforeId: string | null; afterId: string | null }
+  | { type: "undo"; events: DomainEvent[] }
+  | { type: "addPlace"; name: string; kind: PlaceKind; position?: Position | null; radius?: number }
+  | { type: "editPlace"; placeId: string; fields: Partial<PlaceFields> }
+  | {
+      type: "setPrice";
+      itemId: string;
+      placeId: string;
+      amountCents: number;
+      quantity: number;
+      quantityUnit: QuantityUnit;
+      offer: boolean;
+      observedOn: string;
+    }
+  | { type: "clearPrice"; itemId: string; placeId: string };
+
+/** Weight of the learned route moves this much towards the new check index. */
+const EMA_ALPHA = 0.3;
+
+const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+/** Collects the events of one intent, filling in `prev` from the current state. */
+class Emitter {
+  readonly events: DomainEvent[] = [];
+  constructor(
+    private readonly state: DomainState,
+    private readonly ctx: PlanContext,
+  ) {}
+
+  set(entity: Entity, entityId: string, field: string, value: unknown): void {
+    const event: Record<string, unknown> = {
+      id: this.ctx.newId(),
+      entity,
+      entityId,
+      field,
+      value,
+      at: this.ctx.now,
+      clientId: this.ctx.clientId,
+    };
+    const prev = this.state.get(entity, entityId, field);
+    if (prev !== undefined) event.prev = prev;
+    this.events.push(event as DomainEvent);
+  }
+
+  /** Emits only when `value` differs from `current`. */
+  setIfChanged(entity: Entity, entityId: string, field: string, value: unknown, current: unknown): void {
+    if (!same(value, current)) this.set(entity, entityId, field, value);
+  }
+}
+
+function itemOf(state: DomainState, itemId: string): Item {
+  const item = state.items.get(itemId);
+  if (!item) throw new DomainError("Articolo non trovato.");
+  return item;
+}
+
+function placeOf(state: DomainState, placeId: string): Place {
+  const place = state.places.get(placeId);
+  if (!place) throw new DomainError("Posto non trovato.");
+  return place;
+}
+
+const cleanName = (name: unknown, message: string): string => {
+  if (typeof name !== "string" || name.trim() === "") throw new DomainError(message);
+  return name.trim().replace(/\s+/g, " ");
+};
+
+function checkEvents(state: DomainState, ctx: PlanContext, itemId: string): Emitter {
+  const item = itemOf(state, itemId);
+  const out = new Emitter(state, ctx);
+  if (item.state === "needed" || item.state === "reminder") out.set("item", itemId, "state", "catalog");
+  else if (item.state === "watchlist") out.set("item", itemId, "boughtAt", ctx.now);
+  return out;
+}
+
+function add(state: DomainState, ctx: PlanContext, text: string): DomainEvent[] {
+  const parsed = parseEntry(text);
+  const name = cleanName(parsed.name, "Scrivi il nome dell'articolo.");
+  const key = normalizeText(name);
+  const existing = [...state.items.values()].find((i) => normalizeText(i.name) === key);
+  const out = new Emitter(state, ctx);
+  if (existing) {
+    out.setIfChanged("item", existing.id, "state", "needed", existing.state);
+    if (parsed.threshold) {
+      const { threshold, note } = thresholdFor(existing, parsed.threshold);
+      if (threshold !== null) out.setIfChanged("item", existing.id, "threshold", threshold, existing.threshold);
+      out.setIfChanged("item", existing.id, "note", note, existing.note);
+    }
+    return out.events;
+  }
+  const id = ctx.newId();
+  const unit = parsed.threshold?.unit ?? "piece";
+  out.set("item", id, "name", name);
+  out.set("item", id, "brand", null);
+  out.set("item", id, "unit", unit);
+  out.set("item", id, "state", "needed");
+  out.set("item", id, "threshold", parsed.threshold?.cents ?? null);
+  out.set("item", id, "note", "");
+  return out.events;
+}
+
+function editItem(state: DomainState, ctx: PlanContext, itemId: string, fields: Partial<ItemFields>): DomainEvent[] {
+  const item = itemOf(state, itemId);
+  const out = new Emitter(state, ctx);
+  for (const [field, raw] of Object.entries(fields)) {
+    if (raw === undefined) continue;
+    let value: unknown = raw;
+    if (field === "name") value = cleanName(raw, "Il nome dell'articolo non può essere vuoto.");
+    if (field === "unit" && !UNITS.includes(raw as never)) throw new DomainError("Unità non valida.");
+    if (field === "placeId" && raw !== null) placeOf(state, raw as string);
+    out.setIfChanged("item", itemId, field, value, item[field as keyof ItemFields]);
+  }
+  return out.events;
+}
+
+function reorder(state: DomainState, ctx: PlanContext, i: Extract<Intent, { type: "reorder" }>): DomainEvent[] {
+  itemOf(state, i.itemId);
+  placeOf(state, i.placeId);
+  const weightOf = (id: string | null) => (id === null ? undefined : state.routes.get(routeKey(id, i.placeId)));
+  // beforeId is the neighbour that stays above (lower weight), afterId the one below (higher weight).
+  const lo = weightOf(i.beforeId);
+  const hi = weightOf(i.afterId);
+  const weight = lo !== undefined && hi !== undefined ? (lo + hi) / 2 : lo !== undefined ? lo + 1 : hi !== undefined ? hi - 1 : 0;
+  const out = new Emitter(state, ctx);
+  out.set("route", routeKey(i.itemId, i.placeId), "weight", weight);
+  return out.events;
+}
+
+function undo(state: DomainState, ctx: PlanContext, events: DomainEvent[]): DomainEvent[] {
+  // When one field was changed several times, only its oldest change is undone, so the field returns to where it started.
+  const ordered = [...events].sort((a, b) => a.at - b.at || (a.clientId < b.clientId ? -1 : a.clientId > b.clientId ? 1 : 0) || (a.id < b.id ? -1 : 1));
+  const seen = new Set<string>();
+  const out = new Emitter(state, ctx);
+  for (const e of ordered) {
+    const key = `${e.entity}\u0000${e.entityId}\u0000${e.field}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (e.prev !== undefined) out.set(e.entity, e.entityId, e.field, e.prev);
+    else if (e.entity === "item" && e.field === "state") out.set("item", e.entityId, "state", "catalog");
+  }
+  return out.events;
+}
+
+function addPlace(state: DomainState, ctx: PlanContext, i: Extract<Intent, { type: "addPlace" }>): DomainEvent[] {
+  const name = cleanName(i.name, "Scrivi il nome del posto.");
+  const radius = i.radius ?? DEFAULT_RADIUS_M;
+  checkRadius(radius);
+  const id = ctx.newId();
+  const out = new Emitter(state, ctx);
+  out.set("place", id, "name", name);
+  out.set("place", id, "kind", i.kind);
+  out.set("place", id, "position", i.position ? { lat: i.position.lat, lon: i.position.lon } : null);
+  out.set("place", id, "radius", radius);
+  return out.events;
+}
+
+function checkRadius(radius: number) {
+  if (!Number.isInteger(radius) || radius < 10 || radius > 5000) throw new DomainError("Il raggio deve essere tra 10 e 5000 metri.");
+}
+
+function editPlace(state: DomainState, ctx: PlanContext, placeId: string, fields: Partial<PlaceFields>): DomainEvent[] {
+  const place = placeOf(state, placeId);
+  const out = new Emitter(state, ctx);
+  for (const [field, raw] of Object.entries(fields)) {
+    if (raw === undefined) continue;
+    let value: unknown = raw;
+    if (field === "name") value = cleanName(raw, "Il nome del posto non può essere vuoto.");
+    if (field === "radius") checkRadius(raw as number);
+    if (field === "position" && raw) value = { lat: (raw as Position).lat, lon: (raw as Position).lon };
+    out.setIfChanged("place", placeId, field, value, place[field as keyof PlaceFields]);
+  }
+  return out.events;
+}
+
+function setPrice(state: DomainState, ctx: PlanContext, i: Extract<Intent, { type: "setPrice" }>): DomainEvent[] {
+  const item = itemOf(state, i.itemId);
+  placeOf(state, i.placeId);
+  const cents = unitPrice(i.amountCents, i.quantity, i.quantityUnit, item.unit);
+  if (cents === null) throw new DomainError("L'unità indicata non è compatibile con quella dell'articolo.");
+  const key = priceKey(i.itemId, i.placeId);
+  const out = new Emitter(state, ctx);
+  out.setIfChanged("price", key, "price", { cents, observedOn: i.observedOn, offer: i.offer }, state.prices.get(key) ?? null);
+  return out.events;
+}
+
+/** Turns a user action into the events that realise it, each carrying `prev` from the current state. */
+export function plan(state: DomainState, intent: Intent, ctx: PlanContext): DomainEvent[] {
+  switch (intent.type) {
+    case "add":
+      return add(state, ctx, intent.text);
+    case "setState": {
+      const item = itemOf(state, intent.itemId);
+      const out = new Emitter(state, ctx);
+      out.setIfChanged("item", item.id, "state", intent.state, item.state);
+      return out.events;
+    }
+    case "editItem":
+      return editItem(state, ctx, intent.itemId, intent.fields);
+    case "check":
+      return checkEvents(state, ctx, intent.itemId).events;
+    case "checkAt": {
+      placeOf(state, intent.placeId);
+      const out = checkEvents(state, ctx, intent.itemId);
+      const key = routeKey(intent.itemId, intent.placeId);
+      const old = state.routes.get(key);
+      out.set("route", key, "weight", old === undefined ? intent.index : EMA_ALPHA * intent.index + (1 - EMA_ALPHA) * old);
+      return out.events;
+    }
+    case "reorder":
+      return reorder(state, ctx, intent);
+    case "undo":
+      return undo(state, ctx, intent.events);
+    case "addPlace":
+      return addPlace(state, ctx, intent);
+    case "editPlace":
+      return editPlace(state, ctx, intent.placeId, intent.fields);
+    case "setPrice":
+      return setPrice(state, ctx, intent);
+    case "clearPrice": {
+      itemOf(state, intent.itemId);
+      placeOf(state, intent.placeId);
+      const key = priceKey(intent.itemId, intent.placeId);
+      const out = new Emitter(state, ctx);
+      if (state.prices.has(key)) out.set("price", key, "price", null);
+      return out.events;
+    }
+  }
+}

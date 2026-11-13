@@ -1,0 +1,114 @@
+import { DEFAULT_RADIUS_M, type DomainEvent, type Entity, type ItemFields, type PlaceFields, type PriceValue } from "./model.ts";
+
+export type Item = ItemFields & { id: string };
+export type Place = PlaceFields & { id: string };
+
+interface Slot {
+  entity: Entity;
+  entityId: string;
+  field: string;
+  value: unknown;
+  at: number;
+  clientId: string;
+  id: string;
+}
+
+/** True when `a` comes after `b` in the `(at, clientId, id)` order. */
+const wins = (a: Slot, b: Slot): boolean =>
+  a.at !== b.at ? a.at > b.at : a.clientId !== b.clientId ? a.clientId > b.clientId : a.id > b.id;
+
+const slotKey = (entity: string, entityId: string, field: string) => `${entity}\u0000${entityId}\u0000${field}`;
+
+/**
+ * The log projected into items, places, prices and routes. Immutable: `applyEvents` returns a new state.
+ * The per-field clocks stay private; only the current values are readable.
+ */
+export class DomainState {
+  static readonly empty = new DomainState(new Map());
+
+  readonly #slots: ReadonlyMap<string, Slot>;
+  readonly items: ReadonlyMap<string, Item>;
+  readonly places: ReadonlyMap<string, Place>;
+  /** Latest unit price by `priceKey(itemId, placeId)`. */
+  readonly prices: ReadonlyMap<string, PriceValue>;
+  /** Learned weight by `routeKey(itemId, placeId)`. */
+  readonly routes: ReadonlyMap<string, number>;
+
+  private constructor(slots: ReadonlyMap<string, Slot>) {
+    this.#slots = slots;
+    const groups: Record<Entity, Map<string, Record<string, unknown>>> = {
+      item: new Map(),
+      place: new Map(),
+      price: new Map(),
+      route: new Map(),
+    };
+    for (const slot of slots.values()) {
+      const group = groups[slot.entity];
+      const fields = group.get(slot.entityId) ?? {};
+      fields[slot.field] = slot.value;
+      group.set(slot.entityId, fields);
+    }
+    // Ids are sorted so that the maps do not depend on the order events arrived in.
+    const build = <T>(group: Map<string, Record<string, unknown>>, make: (id: string, f: Record<string, unknown>) => T | undefined) => {
+      const out = new Map<string, T>();
+      for (const id of [...group.keys()].sort()) {
+        const made = make(id, group.get(id)!);
+        if (made !== undefined) out.set(id, made);
+      }
+      return out;
+    };
+    this.items = build(groups.item, (id, f) =>
+      typeof f.name === "string"
+        ? {
+            id,
+            name: f.name,
+            brand: (f.brand as Item["brand"]) ?? null,
+            unit: (f.unit as Item["unit"]) ?? "piece",
+            state: (f.state as Item["state"]) ?? "catalog",
+            threshold: (f.threshold as number | null) ?? null,
+            placeId: (f.placeId as string | null) ?? null,
+            note: (f.note as string) ?? "",
+            boughtAt: (f.boughtAt as number | null) ?? null,
+          }
+        : undefined,
+    );
+    this.places = build(groups.place, (id, f) =>
+      typeof f.name === "string"
+        ? {
+            id,
+            name: f.name,
+            kind: (f.kind as Place["kind"]) ?? "store",
+            position: (f.position as Place["position"]) ?? null,
+            radius: (f.radius as number) ?? DEFAULT_RADIUS_M,
+          }
+        : undefined,
+    );
+    this.prices = build(groups.price, (_, f) => (f.price as PriceValue | null | undefined) ?? undefined);
+    this.routes = build(groups.route, (_, f) => (typeof f.weight === "number" ? f.weight : undefined));
+  }
+
+  /** Raw current value of a field, undefined when it has never been set. */
+  get(entity: Entity, entityId: string, field: string): unknown {
+    return this.#slots.get(slotKey(entity, entityId, field))?.value;
+  }
+
+  /** State after applying `events`; equal to projecting the union of all events. */
+  with(events: Iterable<DomainEvent>): DomainState {
+    let slots: Map<string, Slot> | undefined;
+    for (const e of events) {
+      const key = slotKey(e.entity, e.entityId, e.field);
+      const next: Slot = { entity: e.entity, entityId: e.entityId, field: e.field, value: e.value, at: e.at, clientId: e.clientId, id: e.id };
+      const current = (slots ?? this.#slots).get(key);
+      if (current && !wins(next, current)) continue;
+      slots ??= new Map(this.#slots);
+      slots.set(key, next);
+    }
+    return slots ? new DomainState(slots) : this;
+  }
+}
+
+/** Per-field last-write-wins projection: same result for any order and for duplicates. */
+export const project = (events: Iterable<DomainEvent>): DomainState => DomainState.empty.with(events);
+
+/** Incremental projection, equal to `project` of the union of the earlier and the new events. */
+export const applyEvents = (state: DomainState, events: Iterable<DomainEvent>): DomainState => state.with(events);

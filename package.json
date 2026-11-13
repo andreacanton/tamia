@@ -1,0 +1,24 @@
+{
+  "name": "tamia",
+  "private": true,
+  "workspaces": [
+    "server",
+    "web",
+    "domain"
+  ],
+  "scripts": {
+    "dev:server": "bun --watch server/src/index.ts",
+    "dev": "bun scripts/dev.ts",
+    "start": "bun server/src/index.ts",
+    "db:migrate": "bun server/src/db/migrate.ts",
+    "test": "bun test",
+    "typecheck": "tsc -p domain --noEmit && tsc -p server --noEmit && tsc -p web --noEmit && tsc -p e2e --noEmit",
+    "build": "bun run --cwd web build",
+    "test:e2e": "bun e2e/run.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.0",
+    "@types/bun": "1.3.9",
+    "typescript": "5.9.3"
+  }
+}

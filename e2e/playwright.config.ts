@@ -1,0 +1,17 @@
+import { defineConfig, devices } from "@playwright/test";
+
+// Run through `bun run test:e2e` (e2e/run.ts), which starts the server and sets E2E_BASE_URL.
+const baseURL = process.env.E2E_BASE_URL;
+if (!baseURL) throw new Error("E2E_BASE_URL is not set: run the suite with `bun run test:e2e`");
+
+export default defineConfig({
+  testDir: ".",
+  testMatch: "*.e2e.ts",
+  workers: 1,
+  fullyParallel: false,
+  forbidOnly: true,
+  reporter: [["list"]],
+  outputDir: "../test-results",
+  use: { baseURL, locale: "it-IT", trace: "retain-on-failure" },
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+});

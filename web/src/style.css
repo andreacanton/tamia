@@ -1,0 +1,27 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f6faf7;
+  --text: #1b2620;
+  --accent: #2f7d5b;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121a16;
+    --text: #e4efe8;
+    --accent: #5fbf93;
+  }
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, sans-serif;
+}
+main {
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+h1 {
+  color: var(--accent);
+}

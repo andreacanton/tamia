@@ -1,0 +1,9 @@
+{
+  "name": "@tamia/server",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@tamia/domain": "workspace:*",
+    "hono": "4.13.16"
+  }
+}

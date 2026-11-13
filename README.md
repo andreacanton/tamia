@@ -49,6 +49,25 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 
 Why four states: Keep's two states cannot tell "buy it" from "buy it only if cheap". The watchlist is the missing state, and it is what stops wrong purchases.
 
+### Thresholds
+
+1. **A dedicated threshold field per item is the single source of truth**, in the same unit as the item (€/kg, €/l, €/piece). It is editable by hand.
+2. **"max X" is recognised on quick add and in the Keep import**, and stored into the field.
+3. **If "max X" uses a different unit from the item's** (e.g. €/kg on a per-piece item), it does not become a threshold and goes into the item's note.
+4. **In Store mode a watchlist item is highlighted** when the latest unit price at *that* store is at or below the threshold. If that store has no price yet, the item shows as "missing price" like any other.
+
+Why a field and not text: a stored number can be compared and edited, while text parsed at read time is ambiguous and cannot be corrected.
+
+### Checking and undo
+
+1. **Checking a needed item** moves it to catalog.
+2. **Checking a watchlist item** leaves it in watchlist and records the purchase as an event. To stop watching it, move it to catalog by hand. Why: a bought watchlist item is usually bought again when cheap, so it should keep being watched.
+3. **Checking a done reminder** moves it to catalog.
+4. **Undo** is a new event that restores the previous value of the field, timestamped now. It syncs like any edit and never rewrites history.
+5. **Each person undoes their own last action** with a short-lived "Undo" toast. Older actions are recovered from "recently checked".
+
+Still four states: these rules only decide where a check leads.
+
 "Place" is broader than a supermarket: any place tied to a purchase or a reminder (a tailor, a pharmacy). There are no product categories: the route and the place already organise the list, and categories would be one more thing to maintain.
 
 ## Prices
@@ -72,8 +91,8 @@ SQLite, five tables:
 
 The code will be the source of truth for the schema. The choices that matter:
 
-1. **Last-write-wins per field, not per item.** A check and a threshold change made at the same time do not overwrite each other.
-2. **The event log drives everything else.** Undo reapplies the previous value of a field. "Recently checked" is a query on state events, newest first. Sync exchanges events.
+1. **Last-write-wins per field, not per item.** A check and a threshold change made at the same time do not overwrite each other. Changes are ordered by the time they were made on the phone, with ties broken by `client_id`. Why: an offline check at 10:00 synced at 10:30 must lose to an edit made at 10:15. Phone clocks are network-synced, so skew is negligible for two people.
+2. **The event log drives everything else.** Undo is a new event restoring the previous value of the field. "Recently checked" is a query on state events, newest first. Sync exchanges events.
 3. **One price row per item × place**, updated in place: the model has no room for history by design.
 
 ## User flow
@@ -88,9 +107,23 @@ The code will be the source of truth for the schema. The choices that matter:
 Tamia is a separate app from Ciclope, with the same stack and infrastructure: Bun, SQLite, a PWA, access over Tailscale, the same identity model and the same deploy. Ciclope is the reference for any convention not described here.
 
 1. **Client**: a PWA that must work without network, so it applies checks, prices and reorders locally.
-2. **Server**: serves the PWA, stores the data and is the authority when devices disagree.
+2. **Server**: serves the PWA, stores the data and is the authority when devices disagree. It reapplies the same events.
 3. **Identity** is delegated to Tailscale, as in Ciclope: no passwords, users created on first request.
 4. **Privacy**: no telemetry and no external calls.
+
+### Domain module
+
+Offline-first means the client applies checks and reorders without network, unlike Ciclope where the client holds no domain logic. So the repository has a pure `domain/` module (no I/O) at the root, next to `server/` and `web/`, imported by both. Why: one implementation means client and server cannot disagree about what an event does.
+
+1. **It contains**: state transitions, applying events to an item, unit price normalisation and suggested store, route ordering (EMA), threshold evaluation.
+2. **The server is the authority** and reapplies the same events.
+3. **The Keep parser stays in the server**, because it is only used by the import.
+4. **The service worker stays self-contained** and does not import it.
+
+### Deployment
+
+1. **`tailscale serve --https=8444`**, with the server listening on `127.0.0.1:3200`.
+2. **A separate origin** from Home Assistant (443) and Ciclope (8443, proxying to `127.0.0.1:3100`), so Tamia's PWA, storage and service worker stay isolated. 8444 and 3200 are free on the Pi.
 
 ### Sync
 
@@ -98,7 +131,7 @@ Signal is poor in supermarkets, so sync is real time and offline-first.
 
 1. **Online**: changes reach the other device in real time (SSE or WebSocket, see [Open decisions](#open-decisions)).
 2. **Offline**: checks and prices are saved in IndexedDB and queued until the network returns.
-3. **Conflicts**: last-write-wins per field. A CRDT is overkill for two users.
+3. **Conflicts**: last-write-wins per field, ordered by the client timestamp, ties broken by `client_id` (see [Data model](#data-model)). A CRDT is overkill for two users.
 
 ### GPS
 
@@ -114,15 +147,19 @@ Why learn it: nobody wants to maintain the route by hand, and stores get rearran
 
 ### Keep import
 
-A one-off step to bring the existing note in. It parses the recurring pattern `Name [brand] price unit (store)`:
+A one-off step to bring the existing note in. It parses the recurring pattern `Name [brand] price unit (store)` with a regex parser, with no LLM: the no-external-calls rule holds, and unparsed lines can be fixed in review. It is a two-step CLI script, like Ciclope's `bun run import`:
+
+1. **First pass** reads the export, prints counts only and writes a review file into `data/` (gitignored), to correct by hand.
+2. **Second pass** with `--apply` imports the reviewed file. It refuses a DB that already has items unless `--replace` is given.
+
+What the parser does:
 
 1. Crossed-out items become catalog items with per-store prices.
 2. Active items become needed, watchlist or reminder.
-3. "max X" becomes a threshold.
+3. "max X" becomes a threshold, following the [threshold rules](#thresholds).
 4. Text that cannot be parsed goes into the item's note.
-5. A manual review comes before anything is confirmed.
 
-The real export never enters git (see `CONTRIBUTING.md`).
+The script never prints note contents. The real export never enters git (see `CONTRIBUTING.md`). A one-off step outside the app is considered only if too many lines stay unparsed on the real export.
 
 ## MVP scope
 
@@ -146,13 +183,9 @@ Success after two weeks:
 
 Each one is tracked as a `type/decision` issue and must be settled here before the code that depends on it.
 
-1. **Thresholds**: a dedicated field, or "max X" parsed from text.
-2. **GPS radius of stores**, given that some stores are close to each other.
-3. **Reminders at non-commercial places**: coordinates needed, or name only.
-4. **Keep import and LLMs**: whether an LLM may handle ambiguous lines, given the no-external-calls rule (local model, one-off step outside the app, or regex plus manual review only).
-5. **Where domain logic lives**: offline-first needs the client to apply checks and reorders without network, unlike Ciclope where the client holds no domain logic. Proposal: a pure shared `domain/` module used by server and client, with the server as authority.
-6. **Real-time transport**: SSE or WebSocket (SSE leaning, simpler for two users).
-7. **Tailscale serve HTTPS port** (Ciclope uses 8443).
+1. **GPS radius of stores**, given that some stores are close to each other.
+2. **Reminders at non-commercial places**: coordinates needed, or name only.
+3. **Real-time transport**: SSE or WebSocket (SSE leaning, simpler for two users).
 
 ## Stack
 

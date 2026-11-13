@@ -1,30 +1,45 @@
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { api, type Me } from "./api.ts";
-import { allStateLabels } from "./labels.ts";
+import { Home } from "./screens/home.tsx";
+import { createHttpTransport, createStore, loadClientId, useStore, type Store } from "./store/index.ts";
 import "./style.css";
+
+const store = createStore({ clientId: loadClientId(), transport: createHttpTransport() });
+
+function SyncIndicator({ store }: { store: Store }) {
+  const { status, pending } = useStore(store);
+  if (status !== "error") return null;
+  return (
+    <button type="button" class="sync-error" data-testid="sync-error" onClick={() => void store.sync()}>
+      Sincronizzazione non riuscita{pending > 0 ? ` (${pending} da inviare)` : ""}. Riprova
+    </button>
+  );
+}
 
 function App() {
   const [me, setMe] = useState<Me | null>(null);
-  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    api.me().then(setMe, (e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+    api.me().then(setMe, () => undefined);
   }, []);
 
   return (
     <main>
-      <h1>Tamia</h1>
-      {error ? <p role="alert">{error}</p> : null}
-      {me ? <p data-testid="user-name">Ciao, {me.name ?? me.login}</p> : error ? null : <p>Caricamento…</p>}
-      <ul>
-        {allStateLabels().map(({ state, label }) => (
-          <li key={state} data-state={state}>
-            {label}
-          </li>
-        ))}
-      </ul>
+      <header>
+        <h1>Tamia</h1>
+        {me ? <p data-testid="user-name">Ciao, {me.name ?? me.login}</p> : null}
+      </header>
+      <SyncIndicator store={store} />
+      <Home store={store} />
     </main>
   );
 }
+
+void store.start();
+const resync = () => void store.sync();
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") resync();
+});
+window.addEventListener("online", resync);
 
 render(<App />, document.getElementById("app")!);

@@ -11,7 +11,8 @@
 # the last healthy update, so a run that failed halfway is retried on the next one.
 # The clone must be clean: a local edit to a tracked file makes the fast-forward fail.
 set -euo pipefail
-umask 077
+# No strict umask here: git checks out the files the image is built from, and they must
+# stay readable by the container's user.
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$script_dir/.."

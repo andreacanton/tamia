@@ -25,8 +25,10 @@ RUN bun install --frozen-lockfile --production
 COPY domain domain
 COPY server server
 COPY --from=build /app/web/dist web/dist
+# The build context keeps the host's file modes, and a clone checked out with a strict
+# umask has owner-only files the `bun` user could not read: make the app world-readable.
 # /data is the volume; the image's non-root user is `bun` (uid 1000).
-RUN mkdir /data && chown bun:bun /data
+RUN chmod -R a+rX /app && mkdir /data && chown bun:bun /data
 USER bun
 VOLUME /data
 # The server binds 127.0.0.1, so run with host networking (see docker-compose.yml).

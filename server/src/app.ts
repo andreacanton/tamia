@@ -3,6 +3,8 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { Hono, type Context } from "hono";
 import { serveStatic } from "hono/bun";
+import { eventRoutes } from "./events-routes.ts";
+import { createHub, type Hub } from "./hub.ts";
 import { upsertUser, type User } from "./db/users.ts";
 import { identityFrom } from "./identity.ts";
 
@@ -16,6 +18,8 @@ export interface AppOptions {
   devUser?: string;
   /** Folder with the built client (web/dist). Served for non-API paths; ignored if it has no index.html. */
   staticRoot?: string;
+  /** Wakes the open event streams when events are stored; tests pass their own to stay isolated. */
+  hub?: Hub;
 }
 
 // Hashed files under /assets never change; everything else (index.html, manifest)
@@ -29,7 +33,7 @@ const staticHeaders = (_path: string, c: Context) => {
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const isApiPath = (path: string) => path === "/api" || path.startsWith("/api/");
 
-export function createApp({ db, devUser, staticRoot }: AppOptions) {
+export function createApp({ db, devUser, staticRoot, hub = createHub() }: AppOptions) {
   const app = new Hono<Env>();
   // Users are never deleted, so the DB is only touched for a new login or a changed name.
   const users = new Map<string, User>();
@@ -58,6 +62,8 @@ export function createApp({ db, devUser, staticRoot }: AppOptions) {
     const { login, name } = c.get("user");
     return c.json({ login, name });
   });
+
+  app.route("/api", eventRoutes(db, hub));
 
   // The built client: real files first, then index.html for any other GET outside /api,
   // so deep links do not 404.

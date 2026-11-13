@@ -79,21 +79,23 @@ Still four states: these rules only decide where a check leads.
 
 ## Data model
 
-SQLite, five tables:
+**The event log is the only stored state.** SQLite holds two tables, `user` and `event`. Each event sets one field of one entity. The domain module derives the four entities from the log, the same way on the server and on the phones:
 
-| Table | Holds |
-|---|---|
-| `place` | Name, kind (store or other), position and radius |
-| `item` | The catalog entry: name, brand, unit, state, threshold, preferred place, free-text note |
-| `price` | The latest price of an item at a place, with an offer flag |
-| `route_weight` | Learned position of an item in a place's route |
-| `event` | Log of every field change |
+| Entity | Fields | Key |
+|---|---|---|
+| `item` | Name, brand, unit, state, threshold, preferred place, note, last bought (watchlist) | Item id |
+| `place` | Name, kind (store or other), position (optional) and radius | Place id |
+| `price` | The latest unit price of an item at a place, with observation day and offer flag | Item × place |
+| `route` | Learned position of an item in a place's route | Item × place |
 
-The code will be the source of truth for the schema. The choices that matter:
+Why no tables per entity: per-field last-write-wins needs the clock of every field, so tables would duplicate the log and could disagree with it. With two people the log stays small (tens of thousands of events after years) and replaying it takes milliseconds. Ids are generated on the phone (UUID), so an item created offline needs no round trip.
+
+The code (`domain/src/model.ts`) is the source of truth for fields and values. The choices that matter:
 
 1. **Last-write-wins per field, not per item.** A check and a threshold change made at the same time do not overwrite each other. Changes are ordered by the time they were made on the phone, with ties broken by `client_id`. Why: an offline check at 10:00 synced at 10:30 must lose to an edit made at 10:15. Phone clocks are network-synced, so skew is negligible for two people.
-2. **The event log drives everything else.** Undo is a new event restoring the previous value of the field. "Recently checked" is a query on state events, newest first. Sync exchanges events.
-3. **One price row per item × place**, updated in place: the model has no room for history by design.
+2. **The event log drives everything else.** Every event carries the previous value of its field as the author saw it, so undo is a new event restoring it. "Recently checked" is a query on state and purchase events, newest first. Sync exchanges events.
+3. **One price per item × place**: a new price replaces the old one, the model has no room for history by design.
+4. **Amounts are integer euro cents per unit** (per kg, per l or per piece), thresholds included, so comparisons never suffer from rounding.
 
 ## User flow
 
@@ -115,10 +117,15 @@ Tamia is a separate app from Ciclope, with the same stack and infrastructure: Bu
 
 Offline-first means the client applies checks and reorders without network, unlike Ciclope where the client holds no domain logic. So the repository has a pure `domain/` module (no I/O) at the root, next to `server/` and `web/`, imported by both. Why: one implementation means client and server cannot disagree about what an event does.
 
-1. **It contains**: state transitions, applying events to an item, unit price normalisation and suggested store, route ordering (EMA), threshold evaluation.
-2. **The server is the authority** and reapplies the same events.
-3. **The Keep parser stays in the server**, because it is only used by the import.
-4. **The service worker stays self-contained** and does not import it.
+1. **It contains**: event validation, projecting the log into entities, turning user intents into events (add, edit, check, undo, set a price, reorder), unit price normalisation and suggested store, route ordering (EMA), threshold evaluation, nearest place, and parsing of "max X" on quick add.
+2. **Its interface is small**: `project(events)` builds the state from any set of events, in any order, with the same result; `plan(state, intent, context)` returns the events for a user action; views (`homeView`, `storeView`, `recentlyChecked`, `search`) answer what a screen shows. The rules stay behind these functions, so server, client and import cannot each reinvent them.
+3. **The server is the authority**: it validates every event, assigns its author from the Tailscale identity and its position in the log, and reapplies the same events.
+4. **The Keep parser stays in the server**, because it is only used by the import. It reuses the domain's "max X" parsing and emits events through `plan`, like a phone.
+5. **The service worker stays self-contained** and does not import it.
+
+### Client store
+
+The PWA talks to one module, the store: it holds the local log, applies the user's intents through the domain at once, and syncs in the background. Screens only read views and dispatch intents. Persistence and transport sit behind the store's interface with two implementations each: in memory and plain HTTP for tests and the first milestone, IndexedDB and Server-Sent Events for offline and real time. Why: offline-first then changes the store, not the screens.
 
 ### Deployment
 
@@ -129,19 +136,25 @@ Offline-first means the client applies checks and reorders without network, unli
 
 Signal is poor in supermarkets, so sync is real time and offline-first.
 
-1. **Online**: changes reach the other device in real time (SSE or WebSocket, see [Open decisions](#open-decisions)).
-2. **Offline**: checks and prices are saved in IndexedDB and queued until the network returns.
-3. **Conflicts**: last-write-wins per field, ordered by the client timestamp, ties broken by `client_id` (see [Data model](#data-model)). A CRDT is overkill for two users.
+1. **Writes** are plain HTTP: the phone posts batches of events; the server ignores ids it already has, so retries are safe.
+2. **Reads**: the phone asks for the events after the last log position it holds, and keeps a **Server-Sent Events** stream open to receive new ones in real time. Why SSE and not WebSocket: traffic toward the phone is enough, writes already use HTTP, and SSE needs no upgrade handling through `tailscale serve` and reconnects by itself from the last event id.
+3. **Offline**: the log and the queue of unsent events are saved in IndexedDB and sent when the network returns.
+4. **Conflicts**: last-write-wins per field, ordered by the client timestamp, ties broken by `client_id` (see [Data model](#data-model)). A CRDT is overkill for two users.
 
 ### GPS
 
 GPS is read only on open: find the nearest place within its radius and open Store mode. There is no background geofencing and no notifications. It is simpler, costs no battery and needs no permission beyond the foreground one.
 
+1. **Each place has a radius, 100 m by default**, editable per place. 100 m covers a supermarket and its car park, given indoor GPS errors of a few tens of metres.
+2. **When several places match, the nearest centre wins.** Stores close to each other get a smaller radius; the detected store can always be changed by hand.
+3. **Coordinates are optional for every place.** A place without them (a tailor, a pharmacy that is only visited occasionally) is never detected, only chosen by hand; it still shows its reminders when chosen. Coordinates are taken from the phone's position while standing there, so no map or geocoding service is needed.
+4. **If GPS is denied or unavailable**, the PWA opens in Home mode.
+
 ### Route learning
 
 1. Each check in Store mode records the check's index in the session.
 2. The item's weight at that place is updated with an exponential moving average, so recent trips count more than old ones.
-3. Manual drag-and-drop reorder overrides the learned weight.
+3. Manual reorder (move an item up or down in Store mode) overrides the learned weight by setting it between its new neighbours.
 
 Why learn it: nobody wants to maintain the route by hand, and stores get rearranged.
 
@@ -181,11 +194,7 @@ Success after two weeks:
 
 ## Open decisions
 
-Each one is tracked as a `type/decision` issue and must be settled here before the code that depends on it.
-
-1. **GPS radius of stores**, given that some stores are close to each other.
-2. **Reminders at non-commercial places**: coordinates needed, or name only.
-3. **Real-time transport**: SSE or WebSocket (SSE leaning, simpler for two users).
+Each one is tracked as a `type/decision` issue and must be settled here before the code that depends on it. None is open: the GPS radius, coordinates of reminder places and the real-time transport are settled in [GPS](#gps) and [Sync](#sync).
 
 ## Stack
 

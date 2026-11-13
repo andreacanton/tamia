@@ -1,0 +1,35 @@
+import { expect, test } from "bun:test";
+import { validateEvent } from "../src/index.ts";
+
+const base = { id: "e1", entityId: "i1", at: 1_700_000_000_000, clientId: "phone-a" };
+
+test("accepts a valid item field change and drops server-only fields", () => {
+  const r = validateEvent({ ...base, entity: "item", field: "state", value: "needed", prev: "catalog", author: "x", seq: 9 });
+  expect(r).toEqual({ event: { ...base, entity: "item", field: "state", value: "needed", prev: "catalog" } });
+});
+
+test("accepts a price and a cleared price", () => {
+  const price = { cents: 189, observedOn: "2026-11-01", offer: false };
+  expect("event" in validateEvent({ ...base, entityId: "i1|p1", entity: "price", field: "price", value: price })).toBe(true);
+  expect("event" in validateEvent({ ...base, entityId: "i1|p1", entity: "price", field: "price", value: null })).toBe(true);
+});
+
+test("accepts a place without coordinates", () => {
+  expect("event" in validateEvent({ ...base, entity: "place", field: "position", value: null })).toBe(true);
+});
+
+test.each([
+  ["not an object", 42],
+  ["unknown entity", { ...base, entity: "shelf", field: "name", value: "x" }],
+  ["unknown field", { ...base, entity: "item", field: "colour", value: "red" }],
+  ["field from another entity", { ...base, entity: "item", field: "radius", value: 100 }],
+  ["invalid state", { ...base, entity: "item", field: "state", value: "deleted" }],
+  ["empty name", { ...base, entity: "item", field: "name", value: "" }],
+  ["fractional cents", { ...base, entity: "item", field: "threshold", value: 9.5 }],
+  ["bad price day", { ...base, entity: "price", field: "price", value: { cents: 1, observedOn: "yesterday", offer: false } }],
+  ["missing clientId", { id: "e1", entityId: "i1", at: 1, entity: "item", field: "note", value: "" }],
+  ["invalid prev", { ...base, entity: "item", field: "state", value: "needed", prev: "gone" }],
+  ["inherited field name", { ...base, entity: "item", field: "toString", value: "x" }],
+])("refuses %s", (_label, input) => {
+  expect("error" in validateEvent(input)).toBe(true);
+});

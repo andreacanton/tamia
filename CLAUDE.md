@@ -31,11 +31,12 @@ The server needs `DATABASE_PATH` (required); `PORT` defaults to 3200 and `DEV_US
 - **`domain/`**: a pure module (no I/O) shared by server and web. The server is the authority and reapplies the same events. The service worker stays self-contained and does not import it. The Keep parser stays in the server.
 - **Dependency policy**: the only direct dependencies are `hono`, `preact`, `vite`, `typescript` and `@types/bun`, plus `@playwright/test` as the only dev dependency, for e2e tests. Do not add others without asking. No ORM, no Workbox or `vite-plugin-pwa` (hand-written service worker and manifest), no UI or chart libraries.
 - **Catalog, not list**: every item lives in a permanent catalog with a state (`needed`, `watchlist`, `reminder`, `catalog`) and an optional place. Nothing the user checks is ever deleted.
-- **Event log**: every field change is an `event` row. Undo, "recently checked" and per-field last-write-wins sync are all built on it. Conflicts are per-field last-write-wins by the client timestamp, ties broken by `client_id`.
+- **Event log is the only stored state**: every field change is an `event` row; items, places, prices and routes are derived by `domain` (`project`), never stored in their own tables. Event shapes and validation are in `domain/src/model.ts`. Undo, "recently checked" and sync are built on the log. Conflicts are per-field last-write-wins by the client timestamp, ties broken by `client_id`. Amounts are integer euro cents per unit.
+- **Client store**: screens read views and dispatch intents to one store module (`web/src/store/`); persistence and transport are swappable behind it (memory/HTTP, IndexedDB/SSE).
 - **Prices**: one row per item × place, latest unit price only (€/kg, €/l or €/piece), no history.
 - **Identity is delegated to Tailscale**, exactly as in Ciclope: no passwords or login screens, users auto-created from the identity headers, server bound to `127.0.0.1` only, `DEV_USER` in development only, cross-site writes refused.
 - **Privacy constraints**: no telemetry or external calls. The DB is a SQLite file under `data/`.
 - **Real data stays out of git**: the Keep note export lives in `data/` (gitignored). Issues, commits and tests use invented items and store names, never the real note's content. Scripts reading the export print counts only.
 - **Deployment target**: the same Raspberry Pi as Ciclope, behind `tailscale serve --https=8444` (the server listens on `127.0.0.1:3200`), so the PWA origin stays separate from Ciclope's 8443.
 
-Open design choices (GPS radius, coordinates of reminder places, real-time transport) are `type/decision` issues: do not decide them in code before the issue is closed and the README updated.
+New open design choices are `type/decision` issues: do not decide them in code before the issue is closed and the README updated.

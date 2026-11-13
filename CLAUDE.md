@@ -21,6 +21,8 @@ bun run build          # build the PWA into web/dist
 bun run start          # run the server (serves web/dist if built)
 bun run db:migrate     # apply pending migrations to DATABASE_PATH
 bun run test:e2e       # Playwright end-to-end test (builds web, temp DB, free port)
+scripts/update.sh      # on the Pi: fast-forward to origin/main, rebuild and restart if changed
+docker compose up -d --build   # build the image from the clone and run it (host network)
 ```
 
 The server needs `DATABASE_PATH` (required); `PORT` defaults to 3200 and `DEV_USER` simulates the Tailscale identity in development only.

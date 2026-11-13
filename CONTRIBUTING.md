@@ -57,7 +57,14 @@ Issues, pull requests, commits and tests never contain the real Keep note: no re
 
 ## Pipeline
 
-To be set up with the skeleton, on the model of Ciclope's `.forgejo/workflows/ci.yml`: it runs on non-draft pull requests and on every commit to `main`, and publishes the Docker image only from `main`.
+`.forgejo/workflows/ci.yml` runs on every push to `main` and on non-draft pull requests (a `WIP:` title skips it). Two jobs, both on the `bun` runner:
+
+- `build`: `bun install --frozen-lockfile`, `typecheck`, `test`, `build`.
+- `e2e`: checks that Playwright in the CI image matches `bun.lock` (`scripts/check-playwright-image.ts`), then runs `bun run test:e2e`; on failure it uploads the Playwright report.
+
+The jobs use Ciclope's runner image `ciclope-ci:bun` (Bun, Node, git, Chromium headless shell): Tamia has no CI image of its own. If the version check fails, rebuild the image from the Ciclope repository.
+
+The deploy is automatic and runs on the Pi, not in CI: a systemd user timer runs `scripts/update.sh` every 10 minutes, which fast-forwards the clone to `origin/main` and rebuilds the container from it when the commit changed. No registry and no secrets are involved. Setup and rollback are in the README ("Running on the Pi", "Updating").
 
 ## Agents
 

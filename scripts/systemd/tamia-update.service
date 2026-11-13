@@ -1,0 +1,14 @@
+[Unit]
+Description=Update Tamia (git fast-forward, local image build, restart)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# The clone is expected at ~/tamia (%h is the home of the user running the unit).
+WorkingDirectory=%h/tamia
+# Optional DATA_DIR and HEALTH_TRIES; the "-" makes a missing file fine.
+EnvironmentFile=-%h/tamia/.env.update
+ExecStart=%h/tamia/scripts/update.sh
+# The build on the Pi and the health check can take a while.
+TimeoutStartSec=30min

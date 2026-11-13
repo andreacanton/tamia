@@ -1,0 +1,55 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    # edited: removing the WIP: prefix turns a draft into a ready pull request.
+    types: [opened, synchronize, reopened, edited]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DO_NOT_TRACK: "1"
+
+jobs:
+  build:
+    if: github.event_name == 'push' || !github.event.pull_request.draft
+    # Image ciclope-ci:bun (shared with Ciclope) on the belafonte-nas runner: oven/bun + Node for the JS actions.
+    runs-on: bun
+    timeout-minutes: 15
+    steps:
+      - uses: https://data.forgejo.org/actions/checkout@v4
+
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun test
+      - run: bun run build
+
+  e2e:
+    if: github.event_name == 'push' || !github.event.pull_request.draft
+    # Same runner as build. The image (ciclope-ci:bun) already contains the Chromium headless
+    # shell, so the job downloads nothing; the version check below catches a stale image.
+    runs-on: bun
+    timeout-minutes: 20
+    steps:
+      - uses: https://data.forgejo.org/actions/checkout@v4
+
+      - run: bun install --frozen-lockfile
+
+      # Fails when the Playwright version in the image differs from the lockfile.
+      - run: bun scripts/check-playwright-image.ts
+
+      - run: bun run test:e2e
+
+      - name: Upload the Playwright report
+        if: failure()
+        uses: https://data.forgejo.org/forgejo/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

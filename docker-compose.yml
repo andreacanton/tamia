@@ -1,0 +1,17 @@
+services:
+  tamia:
+    # Built on the host from this clone: `docker compose up -d --build`
+    # (scripts/update.sh does it after every fast-forward to origin/main).
+    build: .
+    image: tamia:local
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_PATH: /data/tamia.db
+    volumes:
+      # Host folder for the DB (default ./data; override with DATA_DIR in .env).
+      # The container runs as uid 1000 (`bun`): it must be writable by that uid.
+      - ${DATA_DIR:-./data}:/data
+    # The server binds 127.0.0.1 by design (the Tailscale proxy must be the only
+    # way in), so it shares the host's network instead of publishing a port.
+    network_mode: host

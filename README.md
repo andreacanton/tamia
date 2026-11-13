@@ -202,6 +202,32 @@ Bun, SQLite, PWA, accessed over Tailscale.
 
 ## Status
 
-Pre-MVP. The design is settled except for the [open decisions](#open-decisions). No code exists yet.
+Pre-MVP. The design is settled. The server and PWA skeleton exists (Bun + Hono + SQLite, Vite + Preact, the pure `domain/` module), with the CI pipeline and the automatic deploy on the Pi; the features themselves are not built yet. Work is tracked as Forgejo issues.
 
-Operational procedures (running, deploying, backup) will be added with the server and PWA skeleton.
+## Running on the Pi
+
+Tamia runs in Docker on the same Raspberry Pi as Ciclope. The image is built on the Pi from the clone (no registry, no secrets). First-time steps:
+
+1. Clone the repository to `~/tamia`.
+2. Create `.env` from `.env.example`: set `PORT=3200`, and do **not** set `DEV_USER` (the container refuses to start with it). Optionally set `DATA_DIR` for the host folder of the database (default `./data`); it must be writable by uid 1000, the container's `bun` user.
+3. Build and start: `docker compose up -d --build`. The container uses host networking and publishes no port; the server listens on `127.0.0.1:3200` only.
+4. Expose it on its own origin: `tailscale serve --bg --https=8444 http://127.0.0.1:3200`, then check with `tailscale serve status`.
+
+## Updating
+
+The CI pipeline (`.forgejo/workflows/ci.yml`) tests every commit. After a merge to `main`, the Pi updates itself: a systemd user timer runs `scripts/update.sh` every 10 minutes. The script fast-forwards the clone to `origin/main` and, only if the commit differs from the one recorded in `$DATA_DIR/.update-applied`, runs `docker compose up -d --build`, waits for the container to be healthy and records the commit. A failed run leaves the record unchanged, so the next run retries. The clone must stay clean.
+
+Install the timer once:
+
+```
+cp ~/tamia/.env.update.example ~/tamia/.env.update   # optional: DATA_DIR, HEALTH_TRIES
+mkdir -p ~/.config/systemd/user
+cp ~/tamia/scripts/systemd/tamia-update.{service,timer} ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now tamia-update.timer
+loginctl enable-linger "$USER"   # keeps user timers running without a login session
+```
+
+Logs: `journalctl --user -u tamia-update`. Next run: `systemctl --user list-timers tamia-update.timer`.
+
+Rollback: stop the timer (`systemctl --user stop tamia-update.timer`), check out an older commit in `~/tamia` (`git checkout <commit>`), run `docker compose up -d --build`. To resume, `git checkout main` and start the timer again.

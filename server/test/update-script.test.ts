@@ -1,0 +1,138 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const SCRIPT = join(import.meta.dir, "../../scripts/update.sh");
+
+// Runs scripts/update.sh in a temp "clone" with fake git/docker in PATH, so nothing
+// real is touched. State lives in plain files.
+let root: string;
+let fake: string;
+
+const put = (name: string, value: string) => writeFileSync(join(fake, name), value);
+const get = (name: string) => (existsSync(join(fake, name)) ? readFileSync(join(fake, name), "utf8") : "");
+const calls = () => get("calls").split("\n").filter(Boolean);
+const applied = () => readFileSync(join(root, "data/.update-applied"), "utf8").trim();
+
+function exe(path: string, body: string) {
+  writeFileSync(path, `#!/usr/bin/env bash\n${body}\n`);
+  chmodSync(path, 0o755);
+}
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "tamia-update-"));
+  fake = join(root, "fake");
+  const bin = join(root, "bin");
+  const repo = join(root, "repo");
+  for (const d of [fake, bin, join(repo, "scripts")]) mkdirSync(d, { recursive: true });
+  copyFileSync(SCRIPT, join(repo, "scripts/update.sh"));
+  chmodSync(join(repo, "scripts/update.sh"), 0o755);
+  exe(join(bin, "git"), `F="${fake}"
+case "$*" in
+  *rev-parse*) cat "$F/head" ;;
+  *fetch*) echo "git fetch" >> "$F/calls"; [[ -e "$F/fetch_fail" ]] && exit 1; exit 0 ;;
+  *"merge --ff-only"*) echo "git merge" >> "$F/calls"; [[ -e "$F/merge_fail" ]] && exit 1; cp "$F/remote_head" "$F/head" ;;
+  *) exit 2 ;;
+esac`);
+  exe(join(bin, "docker"), `F="${fake}"
+case "$1 $2" in
+  "compose up") echo "up $*" >> "$F/calls"; echo "\${DATA_DIR-unset}" > "$F/compose_data_dir" ;;
+  "compose ps") echo cid123 ;;
+  "inspect --format") cat "$F/health" ;;
+  *) exit 2 ;;
+esac`);
+  put("head", "aaa111\n");
+  put("remote_head", "aaa111\n");
+  put("health", "healthy\n");
+  mkdirSync(join(root, "data"), { recursive: true });
+  writeFileSync(join(root, "data/.update-applied"), "aaa111\n");
+});
+
+function run(env: Record<string, string | undefined> = {}) {
+  const all: Record<string, string | undefined> = {
+    PATH: `${join(root, "bin")}:${process.env.PATH}`,
+    HOME: root,
+    DATA_DIR: join(root, "data"),
+    HEALTH_TRIES: "1",
+    ...env,
+  };
+  const defined = Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined)) as Record<string, string>;
+  const r = Bun.spawnSync(["bash", join(root, "repo/scripts/update.sh")], { env: defined });
+  return { code: r.exitCode, out: r.stdout.toString() + r.stderr.toString() };
+}
+
+describe("update.sh", () => {
+  test("HEAD equals the recorded commit: exits 0 without running docker compose", () => {
+    const r = run();
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("up to date");
+    expect(calls().some((c) => c.startsWith("up"))).toBe(false);
+  });
+
+  test("new commit: builds locally, waits for healthy, records the commit", () => {
+    put("remote_head", "bbb222\n");
+    const r = run();
+    expect(r.code).toBe(0);
+    expect(calls()).toContain("up compose up -d --build");
+    expect(r.out).toContain("bbb222");
+    expect(r.out).toContain("healthy");
+    expect(applied()).toBe("bbb222");
+    // once applied, the following run is a no-op
+    expect(run().out).toContain("up to date");
+  });
+
+  test("container never healthy: exits non-zero and keeps the old record", () => {
+    put("remote_head", "bbb222\n");
+    put("health", "starting\n");
+    const r = run();
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("not healthy");
+    expect(applied()).toBe("aaa111");
+  });
+
+  test("a run that failed after pulling is retried on the next run", () => {
+    put("remote_head", "bbb222\n");
+    put("health", "unhealthy\n");
+    expect(run().code).not.toBe(0);
+    put("health", "healthy\n");
+    const r = run();
+    expect(r.code).toBe(0);
+    expect(r.out).not.toContain("up to date");
+    expect(applied()).toBe("bbb222");
+  });
+
+  test("failed fast-forward fails without running docker compose", () => {
+    put("remote_head", "bbb222\n");
+    put("merge_fail", "1");
+    const r = run();
+    expect(r.code).not.toBe(0);
+    expect(calls().some((c) => c.startsWith("up"))).toBe(false);
+    expect(applied()).toBe("aaa111");
+  });
+
+  test("failed fetch fails without running docker compose", () => {
+    put("fetch_fail", "1");
+    const r = run();
+    expect(r.code).not.toBe(0);
+    expect(calls().some((c) => c.startsWith("up"))).toBe(false);
+  });
+
+  test("rejects an invalid HEALTH_TRIES before touching anything", () => {
+    const r = run({ HEALTH_TRIES: "abc" });
+    expect(r.code).not.toBe(0);
+    expect(calls()).toEqual([]);
+  });
+
+  test("takes DATA_DIR from .env and does not override it for compose", () => {
+    const dataDir = join(root, "ssd");
+    writeFileSync(join(root, "repo/.env"), `PORT=3200\nDATA_DIR=${dataDir}\n`);
+    put("remote_head", "bbb222\n");
+    const r = run({ DATA_DIR: undefined });
+    expect(r.code).toBe(0);
+    expect(get("compose_data_dir").trim()).toBe("unset");
+    expect(readFileSync(join(dataDir, ".update-applied"), "utf8").trim()).toBe("bbb222");
+  });
+});
+
+afterEach(() => rmSync(root, { recursive: true, force: true }));

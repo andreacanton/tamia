@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-Pre-MVP: the server and PWA skeleton exists, the features do not yet. The plan is in the MVP brief linked from the README; work is tracked as Forgejo issues grouped in milestones. The code is the source of truth for structure, schema and API. The README holds design decisions and their reasons, and operational procedures; update it when a decision changes, but do not mirror code details there.
+Released: v0.1.0 (the MVP from the brief linked in the README) runs on the Pi and holds the real list. New work is tracked as Forgejo issues. The code is the source of truth for structure, schema and API. The README holds design decisions and their reasons, and operational procedures; update it when a decision changes, but do not mirror code details there.
 
 Workflow rules (branches, issues, pull requests, pipeline) are in `CONTRIBUTING.md`: one branch per Forgejo issue (small, self-contained changes may skip the issue but still get their own branch and PR), never commit to `main` directly.
 

@@ -21,18 +21,32 @@ const result = <T>(request: IDBRequest<T>) =>
     request.onerror = () => reject(request.error);
   });
 
+/** Never deletes: a version bump only creates the stores that are missing, so unsent changes survive. */
 function open(name: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(name, 2);
+    let failed = false;
     request.onupgradeneeded = () => {
       const db = request.result;
-      for (const store of [...db.objectStoreNames]) db.deleteObjectStore(store);
-      db.createObjectStore(EVENTS, { keyPath: "id" });
-      db.createObjectStore(PENDING);
-      db.createObjectStore(META);
+      if (!db.objectStoreNames.contains(EVENTS)) db.createObjectStore(EVENTS, { keyPath: "id" });
+      if (!db.objectStoreNames.contains(PENDING)) db.createObjectStore(PENDING);
+      if (!db.objectStoreNames.contains(META)) db.createObjectStore(META);
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onblocked = () => {
+      failed = true;
+      reject(new Error("IndexedDB blocked by another tab"));
+    };
+    request.onerror = () => {
+      failed = true;
+      reject(request.error ?? new Error("IndexedDB unavailable"));
+    };
+    request.onsuccess = () => {
+      const db = request.result;
+      if (failed) return db.close();
+      // Let a newer version of the app in another tab upgrade the database.
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
   });
 }
 

@@ -24,9 +24,14 @@ const store = createStore({
 });
 
 function SyncIndicator({ store }: { store: Store }) {
-  const { status, pending, discarded } = useStore(store);
+  const { status, pending, discarded, storageUnavailable } = useStore(store);
   return (
     <>
+      {storageUnavailable ? (
+        <p class="sync-error" role="status" data-testid="storage-unavailable">
+          Salvataggio locale non disponibile
+        </p>
+      ) : null}
       {discarded > 0 ? (
         <button type="button" class="sync-error" data-testid="discarded-indicator" onClick={() => store.dismissDiscarded()}>
           {discarded} {discarded === 1 ? "modifica rifiutata" : "modifiche rifiutate"} dal server
@@ -42,6 +47,19 @@ function SyncIndicator({ store }: { store: Store }) {
         </button>
       ) : null}
     </>
+  );
+}
+
+/** Shown when a new version of the app is installed and waiting; the reload happens only on the tap. */
+function UpdateBanner({ apply }: { apply: (() => void) | null }) {
+  if (!apply) return null;
+  return (
+    <p class="suggestion" role="status" data-testid="update-banner">
+      Nuova versione disponibile ·{" "}
+      <button type="button" class="chip" onClick={apply}>
+        Aggiorna
+      </button>
+    </p>
   );
 }
 
@@ -77,6 +95,8 @@ function App() {
   const { mode, setMode, suggestion, openSuggestion, dismissSuggestion } = useMode(store);
   const onPlaces = useHash() === "#/luoghi";
   const [me, setMe] = useState<Me | null>(null);
+  const [update, setUpdate] = useState<(() => void) | null>(null);
+  useEffect(() => registerServiceWorker((apply) => setUpdate(() => apply)), []);
   useEffect(() => {
     api.me().then(setMe, () => undefined);
   }, []);
@@ -87,6 +107,7 @@ function App() {
         <h1>Tamia</h1>
         {me ? <p data-testid="user-name">Ciao, {me.name ?? me.login}</p> : null}
       </header>
+      <UpdateBanner apply={update} />
       <SyncIndicator store={store} />
       <nav>{onPlaces ? <a href="#/">Indietro</a> : <a href="#/luoghi">Luoghi</a>}</nav>
       {suggestion && !onPlaces && !(mode !== "home" && mode.placeId === suggestion.placeId) ? (
@@ -113,5 +134,4 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("online", resync);
 
-registerServiceWorker();
 render(<App />, document.getElementById("app")!);

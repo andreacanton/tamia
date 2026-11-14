@@ -1,8 +1,9 @@
-import { DomainError, ITEM_STATES, priceKey, QUANTITY_UNITS, UNITS, type Item, type ItemState, type Place, type QuantityUnit, type Unit } from "@tamia/domain";
+import { DomainError, type DomainEvent, ITEM_STATES, priceKey, QUANTITY_UNITS, UNITS, type Item, type ItemState, type Place, type QuantityUnit, type Unit } from "@tamia/domain";
 import { useMemo, useState } from "preact/hooks";
 import { centsToInput, formatDay, formatUnitPrice, inputToCents, localDay, quantityUnitLabel, unitLabel } from "../format.ts";
 import { previewPrice } from "../price-form.ts";
 import { stateLabel } from "../labels.ts";
+import { MAX_TEXT, centsError, textError } from "../limits.ts";
 import { useStore, type Store } from "../store/index.ts";
 
 interface Props {
@@ -10,7 +11,7 @@ interface Props {
   item: Item;
   onClose(): void;
   /** Called after a save that changed the state, so Home can offer the undo. */
-  onStateChanged(item: Item): void;
+  onStateChanged(item: Item, events: DomainEvent[]): void;
   /** Opens the price form at once, prefilled with this place ("Prezzo mancante" in Store mode). */
   pricePlaceId?: string;
 }
@@ -31,16 +32,18 @@ export function ItemSheet({ store, item, onClose, onStateChanged, pricePlaceId }
     e.preventDefault();
     const cents = inputToCents(threshold);
     if (cents === undefined) return setError("La soglia deve essere un importo, ad esempio 9,00.");
+    const problem = textError("Il nome", name) ?? textError("La marca", brand) ?? textError("La nota", note) ?? centsError("La soglia", cents);
+    if (problem) return setError(problem);
     const stale = unit !== item.unit ? places.filter((p) => domain.prices.has(priceKey(item.id, p.id))) : [];
     if (stale.length > 0 && !window.confirm("I prezzi salvati per questo articolo verranno rimossi")) return;
     try {
       for (const p of stale) store.dispatch({ type: "clearPrice", itemId: item.id, placeId: p.id });
-      store.dispatch({
+      const events = store.dispatch({
         type: "editItem",
         itemId: item.id,
         fields: { name, brand: brand.trim() === "" ? null : brand.trim(), unit, state, threshold: cents, placeId: placeId === "" ? null : placeId, note },
       });
-      if (state !== item.state) onStateChanged({ ...item, name });
+      if (state !== item.state) onStateChanged({ ...item, name }, events);
       onClose();
     } catch (err) {
       setError(err instanceof DomainError ? err.message : "Salvataggio non riuscito.");
@@ -52,11 +55,11 @@ export function ItemSheet({ store, item, onClose, onStateChanged, pricePlaceId }
       <form class="sheet" role="dialog" aria-label={`Articolo ${item.name}`} onSubmit={save} onClick={(e) => e.stopPropagation()}>
         <label>
           Nome
-          <input name="name" value={name} onInput={(e) => setName(e.currentTarget.value)} />
+          <input name="name" maxLength={MAX_TEXT} value={name} onInput={(e) => setName(e.currentTarget.value)} />
         </label>
         <label>
           Marca
-          <input name="brand" value={brand} onInput={(e) => setBrand(e.currentTarget.value)} />
+          <input name="brand" maxLength={MAX_TEXT} value={brand} onInput={(e) => setBrand(e.currentTarget.value)} />
         </label>
         <div class="row-fields">
           <label>
@@ -97,7 +100,7 @@ export function ItemSheet({ store, item, onClose, onStateChanged, pricePlaceId }
         </label>
         <label>
           Nota
-          <textarea name="note" rows={2} value={note} onInput={(e) => setNote(e.currentTarget.value)} />
+          <textarea name="note" rows={2} maxLength={MAX_TEXT} value={note} onInput={(e) => setNote(e.currentTarget.value)} />
         </label>
         <Prices store={store} item={item} places={places} unitChanged={unit !== item.unit} initialPlaceId={pricePlaceId} />
         {error ? <p role="alert" class="error">{error}</p> : null}
@@ -138,6 +141,8 @@ function Prices({ store, item, places, unitChanged, initialPlaceId }: { store: S
 
   function savePrice() {
     if (preview.kind !== "ok") return setError(preview.kind === "error" ? preview.message : "Scrivi prezzo e quantità.");
+    const tooHigh = centsError("Il prezzo", preview.amountCents) ?? centsError("Il prezzo unitario", preview.unitCents);
+    if (tooHigh) return setError(tooHigh);
     try {
       store.dispatch({ type: "setPrice", itemId: item.id, placeId: chosenPlace, amountCents: preview.amountCents, quantity: preview.quantity, quantityUnit, offer, observedOn: localDay() });
       setAdding(false);

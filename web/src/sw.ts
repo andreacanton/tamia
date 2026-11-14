@@ -14,6 +14,8 @@ interface FetchEvent extends ExtendableEvent {
 interface WorkerScope {
   addEventListener(type: "install" | "activate", listener: (event: ExtendableEvent) => void): void;
   addEventListener(type: "fetch", listener: (event: FetchEvent) => void): void;
+  addEventListener(type: "message", listener: (event: { data?: { type?: string } }) => void): void;
+  skipWaiting(): Promise<void>;
   clients: { claim(): Promise<void> };
   location: Location;
 }
@@ -22,11 +24,16 @@ const sw = self as unknown as WorkerScope;
 const PREFIX = "tamia-shell-";
 const CACHE = PREFIX + __PRECACHE__.version;
 
-// No skipWaiting: a new version waits until the app is closed and takes over on the next open.
+// No automatic skipWaiting: a new version waits until the user taps "Aggiorna" in the page (which sends
+// SKIP_WAITING) or the app is closed and reopened.
 sw.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE).then((cache) => cache.addAll(__PRECACHE__.files.map((f) => new Request(f, { cache: "reload" })))),
   );
+});
+
+sw.addEventListener("message", (event) => {
+  if (event.data?.type === "SKIP_WAITING") void sw.skipWaiting();
 });
 
 sw.addEventListener("activate", (event) => {

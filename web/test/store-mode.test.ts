@@ -38,12 +38,12 @@ describe("store mode", () => {
     expect(order()).toEqual(["Arance", "Burro", "Cipolle"]);
   });
 
-  test("undoLast undoes exactly one move", () => {
+  test("undo undoes exactly one move", () => {
     const { store, placeId, id, order } = setup(["Arance", "Burro", "Cipolle"]);
     store.dispatch({ type: "move", placeId, itemId: id("Cipolle"), direction: "up" });
-    store.dispatch({ type: "move", placeId, itemId: id("Cipolle"), direction: "up" });
+    const last = store.dispatch({ type: "move", placeId, itemId: id("Cipolle"), direction: "up" });
     expect(order()).toEqual(["Cipolle", "Arance", "Burro"]);
-    store.undoLast();
+    store.undo(last);
     expect(order()).toEqual(["Arance", "Cipolle", "Burro"]);
   });
 

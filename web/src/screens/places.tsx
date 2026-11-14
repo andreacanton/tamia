@@ -1,3 +1,4 @@
+import { MAX_TEXT, textError } from "../limits.ts";
 import { DEFAULT_RADIUS_M, DomainError, PLACE_KINDS, type Place, type PlaceKind, type Position } from "@tamia/domain";
 import { useMemo, useState } from "preact/hooks";
 import { useStore, type Store } from "../store/index.ts";
@@ -78,6 +79,8 @@ function PlaceSheet({ store, place, onClose }: { store: Store; place?: Place; on
       if (la === undefined || lo === undefined) return setError("Latitudine e longitudine devono essere numeri validi.");
       position = { lat: la, lon: lo };
     }
+    const tooLong = textError("Il nome", name);
+    if (tooLong) return setError(tooLong);
     const r = Number(radius.trim());
     if (!Number.isInteger(r)) return setError("Il raggio deve essere un numero intero di metri.");
     try {
@@ -94,7 +97,7 @@ function PlaceSheet({ store, place, onClose }: { store: Store; place?: Place; on
       <form class="sheet" role="dialog" aria-label={place ? `Luogo ${place.name}` : "Nuovo luogo"} onSubmit={save} onClick={(e) => e.stopPropagation()}>
         <label>
           Nome
-          <input name="name" value={name} onInput={(e) => setName(e.currentTarget.value)} />
+          <input name="name" maxLength={MAX_TEXT} value={name} onInput={(e) => setName(e.currentTarget.value)} />
         </label>
         <div class="row-fields">
           <label>

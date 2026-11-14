@@ -9,6 +9,8 @@ export interface StoreOptions {
   transport: Transport;
   /** Defaults to memory: the log is reloaded from the server on start. */
   persistence?: Persistence;
+  /** How long `start()` waits for the saved log before falling back to memory. Defaults to 5 s. */
+  loadTimeoutMs?: number;
   now?: () => number;
   newId?: () => string;
   /** How often to retry while events are pending or the live stream is down. Defaults to 30 s. */
@@ -24,8 +26,11 @@ export interface Store {
    * Returns the events (none when nothing changes). Throws `DomainError` with an Italian message.
    */
   dispatch(intent: Exclude<Intent, { type: "undo" }>): DomainEvent[];
-  /** Undoes the events of this device's last dispatch, as new events. Returns them. */
-  undoLast(): DomainEvent[];
+  /**
+   * Plans the domain `undo` intent for exactly these events (the ones a `dispatch` returned), as new events.
+   * Returns them; counts as a dispatch, so a toast describing an earlier action is stale afterwards.
+   */
+  undo(events: readonly DomainEvent[]): DomainEvent[];
   /** Sends the pending events, then pulls what the server has beyond the last position. Never rejects. */
   sync(): Promise<void>;
   /** Loads the saved log, opens the live stream if the transport has one, then syncs. */
@@ -39,7 +44,8 @@ export interface Store {
 
 export function createStore(options: StoreOptions): Store {
   const { clientId, transport } = options;
-  const persistence = options.persistence ?? createMemoryPersistence();
+  let persistence = options.persistence ?? createMemoryPersistence();
+  const loadTimeoutMs = options.loadTimeoutMs ?? 5_000;
   const now = options.now ?? Date.now;
   const newId = options.newId ?? (() => crypto.randomUUID());
   const pollMs = options.pollMs ?? 30_000;
@@ -50,7 +56,8 @@ export function createStore(options: StoreOptions): Store {
   let pending: DomainEvent[] = [];
   let seq = 0;
   let status: SyncStatus = "idle";
-  let lastDispatch: DomainEvent[] | null = null;
+  let dispatchCount = 0;
+  let storageUnavailable = false;
   let lastAt = 0;
   let discarded = 0;
   // Persistence operations not yet confirmed written, in order. They stay queued when a write fails and are
@@ -58,6 +65,10 @@ export function createStore(options: StoreOptions): Store {
   const queue: Array<() => Promise<void>> = [];
   let flushing: Promise<void> | null = null;
   let active = false;
+  // Bumped when the persistence is replaced, so a write stuck on the old one cannot touch the queue.
+  let generation = 0;
+  let abandon!: () => void;
+  let abandoned = new Promise<void>((resolve) => (abandon = resolve));
   let streamUp = false;
   let closeStream: (() => void) | null = null;
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -65,7 +76,7 @@ export function createStore(options: StoreOptions): Store {
   const listeners = new Set<() => void>();
 
   const snapshot = () => {
-    state = { domain, log, status, pending: pending.length, canUndo: lastDispatch !== null, discarded };
+    state = { domain, log, status, pending: pending.length, dispatchCount, storageUnavailable, discarded };
   };
   const emit = () => {
     snapshot();
@@ -78,16 +89,18 @@ export function createStore(options: StoreOptions): Store {
   function flush(): Promise<void> {
     if (active && flushing) return flushing;
     active = true;
+    const mine = generation;
     flushing = (async () => {
       try {
-        while (queue.length > 0) {
-          await queue[0]!();
+        while (queue.length > 0 && mine === generation) {
+          await Promise.race([queue[0]!(), abandoned]);
+          if (mine !== generation) return;
           queue.shift();
         }
       } catch {
         // Kept in the queue: retried on the next change or sync.
       } finally {
-        active = false;
+        if (mine === generation) active = false;
       }
     })();
     return flushing;
@@ -121,7 +134,24 @@ export function createStore(options: StoreOptions): Store {
     const events = plan(domain, intent, { now: tick(), clientId, newId });
     ingest(events, true);
     pending = [...pending, ...events];
+    if (events.length > 0) {
+      dispatchCount++;
+      emit();
+      void sync();
+    }
     return events;
+  }
+
+  /** The saved log cannot be read or written: keep working in memory for this session and say so. */
+  function useMemoryOnly(): void {
+    generation++;
+    abandon();
+    abandoned = new Promise<void>((resolve) => (abandon = resolve));
+    active = false;
+    flushing = null;
+    queue.length = 0;
+    persistence = createMemoryPersistence();
+    storageUnavailable = true;
   }
 
   const sentIds = (events: readonly DomainEvent[]) => new Set(events.map((e) => e.id));
@@ -244,23 +274,8 @@ export function createStore(options: StoreOptions): Store {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    dispatch(intent) {
-      const events = apply(intent);
-      if (events.length > 0) {
-        lastDispatch = events;
-        emit();
-        void sync();
-      }
-      return events;
-    },
-    undoLast() {
-      if (!lastDispatch) return [];
-      const events = apply({ type: "undo", events: lastDispatch });
-      lastDispatch = null;
-      emit();
-      if (events.length > 0) void sync();
-      return events;
-    },
+    dispatch: (intent) => apply(intent),
+    undo: (events) => (events.length === 0 ? [] : apply({ type: "undo", events: [...events] })),
     sync,
     dismissDiscarded() {
       if (discarded === 0) return;
@@ -269,8 +284,16 @@ export function createStore(options: StoreOptions): Store {
     },
     async start() {
       // Merge into whatever is in memory (dispatches may have happened before the load finished).
-      const saved = await persistence.load().catch(() => null);
-      if (saved) {
+      let timeout: ReturnType<typeof setTimeout> | undefined;
+      const saved = await Promise.race([
+        persistence.load().catch(() => null),
+        new Promise<null>((resolve) => (timeout = setTimeout(() => resolve(null), loadTimeoutMs))),
+      ]);
+      clearTimeout(timeout);
+      if (!saved) {
+        useMemoryOnly();
+        emit();
+      } else {
         const ids = new Set([...pending.map((e) => e.id), ...saved.pending]);
         const fresh = saved.events.filter((e) => !known.has(e.id));
         for (const e of fresh) known.add(e.id);

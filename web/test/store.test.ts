@@ -68,19 +68,17 @@ describe("store", () => {
     expect(needed(a).sort()).toEqual(["Latte", "Pane"]);
   });
 
-  test("undoLast after a check restores the previous state and syncs as new events", async () => {
+  test("undo after a check restores the previous state and syncs as new events", async () => {
     const server = createMemoryServer();
     const { store } = makeStore(server);
     store.dispatch({ type: "add", text: "Latte" });
     const id = homeView(store.getState().domain).needed[0]!.item.id;
-    store.dispatch({ type: "check", itemId: id });
+    const checked = store.dispatch({ type: "check", itemId: id });
     expect(needed(store)).toEqual([]);
-    expect(store.getState().canUndo).toBe(true);
     const before = store.getState().log.length;
-    store.undoLast();
+    store.undo(checked);
     expect(needed(store)).toEqual(["Latte"]);
     expect(store.getState().log.length).toBe(before + 1);
-    expect(store.getState().canUndo).toBe(false);
     await store.sync();
     expect(server.events).toHaveLength(before + 1);
     expect(recentlyChecked(store.getState().log, 30)).toEqual([]);
@@ -91,8 +89,7 @@ describe("store", () => {
     const store = createStore({ clientId: "a", transport: server.connect(), now: () => 5_000, newId: counter() });
     store.dispatch({ type: "add", text: "Latte" });
     const id = homeView(store.getState().domain).needed[0]!.item.id;
-    store.dispatch({ type: "check", itemId: id });
-    store.undoLast();
+    store.undo(store.dispatch({ type: "check", itemId: id }));
     expect(needed(store)).toEqual(["Latte"]);
   });
 
@@ -275,6 +272,62 @@ describe("store", () => {
     t = 1_000_000;
     const events = store.dispatch({ type: "add", text: "Pane" });
     expect(events.every((e) => e.at < 1_100_000)).toBe(true);
+  });
+});
+
+describe("undo of given events", () => {
+  test("undoes exactly the events passed, not the last dispatch", () => {
+    const { store } = makeStore(createMemoryServer());
+    store.dispatch({ type: "add", text: "Latte" });
+    store.dispatch({ type: "add", text: "Pane" });
+    const [latte, pane] = homeView(store.getState().domain).needed.map((r) => r.item.id);
+    const checkedLatte = store.dispatch({ type: "check", itemId: latte! });
+    store.dispatch({ type: "check", itemId: pane! });
+    store.undo(checkedLatte);
+    expect(needed(store)).toEqual(["Latte"]);
+  });
+
+  test("every dispatch and undo moves dispatchCount, a no-op does not", () => {
+    const { store } = makeStore(createMemoryServer());
+    const start = store.getState().dispatchCount;
+    const events = store.dispatch({ type: "add", text: "Latte" });
+    expect(store.getState().dispatchCount).toBe(start + 1);
+    expect(store.undo([])).toEqual([]);
+    expect(store.getState().dispatchCount).toBe(start + 1);
+    store.undo(events);
+    expect(store.getState().dispatchCount).toBe(start + 2);
+  });
+});
+
+describe("unusable local storage", () => {
+  const broken = (): Persistence => ({
+    load: () => new Promise(() => undefined),
+    append: () => new Promise(() => undefined),
+    acknowledge: () => new Promise(() => undefined),
+    discard: () => new Promise(() => undefined),
+    setSeq: () => new Promise(() => undefined),
+  });
+
+  test("start does not hang, falls back to memory, flags it and keeps syncing", async () => {
+    const server = createMemoryServer();
+    const store = createStore({ clientId: "a", transport: server.connect(), persistence: broken(), loadTimeoutMs: 20, newId: counter() });
+    store.dispatch({ type: "add", text: "Latte" });
+    await store.start();
+    store.stop();
+    expect(store.getState().storageUnavailable).toBe(true);
+    expect(needed(store)).toEqual(["Latte"]);
+    store.dispatch({ type: "add", text: "Pane" });
+    await store.sync();
+    expect(store.getState().pending).toBe(0);
+    expect(server.events.length).toBeGreaterThan(0);
+  });
+
+  test("a rejecting load also falls back", async () => {
+    const p = { ...broken(), load: () => Promise.reject(new Error("blocked")) };
+    const store = createStore({ clientId: "a", transport: createMemoryServer().connect(), persistence: p, newId: counter() });
+    await store.start();
+    store.stop();
+    expect(store.getState().storageUnavailable).toBe(true);
   });
 });
 

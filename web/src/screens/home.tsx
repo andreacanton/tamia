@@ -1,13 +1,14 @@
-import { DomainError, homeView, parseEntry, recentlyChecked, search, type HomeRow, type Item, type ItemState } from "@tamia/domain";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { DomainError, type DomainEvent, homeView, parseEntry, recentlyChecked, search, type HomeRow, type Item, type ItemState } from "@tamia/domain";
+import { useMemo, useState } from "preact/hooks";
 import { formatThreshold, formatUnitPrice } from "../format.ts";
 import { stateLabel } from "../labels.ts";
+import { MAX_TEXT, centsError, textError } from "../limits.ts";
+import { useUndoToast } from "../use-undo-toast.ts";
 import { useStore, type Store } from "../store/index.ts";
 import { ItemSheet } from "./item-sheet.tsx";
 
 const QUICK_MATCHES = 5;
 const RECENT_LIMIT = 30;
-const TOAST_MS = 5000;
 
 const message = (err: unknown) => (err instanceof DomainError ? err.message : "Operazione non riuscita.");
 
@@ -25,34 +26,30 @@ export function Home({ store }: { store: Store }) {
   const [text, setText] = useState("");
   const [showAll, setShowAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
   const [sheetItemId, setSheetItemId] = useState<string | null>(null);
-  const toastTimer = useRef<ReturnType<typeof setTimeout>>();
-  useEffect(() => () => clearTimeout(toastTimer.current), []);
+  const { toast, offer, undo } = useUndoToast(store);
 
   const matches = useMemo(() => search(domain, parseEntry(text).name), [domain, text]);
   const shown = showAll ? matches : matches.slice(0, QUICK_MATCHES);
 
-  function offerUndo(label: string) {
-    clearTimeout(toastTimer.current);
-    setToast(label);
-    toastTimer.current = setTimeout(() => setToast(null), TOAST_MS);
-  }
-
-  function run(action: () => void, undoLabel?: string) {
+  function run(action: () => DomainEvent[], undoLabel?: string): boolean {
     try {
-      action();
+      const events = action();
       setError(null);
-      if (undoLabel) offerUndo(undoLabel);
+      if (undoLabel) offer(undoLabel, events);
+      return true;
     } catch (err) {
       setError(message(err));
+      return false;
     }
   }
 
   function submit(e: Event) {
     e.preventDefault();
     if (text.trim() === "") return;
-    run(() => store.dispatch({ type: "add", text }));
+    const problem = textError("Il testo", text) ?? centsError("Il prezzo massimo", parseEntry(text).threshold?.cents);
+    if (problem) return setError(problem);
+    if (!run(() => store.dispatch({ type: "add", text }))) return;
     setText("");
     setShowAll(false);
   }
@@ -74,6 +71,7 @@ export function Home({ store }: { store: Store }) {
       <form class="quick-add" onSubmit={submit} role="search">
         <input
           name="quick-add"
+          maxLength={MAX_TEXT}
           type="text"
           placeholder="Aggiungi o cerca un articolo"
           aria-label="Aggiungi o cerca un articolo"
@@ -144,19 +142,15 @@ export function Home({ store }: { store: Store }) {
       </section>
 
       {sheetItem ? (
-        <ItemSheet key={sheetItem.id} store={store} item={sheetItem} onClose={() => setSheetItemId(null)} onStateChanged={(i) => offerUndo(`${i.name}: stato cambiato`)} />
+        <ItemSheet key={sheetItem.id} store={store} item={sheetItem} onClose={() => setSheetItemId(null)} onStateChanged={(i, events) => offer(`${i.name}: stato cambiato`, events)} />
       ) : null}
 
       {toast ? (
         <div class="toast" role="status">
-          <span>{toast}</span>
+          <span>{toast.label}</span>
           <button
             type="button"
-            onClick={() => {
-              store.undoLast();
-              clearTimeout(toastTimer.current);
-              setToast(null);
-            }}
+            onClick={undo}
           >
             Annulla
           </button>

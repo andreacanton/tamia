@@ -1,12 +1,12 @@
-import { DomainError, recentlyChecked, storeView, type Item, type ItemState } from "@tamia/domain";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { DomainError, type DomainEvent, recentlyChecked, storeView, type Item, type ItemState } from "@tamia/domain";
+import { useMemo, useRef, useState } from "preact/hooks";
 import { formatThreshold, formatUnitPrice } from "../format.ts";
 import { useStore, type Store } from "../store/index.ts";
+import { useUndoToast } from "../use-undo-toast.ts";
 import { nextCheckIndex, openVisit, recordCheck, undoCheck } from "../visit.ts";
 import { ItemSheet } from "./item-sheet.tsx";
 
 const RECENT_LIMIT = 30;
-const TOAST_MS = 5000;
 
 const message = (err: unknown) => (err instanceof DomainError ? err.message : "Operazione non riuscita.");
 
@@ -18,28 +18,19 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
   const recent = useMemo(() => recentlyChecked(log, RECENT_LIMIT), [log]);
 
   const [error, setError] = useState<string | null>(null);
-  // `checkedHere` is set when the toast belongs to a route-learning check, so undoing it takes the visit count back.
-  const [toast, setToast] = useState<{ label: string; checkedHere: boolean } | null>(null);
+  const { toast, offer, undo } = useUndoToast(store);
   const [sheet, setSheet] = useState<{ itemId: string; pricePlaceId?: string } | null>(null);
-  const toastTimer = useRef<ReturnType<typeof setTimeout>>();
   const openedFor = useRef<string | null>(null);
   if (openedFor.current !== placeId) {
     openedFor.current = placeId;
     openVisit(placeId);
   }
-  useEffect(() => () => clearTimeout(toastTimer.current), []);
 
-  function offerUndo(label: string, checkedHere = false) {
-    clearTimeout(toastTimer.current);
-    setToast({ label, checkedHere });
-    toastTimer.current = setTimeout(() => setToast(null), TOAST_MS);
-  }
-
-  function run(action: () => unknown[], undoLabel?: string, checkedHere = false) {
+  function run(action: () => DomainEvent[], undoLabel?: string, onUndo?: () => void) {
     try {
       const events = action();
       setError(null);
-      if (undoLabel && events.length > 0) offerUndo(undoLabel, checkedHere);
+      if (undoLabel) offer(undoLabel, events, onUndo);
       return events;
     } catch (err) {
       setError(message(err));
@@ -48,7 +39,7 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
   }
 
   const checkHere = (item: Item) => {
-    const events = run(() => store.dispatch({ type: "checkAt", itemId: item.id, placeId, index: nextCheckIndex(placeId) }), `Spuntato: ${item.name}`, true);
+    const events = run(() => store.dispatch({ type: "checkAt", itemId: item.id, placeId, index: nextCheckIndex(placeId) }), `Spuntato: ${item.name}`, () => undoCheck(placeId));
     if (events.length > 0) recordCheck(placeId);
   };
 
@@ -57,8 +48,6 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
   const moveItem = (item: Item, direction: "up" | "down") => run(() => store.dispatch({ type: "move", placeId, itemId: item.id, direction }), `Spostato: ${item.name}`);
 
   function putBack(itemId: string, event: (typeof recent)[number]) {
-    clearTimeout(toastTimer.current);
-    setToast(null);
     if (event.field === "state") run(() => store.dispatch({ type: "setState", itemId, state: (event.prev as ItemState | undefined) ?? "needed" }));
     else run(() => store.dispatch({ type: "editItem", itemId, fields: { boughtAt: (event.prev as number | undefined) ?? null } }));
   }
@@ -182,7 +171,7 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
           item={sheetItem}
           pricePlaceId={sheet?.pricePlaceId}
           onClose={() => setSheet(null)}
-          onStateChanged={(i) => offerUndo(`${i.name}: stato cambiato`)}
+          onStateChanged={(i, events) => offer(`${i.name}: stato cambiato`, events)}
         />
       ) : null}
 
@@ -191,11 +180,7 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
           <span>{toast.label}</span>
           <button
             type="button"
-            onClick={() => {
-              if (store.undoLast().length > 0 && toast.checkedHere) undoCheck(placeId);
-              clearTimeout(toastTimer.current);
-              setToast(null);
-            }}
+            onClick={undo}
           >
             Annulla
           </button>

@@ -13,8 +13,10 @@ export interface StoreState {
   readonly status: SyncStatus;
   /** Events applied locally and not yet accepted by the server. */
   readonly pending: number;
-  /** True while `undoLast()` has something to undo. */
-  readonly canUndo: boolean;
+  /** Counts the dispatches (and undos) that changed something; a toast is stale once it has moved on. */
+  readonly dispatchCount: number;
+  /** True when the local storage cannot be used: the session works in memory and unsent changes are lost on reload. */
+  readonly storageUnavailable: boolean;
   /** Events the server rejected and the store dropped, since the last `dismissDiscarded()`. */
   readonly discarded: number;
 }

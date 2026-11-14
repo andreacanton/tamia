@@ -1,6 +1,6 @@
 import { DomainError, homeView, parseEntry, recentlyChecked, search, type HomeRow, type Item, type ItemState } from "@tamia/domain";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { formatThreshold } from "../format.ts";
+import { formatThreshold, formatUnitPrice } from "../format.ts";
 import { stateLabel } from "../labels.ts";
 import { useStore, type Store } from "../store/index.ts";
 import { ItemSheet } from "./item-sheet.tsx";
@@ -194,7 +194,7 @@ function Section({ title, rows, empty, onCheck, onOpen }: SectionProps) {
               </button>
               {row.item.brand ? <span class="muted">{row.item.brand}</span> : null}
               {row.item.state === "watchlist" && row.item.threshold !== null ? <span class="badge">{formatThreshold(row.item.threshold, row.item.unit)}</span> : null}
-              {row.place ? <span class="place">{row.place.name}</span> : null}
+              {row.place ? <span class="place">{row.place.name}{row.price ? ` · ${formatUnitPrice(row.price.cents, row.item.unit)}` : ""}</span> : null}
             </li>
           ))}
         </ul>

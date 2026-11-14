@@ -234,3 +234,26 @@ button.chip {
   justify-content: flex-end;
   gap: 0.5rem;
 }
+
+nav {
+  margin: 0.25rem 0 0.5rem;
+}
+nav a {
+  color: var(--accent);
+}
+.prices {
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0.5rem;
+  display: grid;
+  gap: 0.5rem;
+}
+.price-form {
+  display: grid;
+  gap: 0.5rem;
+}
+.sheet label.check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}

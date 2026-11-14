@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { centsToInput, formatThreshold, inputToCents } from "../src/format.ts";
+import { centsToInput, formatThreshold, inputToCents, inputToQuantity } from "../src/format.ts";
 
 describe("format", () => {
   test("threshold", () => {
@@ -12,5 +12,13 @@ describe("format", () => {
     expect(inputToCents("abc")).toBeUndefined();
     expect(centsToInput(900)).toBe("9,00");
     expect(centsToInput(null)).toBe("");
+  });
+  test("quantity input", () => {
+    expect(inputToQuantity("0,5")).toBe(0.5);
+    expect(inputToQuantity("1.5")).toBe(1.5);
+    expect(inputToQuantity("1.000")).toBeUndefined();
+    expect(inputToQuantity("1000")).toBe(1000);
+    expect(inputToQuantity("0")).toBeUndefined();
+    expect(inputToQuantity("")).toBeUndefined();
   });
 });

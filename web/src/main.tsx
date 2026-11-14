@@ -2,6 +2,7 @@ import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { api, type Me } from "./api.ts";
 import { Home } from "./screens/home.tsx";
+import { Places } from "./screens/places.tsx";
 import { createHttpTransport, createStore, loadClientId, useStore, type Store } from "./store/index.ts";
 import "./style.css";
 
@@ -17,7 +18,18 @@ function SyncIndicator({ store }: { store: Store }) {
   );
 }
 
+const useHash = () => {
+  const [hash, setHash] = useState(location.hash);
+  useEffect(() => {
+    const on = () => setHash(location.hash);
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  return hash;
+};
+
 function App() {
+  const onPlaces = useHash() === "#/luoghi";
   const [me, setMe] = useState<Me | null>(null);
   useEffect(() => {
     api.me().then(setMe, () => undefined);
@@ -30,7 +42,8 @@ function App() {
         {me ? <p data-testid="user-name">Ciao, {me.name ?? me.login}</p> : null}
       </header>
       <SyncIndicator store={store} />
-      <Home store={store} />
+      <nav>{onPlaces ? <a href="#/">Indietro</a> : <a href="#/luoghi">Luoghi</a>}</nav>
+      {onPlaces ? <Places store={store} /> : <Home store={store} />}
     </main>
   );
 }

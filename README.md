@@ -138,7 +138,7 @@ Signal is poor in supermarkets, so sync is real time and offline-first.
 
 1. **Writes** are plain HTTP: the phone posts batches of events; the server ignores ids it already has, so retries are safe.
 2. **Reads**: the phone asks for the events after the last log position it holds, and keeps a **Server-Sent Events** stream open to receive new ones in real time. Why SSE and not WebSocket: traffic toward the phone is enough, writes already use HTTP, and SSE needs no upgrade handling through `tailscale serve` and reconnects by itself from the last event id.
-3. **Offline**: the log and the queue of unsent events are saved in IndexedDB and sent when the network returns.
+3. **Offline**: the log and the queue of unsent events are saved in IndexedDB and sent when the network returns. Storage is append-only (events by id, pending ids, last position) and never deletes what a tab does not know, so several tabs can share it; one tab's events reach the others through the server.
 4. **Conflicts**: last-write-wins per field, ordered by the client timestamp, ties broken by `client_id` (see [Data model](#data-model)). A CRDT is overkill for two users.
 
 ### GPS

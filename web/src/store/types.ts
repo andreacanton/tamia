@@ -15,14 +15,32 @@ export interface StoreState {
   readonly pending: number;
   /** True while `undoLast()` has something to undo. */
   readonly canUndo: boolean;
+  /** Events the server rejected and the store dropped, since the last `dismissDiscarded()`. */
+  readonly discarded: number;
 }
 
-/** Moves events between this device and the server. Both methods throw when the server cannot be reached. */
+/** What a live connection tells the store. */
+export interface StreamListener {
+  /** New events from the server; `seq` is the log position of the last of them. */
+  events(events: DomainEvent[], seq: number): void;
+  /** The connection is up or down; the transport reconnects by itself. */
+  connected(up: boolean): void;
+}
+
+/**
+ * Moves events between this device and the server. `push` and `pull` throw when the server cannot be
+ * reached; `push` throws a `TransportError` with status 400 when the server rejects the events as invalid.
+ */
 export interface Transport {
   /** Sends events; the server ignores ids it already has, so retrying a batch is safe. */
   push(events: readonly DomainEvent[]): Promise<void>;
   /** Events after log position `after`, in log order. */
   pull(after: number): Promise<{ events: DomainEvent[]; seq: number; more: boolean }>;
+  /**
+   * Opens a live connection that delivers events after the position `after()` returns (read again on every
+   * reconnection). Returns the function that closes it. Transports without one are polled instead.
+   */
+  subscribe?(after: () => number, listener: StreamListener): () => void;
 }
 
 /** The log as saved between sessions. */
@@ -35,8 +53,20 @@ export interface PersistedLog {
   seq: number;
 }
 
-/** Where the log lives between sessions. Memory today; IndexedDB later, behind the same two methods. */
+/**
+ * Where the log lives between sessions: memory for tests, IndexedDB in the app. Operations, not snapshots,
+ * and append-only: none deletes an event it does not know about, so several tabs can share one storage.
+ * Every operation is idempotent, so a failed one can simply be issued again.
+ */
 export interface Persistence {
-  load(): Promise<PersistedLog | null>;
-  save(log: PersistedLog): Promise<void>;
+  /** What is stored now (empty when nothing is). */
+  load(): Promise<PersistedLog>;
+  /** Stores events by id; with `pending` also marks them as not yet accepted by the server. */
+  append(events: readonly DomainEvent[], options: { pending: boolean }): Promise<void>;
+  /** The server accepted these ids: removes them from pending only, the events stay. */
+  acknowledge(ids: readonly string[]): Promise<void>;
+  /** The server rejected these ids: removes the events and their pending marks. */
+  discard(ids: readonly string[]): Promise<void>;
+  /** Stores `max(current, seq)`. */
+  setSeq(seq: number): Promise<void>;
 }

@@ -3,18 +3,43 @@ import { useEffect, useState } from "preact/hooks";
 import { api, type Me } from "./api.ts";
 import { Home } from "./screens/home.tsx";
 import { Places } from "./screens/places.tsx";
-import { createHttpTransport, createStore, loadClientId, useStore, type Store } from "./store/index.ts";
+import { registerServiceWorker } from "./pwa.ts";
+import {
+  createHttpTransport,
+  createIndexedDbPersistence,
+  createMemoryPersistence,
+  createStore,
+  loadClientId,
+  useStore,
+  type Store,
+} from "./store/index.ts";
 import "./style.css";
 
-const store = createStore({ clientId: loadClientId(), transport: createHttpTransport() });
+const store = createStore({
+  clientId: loadClientId(),
+  transport: createHttpTransport(),
+  persistence: "indexedDB" in window ? createIndexedDbPersistence() : createMemoryPersistence(),
+});
 
 function SyncIndicator({ store }: { store: Store }) {
-  const { status, pending } = useStore(store);
-  if (status !== "error") return null;
+  const { status, pending, discarded } = useStore(store);
   return (
-    <button type="button" class="sync-error" data-testid="sync-error" onClick={() => void store.sync()}>
-      Sincronizzazione non riuscita{pending > 0 ? ` (${pending} da inviare)` : ""}. Riprova
-    </button>
+    <>
+      {discarded > 0 ? (
+        <button type="button" class="sync-error" data-testid="discarded-indicator" onClick={() => store.dismissDiscarded()}>
+          {discarded} {discarded === 1 ? "modifica rifiutata" : "modifiche rifiutate"} dal server
+        </button>
+      ) : null}
+      {pending > 0 && status !== "syncing" ? (
+        <button type="button" class="sync-error" data-testid="offline-indicator" onClick={() => void store.sync()}>
+          offline · {pending} {pending === 1 ? "modifica" : "modifiche"} da inviare
+        </button>
+      ) : status === "error" ? (
+        <button type="button" class="sync-error" data-testid="sync-error" onClick={() => void store.sync()}>
+          Sincronizzazione non riuscita{pending > 0 ? ` (${pending} da inviare)` : ""}. Riprova
+        </button>
+      ) : null}
+    </>
   );
 }
 
@@ -55,4 +80,5 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("online", resync);
 
+registerServiceWorker();
 render(<App />, document.getElementById("app")!);

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { precacheVersion } from "../precache.ts";
 import { homeView, recentlyChecked } from "@tamia/domain";
-import { createMemoryPersistence, createMemoryServer, createStore, type Transport } from "../src/store/index.ts";
+import { createMemoryPersistence, createMemoryServer, createStore, type Persistence, type Transport } from "../src/store/index.ts";
 
 function counter(prefix = "id") {
   let n = 0;
@@ -129,5 +130,158 @@ describe("store", () => {
     await second.start();
     expect(needed(second)).toEqual(["Latte"]);
     expect(server.events.length).toBeGreaterThan(0);
+  });
+
+  test("a store restarted after dispatching offline restores the pending events and sends them once", async () => {
+    const server = createMemoryServer();
+    const persistence = createMemoryPersistence();
+    const offline = server.connect();
+    offline.offline = true;
+    const first = createStore({ clientId: "a", transport: offline, persistence, newId: counter() });
+    first.dispatch({ type: "add", text: "Latte" });
+    await first.sync();
+    await Promise.resolve();
+
+    const conn = server.connect();
+    conn.offline = true;
+    const second = createStore({ clientId: "a", transport: conn, persistence, newId: counter("x") });
+    await second.start();
+    expect(needed(second)).toEqual(["Latte"]);
+    expect(second.getState().pending).toBeGreaterThan(0);
+    expect(server.events).toHaveLength(0);
+
+    conn.offline = false;
+    await second.sync();
+    second.stop();
+    expect(second.getState().pending).toBe(0);
+    const ids = server.events.map((e) => e.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.length).toBe(second.getState().log.length);
+  });
+
+  test("two stores on a live stream see each other's changes without sync()", async () => {
+    const server = createMemoryServer();
+    const a = makeStore(server, "a").store;
+    const b = makeStore(server, "b").store;
+    await a.start();
+    await b.start();
+    a.dispatch({ type: "add", text: "Latte" });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(needed(b)).toEqual(["Latte"]);
+    a.stop();
+    b.stop();
+  });
+
+  test("while the stream is down a periodic sync keeps the store up to date", async () => {
+    const server = createMemoryServer();
+    const a = makeStore(server, "a").store;
+    const conn = server.connect();
+    const noStream: Transport = { push: conn.push, pull: conn.pull };
+    const b = createStore({ clientId: "b", transport: noStream, pollMs: 10, newId: counter("b") });
+    await b.start();
+    a.dispatch({ type: "add", text: "Pane" });
+    await a.sync();
+    await new Promise((r) => setTimeout(r, 60));
+    expect(needed(b)).toEqual(["Pane"]);
+    b.stop();
+  });
+
+  test("events the server rejects as invalid are dropped, counted and the rest is sent", async () => {
+    const server = createMemoryServer(100, { reject: (e) => e.field === "name" && e.value === "Rotto" });
+    const { store } = makeStore(server);
+    store.dispatch({ type: "add", text: "Rotto" });
+    store.dispatch({ type: "add", text: "Latte" });
+    await store.sync();
+    expect(store.status).toBe("idle");
+    expect(store.getState().pending).toBe(0);
+    expect(needed(store)).toEqual(["Latte"]);
+    expect(server.events.length).toBeGreaterThan(0);
+    expect(store.getState().discarded).toBeGreaterThan(0);
+    store.dismissDiscarded();
+    expect(store.getState().discarded).toBe(0);
+  });
+
+  test("two tabs sharing one storage: the other tab's activity never removes a pending event", async () => {
+    const server = createMemoryServer();
+    const persistence = createMemoryPersistence();
+    const offline = server.connect();
+    offline.offline = true;
+    const a = createStore({ clientId: "a", transport: offline, persistence, newId: counter("a") });
+    const b = createStore({ clientId: "b", transport: server.connect(), persistence, newId: counter("b") });
+    await a.start();
+    await b.start();
+    a.dispatch({ type: "add", text: "Latte" });
+    await a.sync();
+    const mine = a.getState().log.map((e) => e.id);
+    b.dispatch({ type: "add", text: "Pane" });
+    await b.sync();
+    const saved = await persistence.load();
+    for (const id of mine) {
+      expect(saved.events.map((e) => e.id)).toContain(id);
+      expect(saved.pending).toContain(id);
+    }
+    a.stop();
+    b.stop();
+  });
+
+  test("dispatching before the load finishes keeps the previously persisted pending events", async () => {
+    const server = createMemoryServer();
+    const persistence = createMemoryPersistence();
+    const offline = server.connect();
+    offline.offline = true;
+    const first = createStore({ clientId: "a", transport: offline, persistence, newId: counter("old") });
+    first.dispatch({ type: "add", text: "Latte" });
+    await first.sync();
+    const oldIds = first.getState().log.map((e) => e.id);
+
+    const conn = server.connect();
+    conn.offline = true;
+    const second = createStore({ clientId: "a", transport: conn, persistence, newId: counter("new") });
+    second.dispatch({ type: "add", text: "Pane" });
+    await second.start();
+    expect(needed(second).sort()).toEqual(["Latte", "Pane"]);
+    expect(second.getState().pending).toBe(second.getState().log.length);
+    const saved = await persistence.load();
+    for (const id of oldIds) expect(saved.pending).toContain(id);
+    expect(saved.pending).toHaveLength(second.getState().log.length);
+    second.stop();
+  });
+
+  test("a failed append is retried on the next change", async () => {
+    const inner = createMemoryPersistence();
+    let fail = true;
+    const flaky: Persistence = {
+      ...inner,
+      append: async (events, options) => {
+        if (fail) throw new Error("quota");
+        return inner.append(events, options);
+      },
+    };
+    const store = createStore({ clientId: "a", transport: createMemoryServer().connect(), persistence: flaky, newId: counter() });
+    store.dispatch({ type: "add", text: "Latte" });
+    await store.sync();
+    expect((await inner.load()).events).toHaveLength(0);
+    fail = false;
+    store.dispatch({ type: "add", text: "Pane" });
+    await store.sync();
+    const saved = await inner.load();
+    expect(saved.events.map((e) => e.id).sort()).toEqual(store.getState().log.map((e) => e.id).sort());
+  });
+
+  test("a clock corrected after events were dated far in the future does not get new events rejected", () => {
+    let t = 10_000_000_000;
+    const store = createStore({ clientId: "a", transport: createMemoryServer().connect(), now: () => t, newId: counter() });
+    store.dispatch({ type: "add", text: "Latte" });
+    t = 1_000_000;
+    const events = store.dispatch({ type: "add", text: "Pane" });
+    expect(events.every((e) => e.at < 1_100_000)).toBe(true);
+  });
+});
+
+describe("precache version", () => {
+  test("changes when the content of index.html changes, not only the names", () => {
+    const base = { "/index.html": "<html>a</html>", "/assets/app-1.js": "x" };
+    expect(precacheVersion(base)).toBe(precacheVersion({ ...base }));
+    expect(precacheVersion({ ...base, "/index.html": "<html>b</html>" })).not.toBe(precacheVersion(base));
   });
 });

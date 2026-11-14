@@ -2,6 +2,7 @@ import { DomainError, type DomainEvent, recentlyChecked, storeView, type Item, t
 import { useMemo, useRef, useState } from "preact/hooks";
 import { formatThreshold, formatUnitPrice } from "../format.ts";
 import { useStore, type Store } from "../store/index.ts";
+import { QuickAdd } from "../components/quick-add.tsx";
 import { useUndoToast } from "../use-undo-toast.ts";
 import { nextCheckIndex, openVisit, recordCheck, undoCheck } from "../visit.ts";
 import { ItemSheet } from "./item-sheet.tsx";
@@ -62,6 +63,7 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
 
   return (
     <>
+      <QuickAdd store={store} domain={domain} offer={offer} />
       {error ? <p role="alert" class="error">{error}</p> : null}
 
       <section aria-labelledby="store-needed">

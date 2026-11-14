@@ -109,6 +109,30 @@ test.describe("inside the radius", () => {
     await modeSwitch(page).selectOption("home");
     await expect(page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" })).toBeVisible();
   });
+
+  test("quick add in Store mode adds a new item and reactivates a catalog item", async ({ page }) => {
+    await page.goto("/");
+    await modeSwitch(page).selectOption("home");
+    await addPlace(page, "Store L di prova", PLACE.lat, PLACE.lon);
+    await addItem(page, "Latte di prova");
+    await page.getByRole("checkbox", { name: "Spunta Latte di prova" }).click();
+    await page.reload();
+    const placeName = await modeSwitch(page).locator("option:checked").textContent();
+    expect(placeName).toMatch(/^Store . di prova$/);
+    const needed = page.getByRole("region", { name: /Da comprare/ });
+    await expect(needed.getByText("Latte di prova")).toBeHidden();
+
+    // A new item lands in "Da comprare" without leaving Store mode.
+    await addItem(page, "Farina di prova");
+    await expect(needed.getByRole("button", { name: "Farina di prova", exact: true })).toBeVisible();
+    await expect(modeSwitch(page).locator("option:checked")).toHaveText(placeName ?? "");
+
+    // An existing catalog item is reactivated from the suggestions, not duplicated.
+    await page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" }).fill("Latte");
+    await page.getByRole("list", { name: "Risultati" }).getByRole("button", { name: "Da comprare" }).click();
+    await expect(needed.getByRole("button", { name: "Latte di prova", exact: true })).toHaveCount(1);
+    await expect(page.getByRole("status")).toContainText("Latte di prova");
+  });
 });
 
 test.describe("outside the radius", () => {

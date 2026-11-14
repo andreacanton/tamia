@@ -1,36 +1,23 @@
-import { DomainError, type DomainEvent, homeView, parseEntry, recentlyChecked, search, type HomeRow, type Item, type ItemState } from "@tamia/domain";
+import { DomainError, type DomainEvent, homeView, recentlyChecked, type HomeRow, type ItemState } from "@tamia/domain";
 import { useMemo, useState } from "preact/hooks";
 import { formatThreshold, formatUnitPrice } from "../format.ts";
-import { stateLabel } from "../labels.ts";
-import { MAX_TEXT, centsError, textError } from "../limits.ts";
 import { useUndoToast } from "../use-undo-toast.ts";
 import { useStore, type Store } from "../store/index.ts";
+import { QuickAdd } from "../components/quick-add.tsx";
 import { ItemSheet } from "./item-sheet.tsx";
 
-const QUICK_MATCHES = 5;
 const RECENT_LIMIT = 30;
 
 const message = (err: unknown) => (err instanceof DomainError ? err.message : "Operazione non riuscita.");
-
-const REACTIVATE: { state: ItemState; label: string }[] = [
-  { state: "needed", label: "Da comprare" },
-  { state: "watchlist", label: "Tieni d'occhio" },
-  { state: "reminder", label: "Promemoria" },
-];
 
 export function Home({ store }: { store: Store }) {
   const { domain, log } = useStore(store);
   const view = useMemo(() => homeView(domain), [domain]);
   const recent = useMemo(() => recentlyChecked(log, RECENT_LIMIT), [log]);
 
-  const [text, setText] = useState("");
-  const [showAll, setShowAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sheetItemId, setSheetItemId] = useState<string | null>(null);
   const { toast, offer, undo } = useUndoToast(store);
-
-  const matches = useMemo(() => search(domain, parseEntry(text).name), [domain, text]);
-  const shown = showAll ? matches : matches.slice(0, QUICK_MATCHES);
 
   function run(action: () => DomainEvent[], undoLabel?: string): boolean {
     try {
@@ -44,21 +31,6 @@ export function Home({ store }: { store: Store }) {
     }
   }
 
-  function submit(e: Event) {
-    e.preventDefault();
-    if (text.trim() === "") return;
-    const problem = textError("Il testo", text) ?? centsError("Il prezzo massimo", parseEntry(text).threshold?.cents);
-    if (problem) return setError(problem);
-    if (!run(() => store.dispatch({ type: "add", text }))) return;
-    setText("");
-    setShowAll(false);
-  }
-
-  function reactivate(item: Item, state: ItemState) {
-    run(() => store.dispatch({ type: "setState", itemId: item.id, state }), `${item.name}: ${stateLabel(state)}`);
-    setText("");
-  }
-
   function putBack(itemId: string, event: (typeof recent)[number]) {
     if (event.field === "state") run(() => store.dispatch({ type: "setState", itemId, state: (event.prev as ItemState | undefined) ?? "needed" }));
     else run(() => store.dispatch({ type: "editItem", itemId, fields: { boughtAt: (event.prev as number | undefined) ?? null } }));
@@ -68,52 +40,8 @@ export function Home({ store }: { store: Store }) {
 
   return (
     <>
-      <form class="quick-add" onSubmit={submit} role="search">
-        <input
-          name="quick-add"
-          maxLength={MAX_TEXT}
-          type="text"
-          placeholder="Aggiungi o cerca un articolo"
-          aria-label="Aggiungi o cerca un articolo"
-          autocomplete="off"
-          enterKeyHint="done"
-          value={text}
-          onInput={(e) => {
-            setText(e.currentTarget.value);
-            setShowAll(false);
-          }}
-        />
-        <button type="submit">Aggiungi</button>
-      </form>
+      <QuickAdd store={store} domain={domain} offer={offer} />
       {error ? <p role="alert" class="error">{error}</p> : null}
-
-      {shown.length > 0 ? (
-        <ul class="matches" aria-label="Risultati">
-          {shown.map((item) => (
-            <li key={item.id}>
-              <span class="name">
-                {item.name}
-                {item.brand ? <span class="muted"> {item.brand}</span> : null}
-              </span>
-              <span class="badge">{stateLabel(item.state)}</span>
-              <span class="reactivate">
-                {REACTIVATE.map(({ state, label }) => (
-                  <button key={state} type="button" class="chip" disabled={item.state === state} onClick={() => reactivate(item, state)}>
-                    {label}
-                  </button>
-                ))}
-              </span>
-            </li>
-          ))}
-          {!showAll && matches.length > QUICK_MATCHES ? (
-            <li>
-              <button type="button" class="link" onClick={() => setShowAll(true)}>
-                Mostra tutti ({matches.length})
-              </button>
-            </li>
-          ) : null}
-        </ul>
-      ) : null}
 
       <Section title="Da comprare" rows={view.needed} empty="Niente da comprare." store={store} onCheck={(r) => run(() => store.dispatch({ type: "check", itemId: r.item.id }), `Spuntato: ${r.item.name}`)} onOpen={setSheetItemId} />
       <Section title="Da tenere d'occhio" rows={view.watchlist} store={store} onCheck={(r) => run(() => store.dispatch({ type: "check", itemId: r.item.id }), `Spuntato: ${r.item.name}`)} onOpen={setSheetItemId} />

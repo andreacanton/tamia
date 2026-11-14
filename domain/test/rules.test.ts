@@ -40,7 +40,7 @@ const itemId = (state: DomainState, name: string) => [...state.items.values()].f
 const placeId = (state: DomainState, name: string) => [...state.places.values()].find((p) => p.name === name)!.id;
 
 const ev = (id: string, at: number, clientId: string, field: "name" | "state" | "note", value: string, entityId = "i1"): DomainEvent =>
-  ({ id, entity: "item", entityId, field, value, at, clientId }) as DomainEvent;
+  ({ id, entity: "item", entityId, field, value, at, clientId, ...(field === "state" ? { prev: "needed" } : {}) }) as DomainEvent;
 
 describe("project", () => {
   const log: DomainEvent[] = (() => {
@@ -370,6 +370,11 @@ describe("views", () => {
     expect(recentlyChecked(events, 10).map((e) => e.id)).toEqual(["3"]);
     expect(recentlyChecked(events.slice(0, 3), 10).map((e) => e.id)).toEqual(["3", "2"]);
     expect(recentlyChecked(events.slice(0, 3), 1).map((e) => e.id)).toEqual(["3"]);
+  });
+
+  test("recentlyChecked leaves out items created straight in catalog", () => {
+    const created = { id: "c", entity: "item", entityId: "n", field: "state", value: "catalog", at: 5, clientId: "a" } as DomainEvent;
+    expect(recentlyChecked([created], 10)).toEqual([]);
   });
 
   test("recentlyChecked leaves out undone or superseded checks", () => {

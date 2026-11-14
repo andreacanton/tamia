@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { priceKey, project } from "@tamia/domain";
+import { priceKey, project, recentlyChecked } from "@tamia/domain";
 import { eventsAfter } from "../src/db/events.ts";
+import { upsertUser } from "../src/db/users.ts";
 import { openDb } from "../src/db/index.ts";
 import { runImport } from "../src/import/cli.ts";
 import { parseLine } from "../src/import/parse-line.ts";
@@ -174,5 +175,31 @@ describe("--apply", () => {
     expect(byName(s, "Succo Gamma").state).toBe("catalog");
     expect(byName(s, "Latte Beta").state).toBe("catalog");
     expect(byName(s, "Pane Theta").state).toBe("needed");
+  });
+
+  test("catalog items get exactly one state event and nothing shows in recently checked", () => {
+    reviewed();
+    run(["--apply", review, "--author", "marta@example.com"]);
+    const { events, state: s } = state();
+    const oil = byName(s, "Olio Zeta");
+    expect(oil.state).toBe("catalog");
+    expect(events.filter((e) => e.entity === "item" && e.field === "state" && e.entityId === oil.id)).toHaveLength(1);
+    expect(recentlyChecked(events, 50)).toEqual([]);
+  });
+
+  test("a name with a trailing max N is imported, and an existing user keeps their name", () => {
+    reviewed();
+    const db = openDb(dbPath);
+    upsertUser(db, "marta@example.com", "Marta");
+    db.close();
+    const file = JSON.parse(readFileSync(review, "utf8"));
+    file.entries = [{ ...file.entries[2], name: "Pane Theta max 2" }];
+    writeFileSync(review, JSON.stringify(file));
+    const { code } = run(["--apply", review, "--author", "marta@example.com"]);
+    expect(code).toBe(0);
+    expect(byName(state().state, "Pane Theta").state).toBe("needed");
+    const db2 = openDb(dbPath);
+    expect(upsertUser(db2, "marta@example.com", null).name).toBe("Marta");
+    db2.close();
   });
 });

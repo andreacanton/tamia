@@ -179,6 +179,19 @@ Steps, from the repo root, with the export placed in `data/`:
 2. Edit the review file by hand. Every entry keeps the original `text`; `status` is informational. Fix or remove entries with an empty `name` (unparsed lines, whose text is in `note`), set `state` to `reminder` for non-grocery lines, assign a `store` to prices that have none (prices without store are skipped), and adjust `observedOn` if needed (default: the note's last edit day).
 3. With `DATABASE_PATH` set: `bun run import --apply data/keep-review.json --author <tailscale-login>`. Open clients pick the new events up on their next sync. Items and prices are created through the same domain rules as the app, as `keep-import` events, in one transaction. On a DB that already has items it refuses, unless `--replace` is given: existing items move to catalog and nothing is deleted.
 
+Catalog items are created directly with their final state, so they do not show in "recently checked". With `--replace`, existing items that move to catalog are real state changes and do show there.
+
+#### On the Pi (Docker only)
+
+The Pi runs Tamia only in Docker, and the image already contains the import code (the Dockerfile copies `server/`). Both passes run inside the container, with the files in the `DATA_DIR` volume (`~/tamia/data` on the host, `/data` in the container; the container user is uid 1000, the same one that must already own the folder for the DB):
+
+1. Copy the export to `~/tamia/data/keep.json`.
+2. `docker compose exec tamia bun server/src/import/index.ts /data/keep.json --out /data/keep-review.json`
+3. Edit `~/tamia/data/keep-review.json` on the host, as in step 2 above.
+4. `docker compose exec tamia bun server/src/import/index.ts --apply /data/keep-review.json --author <tailscale-login>`
+
+The running server notices the new events within about 5 seconds and wakes the open clients. Do not run `bun install` in the Pi clone: it makes the clone dirty and `scripts/update.sh` refuses to update a dirty clone. Delete the export and review files from `data/` when done.
+
 The script never prints note contents. The real export never enters git (see `CONTRIBUTING.md`). A one-off step outside the app is considered only if too many lines stay unparsed on the real export.
 
 ## MVP scope

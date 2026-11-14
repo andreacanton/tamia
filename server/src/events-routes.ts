@@ -9,7 +9,7 @@ import type { Hub } from "./hub.ts";
 const MAX_BATCH = 500;
 const MAX_LIMIT = 5000;
 const MAX_FUTURE_MS = 24 * 3600 * 1000;
-const KEEPALIVE_MS = 25_000;
+const KEEPALIVE_MS = 15_000;
 const STREAM_PAGE = 500;
 
 /** A non-negative integer from a query string or header, or `fallback` when absent or malformed. */

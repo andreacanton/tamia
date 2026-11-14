@@ -117,7 +117,7 @@ Tamia is a separate app from Ciclope, with the same stack and infrastructure: Bu
 
 Offline-first means the client applies checks and reorders without network, unlike Ciclope where the client holds no domain logic. So the repository has a pure `domain/` module (no I/O) at the root, next to `server/` and `web/`, imported by both. Why: one implementation means client and server cannot disagree about what an event does.
 
-1. **It contains**: event validation, projecting the log into entities, turning user intents into events (add, edit, check, undo, set a price, reorder), unit price normalisation and suggested store, route ordering (EMA), threshold evaluation, nearest place, and parsing of "max X" on quick add.
+1. **It contains**: event validation, projecting the log into entities, turning user intents into events (add, edit, check, undo, set a price, move in route), unit price normalisation and suggested store, route ordering (EMA), threshold evaluation, nearest place, and parsing of "max X" on quick add.
 2. **Its interface is small**: `project(events)` builds the state from any set of events, in any order, with the same result; `plan(state, intent, context)` returns the events for a user action; views (`homeView`, `storeView`, `recentlyChecked`, `search`) answer what a screen shows. The rules stay behind these functions, so server, client and import cannot each reinvent them.
 3. **The server is the authority**: it validates every event, assigns its author from the Tailscale identity and its position in the log, and reapplies the same events.
 4. **The Keep parser stays in the server**, because it is only used by the import. It reuses the domain's "max X" parsing and emits events through `plan`, like a phone.
@@ -154,7 +154,8 @@ GPS is read only on open: find the nearest place within its radius and open Stor
 
 1. Each check in Store mode records the check's index in the session.
 2. The item's weight at that place is updated with an exponential moving average, so recent trips count more than old ones.
-3. Manual reorder (move an item up or down in Store mode) overrides the learned weight by setting it between its new neighbours.
+3. Manual reorder (move an item up or down in Store mode) is one `move` intent: it overrides the learned weight by setting it strictly between its new neighbours, and gives weights to a few neighbours too only when they are tied or unweighted.
+4. Only checks of "Da comprare" items teach the route; watchlist and reminder checks do not.
 
 Why learn it: nobody wants to maintain the route by hand, and stores get rearranged.
 

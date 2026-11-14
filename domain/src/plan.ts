@@ -16,6 +16,7 @@ import { unitPrice, type QuantityUnit } from "./price.ts";
 import type { ItemState } from "./item-state.ts";
 import type { DomainState, Item, Place } from "./project.ts";
 import { normalizeText } from "./text.ts";
+import { storeView } from "./views.ts";
 
 export interface PlanContext {
   now: number;
@@ -29,7 +30,7 @@ export type Intent =
   | { type: "editItem"; itemId: string; fields: Partial<ItemFields> }
   | { type: "check"; itemId: string }
   | { type: "checkAt"; itemId: string; placeId: string; index: number }
-  | { type: "reorder"; placeId: string; itemId: string; beforeId: string | null; afterId: string | null }
+  | { type: "move"; placeId: string; itemId: string; direction: "up" | "down" }
   | { type: "undo"; events: DomainEvent[] }
   | { type: "addPlace"; name: string; kind: PlaceKind; position?: Position | null; radius?: number }
   | { type: "editPlace"; placeId: string; fields: Partial<PlaceFields> }
@@ -144,16 +145,73 @@ function editItem(state: DomainState, ctx: PlanContext, itemId: string, fields: 
   return out.events;
 }
 
-function reorder(state: DomainState, ctx: PlanContext, i: Extract<Intent, { type: "reorder" }>): DomainEvent[] {
+/**
+ * Swaps an item with its neighbour in the route order of a place, writing the fewest route weights
+ * that make the new order strict: the moved item alone when it fits strictly between its new
+ * neighbours, otherwise the smallest contiguous run around it. Unweighted items stay unweighted
+ * unless a weighted item would otherwise sort before them.
+ */
+function move(state: DomainState, ctx: PlanContext, i: Extract<Intent, { type: "move" }>): DomainEvent[] {
   itemOf(state, i.itemId);
   placeOf(state, i.placeId);
-  const weightOf = (id: string | null) => (id === null ? undefined : state.routes.get(routeKey(id, i.placeId)));
-  // beforeId is the neighbour that stays above (lower weight), afterId the one below (higher weight).
-  const lo = weightOf(i.beforeId);
-  const hi = weightOf(i.afterId);
-  const weight = lo !== undefined && hi !== undefined ? (lo + hi) / 2 : lo !== undefined ? lo + 1 : hi !== undefined ? hi - 1 : 0;
+  const ids = storeView(state, i.placeId).needed.map((r) => r.item.id);
+  const from = ids.indexOf(i.itemId);
+  const to = i.direction === "up" ? from - 1 : from + 1;
+  if (from < 0 || to < 0 || to >= ids.length) return [];
+  const order = [...ids];
+  [order[from], order[to]] = [order[to]!, order[from]!];
+  const at = to; // index of the moved item in the new order
+  const weights = order.map((id) => state.routes.get(routeKey(id, i.placeId)));
+  const isFixed = (k: number) => k !== at && weights[k] !== undefined;
+  let lastWeighted = at;
+  weights.forEach((w, k) => {
+    if (w !== undefined) lastWeighted = Math.max(lastWeighted, k);
+  });
+  // Unweighted items before a weighted one must get a weight, or they would sort after it.
+  let first = at;
+  let last = at;
+  for (let k = 0; k <= lastWeighted; k++) {
+    if (k !== at && weights[k] === undefined) {
+      first = Math.min(first, k);
+      last = Math.max(last, k);
+    }
+  }
+  const strictOutside = (s: number, e: number) => {
+    let prev: number | undefined;
+    for (let k = 0; k <= lastWeighted; k++) {
+      if (k >= s && k <= e) continue;
+      const w = weights[k]!;
+      if (prev !== undefined && w <= prev) return false;
+      prev = w;
+    }
+    return true;
+  };
+  let run: [number, number] | null = null;
+  for (let len = last - first + 1; len <= lastWeighted + 1 && !run; len++) {
+    for (let s = Math.max(0, last - len + 1); s <= first && s + len - 1 <= lastWeighted; s++) {
+      if (strictOutside(s, s + len - 1)) {
+        run = [s, s + len - 1];
+        break;
+      }
+    }
+  }
+  const [s, e] = run ?? [0, lastWeighted];
+  const left = s > 0 && isFixed(s - 1) ? weights[s - 1]! : undefined;
+  const right = e < lastWeighted ? weights[e + 1]! : undefined;
+  const count = e - s + 1;
   const out = new Emitter(state, ctx);
-  out.set("route", routeKey(i.itemId, i.placeId), "weight", weight);
+  for (let k = s; k <= e; k++) {
+    const j = k - s;
+    const weight =
+      left !== undefined && right !== undefined
+        ? left + ((right - left) * (j + 1)) / (count + 1)
+        : left !== undefined
+          ? left + j + 1
+          : right !== undefined
+            ? right - (count - j)
+            : j;
+    out.setIfChanged("route", routeKey(order[k]!, i.placeId), "weight", weight, weights[k]);
+  }
   return out.events;
 }
 
@@ -237,8 +295,8 @@ export function plan(state: DomainState, intent: Intent, ctx: PlanContext): Doma
       out.set("route", key, "weight", old === undefined ? intent.index : EMA_ALPHA * intent.index + (1 - EMA_ALPHA) * old);
       return out.events;
     }
-    case "reorder":
-      return reorder(state, ctx, intent);
+    case "move":
+      return move(state, ctx, intent);
     case "undo":
       return undo(state, ctx, intent.events);
     case "addPlace":

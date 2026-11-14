@@ -220,11 +220,93 @@ describe("route", () => {
     state = run(state, { type: "setState", itemId: pane, state: "needed" }).state;
     expect(storeView(state, a).needed.map((r) => r.item.name)).toEqual(["Latte", "Pane", "Mele", "Zucchero"]);
 
-    state = run(state, { type: "reorder", placeId: a, itemId: mele, beforeId: latte, afterId: pane }).state;
-    expect(state.routes.get(routeKey(mele, a))).toBeCloseTo(2.25);
+    state = run(state, { type: "move", placeId: a, itemId: mele, direction: "up" }).state;
     expect(storeView(state, a).needed.map((r) => r.item.name)).toEqual(["Latte", "Mele", "Pane", "Zucchero"]);
-    state = run(state, { type: "reorder", placeId: a, itemId: mele, beforeId: null, afterId: latte }).state;
-    expect(state.routes.get(routeKey(mele, a))).toBe(0);
+  });
+
+  describe("move", () => {
+    const names = (state: DomainState, place: string) => storeView(state, place).needed.map((r) => r.item.name);
+    const weights = (state: DomainState, place: string, ...n: string[]) => n.map((x) => state.routes.get(routeKey(itemId(state, x), place)));
+    const withWeights = (w: Record<string, number>) => {
+      let state = base();
+      const a = placeId(state, "Store A");
+      for (const [name, weight] of Object.entries(w)) state = run(state, { type: "checkAt", itemId: itemId(state, name), placeId: a, index: weight }).state;
+      for (const name of Object.keys(w)) state = run(state, { type: "setState", itemId: itemId(state, name), state: "needed" }).state;
+      return { state, a };
+    };
+    const mv = (state: DomainState, a: string, name: string, direction: "up" | "down") =>
+      run(state, { type: "move", placeId: a, itemId: itemId(state, name), direction });
+
+    test("distinct weights: only the moved item gets a weight, strictly between its new neighbours", () => {
+      const { state, a } = withWeights({ Latte: 1, Mele: 2, Pane: 3, Zucchero: 4 });
+      const r = mv(state, a, "Zucchero", "up");
+      expect(r.events).toHaveLength(1);
+      expect(weights(r.state, a, "Zucchero")[0]).toBeCloseTo(2.5);
+      expect(names(r.state, a)).toEqual(["Latte", "Mele", "Zucchero", "Pane"]);
+      const top = mv(state, a, "Mele", "up");
+      expect(top.events).toHaveLength(1);
+      expect(weights(top.state, a, "Mele")[0]).toBe(0);
+    });
+
+    test("ends of the list do nothing", () => {
+      const { state, a } = withWeights({ Latte: 1, Mele: 2, Pane: 3, Zucchero: 4 });
+      expect(mv(state, a, "Latte", "up").events).toEqual([]);
+      expect(mv(state, a, "Zucchero", "down").events).toEqual([]);
+      const none = base();
+      expect(mv(none, placeId(none, "Store A"), "Latte", "up").events).toEqual([]);
+    });
+
+    test("tied neighbours get a strict run", () => {
+      const { state, a } = withWeights({ Latte: 0, Mele: 0, Pane: 1 });
+      expect(names(state, a)).toEqual(["Latte", "Mele", "Pane", "Zucchero"]);
+      const r = mv(state, a, "Pane", "up");
+      expect(names(r.state, a)).toEqual(["Latte", "Pane", "Mele", "Zucchero"]);
+      const [l, p, m] = weights(r.state, a, "Latte", "Pane", "Mele") as [number, number, number];
+      expect(l < p && p < m).toBe(true);
+      expect(r.events.length).toBeLessThanOrEqual(3);
+      expect(weights(r.state, a, "Zucchero")).toEqual([undefined]);
+      // Moving the first of a tied pair down also works.
+      const down = mv(state, a, "Latte", "down");
+      expect(names(down.state, a)).toEqual(["Mele", "Latte", "Pane", "Zucchero"]);
+      const [m2, l2] = weights(down.state, a, "Mele", "Latte") as [number, number];
+      expect(m2 < l2).toBe(true);
+    });
+
+    test("unweighted items: only the smallest run gets weights, the rest stays unweighted", () => {
+      const state = base();
+      const a = placeId(state, "Store A");
+      expect(names(state, a)).toEqual(["Latte", "Mele", "Pane", "Zucchero"]);
+      const r = mv(state, a, "Pane", "up");
+      expect(names(r.state, a)).toEqual(["Latte", "Pane", "Mele", "Zucchero"]);
+      expect(r.events).toHaveLength(2);
+      expect(weights(r.state, a, "Mele", "Zucchero")).toEqual([undefined, undefined]);
+      const d = mv(state, a, "Latte", "down");
+      expect(names(d.state, a)).toEqual(["Mele", "Latte", "Pane", "Zucchero"]);
+      expect(d.events).toHaveLength(2);
+    });
+
+    test("weighted item moved down into the unweighted zone", () => {
+      const { state, a } = withWeights({ Latte: 1 });
+      const r = mv(state, a, "Latte", "down");
+      expect(names(r.state, a)).toEqual(["Mele", "Latte", "Pane", "Zucchero"]);
+      expect(r.events).toHaveLength(1);
+      expect(weights(r.state, a, "Pane")).toEqual([undefined]);
+    });
+
+    test("repeated moves give the expected order, and projecting the whole log agrees", () => {
+      const { state: start, a } = withWeights({ Latte: 0, Mele: 0 });
+      let state = start;
+      const log: DomainEvent[] = [];
+      const step = (name: string, direction: "up" | "down") => {
+        const r = mv(state, a, name, direction);
+        state = r.state;
+        log.push(...r.events);
+      };
+      for (const name of ["Pane", "Pane", "Zucchero", "Zucchero", "Zucchero"]) step(name, "up");
+      step("Latte", "down");
+      expect(names(state, a)).toEqual(["Zucchero", "Pane", "Mele", "Latte"]);
+      expect(names(applyEvents(start, log), a)).toEqual(names(state, a));
+    });
   });
 });
 

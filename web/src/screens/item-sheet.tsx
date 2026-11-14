@@ -11,9 +11,11 @@ interface Props {
   onClose(): void;
   /** Called after a save that changed the state, so Home can offer the undo. */
   onStateChanged(item: Item): void;
+  /** Opens the price form at once, prefilled with this place ("Prezzo mancante" in Store mode). */
+  pricePlaceId?: string;
 }
 
-export function ItemSheet({ store, item, onClose, onStateChanged }: Props) {
+export function ItemSheet({ store, item, onClose, onStateChanged, pricePlaceId }: Props) {
   const [name, setName] = useState(item.name);
   const [brand, setBrand] = useState(item.brand ?? "");
   const [unit, setUnit] = useState<Unit>(item.unit);
@@ -97,7 +99,7 @@ export function ItemSheet({ store, item, onClose, onStateChanged }: Props) {
           Nota
           <textarea name="note" rows={2} value={note} onInput={(e) => setNote(e.currentTarget.value)} />
         </label>
-        <Prices store={store} item={item} places={places} unitChanged={unit !== item.unit} />
+        <Prices store={store} item={item} places={places} unitChanged={unit !== item.unit} initialPlaceId={pricePlaceId} />
         {error ? <p role="alert" class="error">{error}</p> : null}
         <div class="actions">
           <button type="button" class="secondary" onClick={onClose}>
@@ -111,10 +113,10 @@ export function ItemSheet({ store, item, onClose, onStateChanged }: Props) {
 }
 
 /** Prices of the item per place, saved at once (not with the sheet's Save). */
-function Prices({ store, item, places, unitChanged }: { store: Store; item: Item; places: Place[]; unitChanged: boolean }) {
+function Prices({ store, item, places, unitChanged, initialPlaceId }: { store: Store; item: Item; places: Place[]; unitChanged: boolean; initialPlaceId?: string }) {
   const { domain } = useStore(store);
-  const [adding, setAdding] = useState(false);
-  const [placeId, setPlaceId] = useState("");
+  const [adding, setAdding] = useState(initialPlaceId !== undefined);
+  const [placeId, setPlaceId] = useState(initialPlaceId ?? "");
   const [amount, setAmount] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [quantityUnit, setQuantityUnit] = useState<QuantityUnit>(item.unit);

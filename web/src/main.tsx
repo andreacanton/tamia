@@ -2,6 +2,7 @@ import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { api, type Me } from "./api.ts";
 import { Home } from "./screens/home.tsx";
+import { useMode, type Mode } from "./mode.ts";
 import { Places } from "./screens/places.tsx";
 import { registerServiceWorker } from "./pwa.ts";
 import {
@@ -13,6 +14,7 @@ import {
   useStore,
   type Store,
 } from "./store/index.ts";
+import { StoreMode } from "./screens/store-mode.tsx";
 import "./style.css";
 
 const store = createStore({
@@ -53,7 +55,26 @@ const useHash = () => {
   return hash;
 };
 
+function ModeSwitch({ mode, onChange }: { mode: Mode; onChange(mode: Mode): void }) {
+  const { domain } = useStore(store);
+  const places = [...domain.places.values()].sort((a, b) => a.name.localeCompare(b.name, "it"));
+  return (
+    <label class="mode-switch">
+      Modalità
+      <select name="mode" value={mode === "home" ? "home" : mode.placeId} onChange={(e) => onChange(e.currentTarget.value === "home" ? "home" : { placeId: e.currentTarget.value })}>
+        <option value="home">Casa</option>
+        {places.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 function App() {
+  const { mode, setMode, suggestion, openSuggestion, dismissSuggestion } = useMode(store);
   const onPlaces = useHash() === "#/luoghi";
   const [me, setMe] = useState<Me | null>(null);
   useEffect(() => {
@@ -68,7 +89,19 @@ function App() {
       </header>
       <SyncIndicator store={store} />
       <nav>{onPlaces ? <a href="#/">Indietro</a> : <a href="#/luoghi">Luoghi</a>}</nav>
-      {onPlaces ? <Places store={store} /> : <Home store={store} />}
+      {suggestion && !onPlaces && !(mode !== "home" && mode.placeId === suggestion.placeId) ? (
+        <p class="suggestion" data-testid="mode-suggestion">
+          Sei da {suggestion.name}?{" "}
+          <button type="button" class="chip" onClick={openSuggestion}>
+            Apri
+          </button>
+          <button type="button" class="chip" aria-label="Chiudi suggerimento" onClick={dismissSuggestion}>
+            ×
+          </button>
+        </p>
+      ) : null}
+      {onPlaces ? null : <ModeSwitch mode={mode} onChange={setMode} />}
+      {onPlaces ? <Places store={store} /> : mode === "home" ? <Home store={store} /> : <StoreMode key={mode.placeId} store={store} placeId={mode.placeId} />}
     </main>
   );
 }

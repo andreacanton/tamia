@@ -47,7 +47,6 @@ export class DomainState {
     };
     for (const slot of slots.values()) {
       const group = groups[slot.entity];
-      if (!group) continue;
       const fields = group.get(slot.entityId) ?? {};
       fields[slot.field] = slot.value;
       group.set(slot.entityId, fields);

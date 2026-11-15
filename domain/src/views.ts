@@ -93,8 +93,10 @@ export function storeView(state: DomainState, placeId: string): StoreView {
     return { item, price, missingPrice: price === null };
   };
   const needed = itemsIn(state, "needed");
-  const linked = new Map(needed.map((i) => [i.id, linkedPlaces(state, i.id)]));
-  const isHere = (i: Item) => linked.get(i.id)!.length === 0 || linked.get(i.id)!.some((p) => p.id === placeId);
+  const isHere = (i: Item) => {
+    const linked = linkedPlaces(state, i.id);
+    return linked.length === 0 || linked.some((p) => p.id === placeId);
+  };
   const here = needed.filter(isHere);
   const weight = (i: Item) => state.routes.get(routeKey(i.id, placeId));
   const weighted = here.filter((i) => weight(i) !== undefined).sort((a, b) => weight(a)! - weight(b)! || compareByName(a, b));

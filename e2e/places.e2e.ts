@@ -72,7 +72,7 @@ test("price form: Enter on Annulla does not save; unit change removes prices aft
   await addPrice(page, "Store C di prova", "1,50", "1", "l");
   await page.getByRole("button", { name: "Annulla" }).focus();
   await page.keyboard.press("Enter");
-  await expect(sheet.getByText("Nessun prezzo.")).toBeVisible();
+  await expect(sheet.getByText("Nessun luogo.")).toBeVisible();
 
   await addPrice(page, "Store C di prova", "1,50", "1", "l");
   await page.getByRole("button", { name: "Salva prezzo" }).click();
@@ -93,5 +93,5 @@ test("price form: Enter on Annulla does not save; unit change removes prices aft
   });
   await sheet.getByRole("button", { name: "Salva" }).click();
   await needed.getByRole("button", { name: "Latte di prova" }).click();
-  await expect(sheet.getByText("Nessun prezzo.")).toBeVisible();
+  await expect(sheet.getByText("Nessun luogo.")).toBeVisible();
 });

@@ -2,7 +2,19 @@ import { priceKey, routeKey, type DomainEvent, type PriceValue } from "./model.t
 import type { DomainState, Item, Place } from "./project.ts";
 import { compareByName, normalizeText } from "./text.ts";
 
-/** Preferred place if set, else the place with the lowest price for the item, else null. */
+/**
+ * Places an item is linked to: its preferred place, every place with a price for it and every place
+ * marked as available, sorted by name. An item with no linked place can be bought anywhere.
+ */
+export function linkedPlaces(state: DomainState, itemId: string): Place[] {
+  const item = state.items.get(itemId);
+  if (!item) return [];
+  return [...state.places.values()]
+    .filter((p) => p.id === item.placeId || state.prices.has(priceKey(itemId, p.id)) || state.available.has(priceKey(itemId, p.id)))
+    .sort(compareByName);
+}
+
+/** Preferred place if set, else the place with the lowest price, else the first available place by name, else null. */
 export function suggestedPlace(state: DomainState, itemId: string): Place | null {
   const item = state.items.get(itemId);
   if (!item) return null;
@@ -17,7 +29,8 @@ export function suggestedPlace(state: DomainState, itemId: string): Place | null
       bestCents = price.cents;
     }
   }
-  return best;
+  if (best) return best;
+  return linkedPlaces(state, itemId).find((p) => state.available.has(priceKey(itemId, p.id))) ?? null;
 }
 
 const priceAt = (state: DomainState, itemId: string, placeId: string): PriceValue | null =>
@@ -80,15 +93,19 @@ export function storeView(state: DomainState, placeId: string): StoreView {
     return { item, price, missingPrice: price === null };
   };
   const needed = itemsIn(state, "needed");
-  const here = needed.filter((i) => i.placeId === null || i.placeId === placeId);
+  const isHere = (i: Item) => {
+    const linked = linkedPlaces(state, i.id);
+    return linked.length === 0 || linked.some((p) => p.id === placeId);
+  };
+  const here = needed.filter(isHere);
   const weight = (i: Item) => state.routes.get(routeKey(i.id, placeId));
   const weighted = here.filter((i) => weight(i) !== undefined).sort((a, b) => weight(a)! - weight(b)! || compareByName(a, b));
   const unweighted = here.filter((i) => weight(i) === undefined);
   return {
     needed: [...weighted, ...unweighted].map(priced),
     elsewhere: needed
-      .filter((i) => i.placeId !== null && i.placeId !== placeId)
-      .map((item) => ({ item, place: state.places.get(item.placeId!) ?? null })),
+      .filter((i) => !isHere(i))
+      .map((item) => ({ item, place: suggestedPlace(state, item.id) })),
     watchlist: itemsIn(state, "watchlist").map((item) => {
       const row = priced(item);
       return { ...row, belowThreshold: row.price !== null && item.threshold !== null && row.price.cents <= item.threshold };

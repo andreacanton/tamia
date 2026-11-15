@@ -33,3 +33,10 @@ test.each([
 ])("refuses %s", (_label, input) => {
   expect("error" in validateEvent(input)).toBe(true);
 });
+
+test("accepts a boolean availability and refuses other values", () => {
+  const ev = { ...base, entityId: "i1|p1", entity: "availability", field: "available" };
+  expect("event" in validateEvent({ ...ev, value: true })).toBe(true);
+  expect("event" in validateEvent({ ...ev, value: false })).toBe(true);
+  expect("error" in validateEvent({ ...ev, value: "yes" })).toBe(true);
+});

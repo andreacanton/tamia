@@ -23,6 +23,24 @@ async function addItem(page: Page, text: string) {
 
 const modeSwitch = (page: Page) => page.getByLabel("Modalità");
 
+test("a place added without price shows as such and puts the item in that store's list", async ({ page }) => {
+  await page.goto("/");
+  await modeSwitch(page).selectOption("home");
+  await addPlace(page, "Store Z di prova", 46.0, 10.0);
+  await addItem(page, "Sale di prova");
+  await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name: "Sale di prova" }).click();
+  const sheet = page.getByRole("dialog", { name: /Articolo Sale di prova/ });
+  await sheet.getByRole("button", { name: "Aggiungi luogo" }).click();
+  await sheet.locator('select[name="link-place"]').selectOption({ label: "Store Z di prova" });
+  await sheet.getByRole("button", { name: "Aggiungi", exact: true }).click();
+  await expect(sheet.getByRole("listitem").filter({ hasText: "Store Z di prova" })).toContainText("senza prezzo");
+  await sheet.getByRole("button", { name: "Chiudi" }).click();
+
+  await modeSwitch(page).selectOption({ label: "Store Z di prova" });
+  const needed = page.getByRole("region", { name: /Da comprare/ });
+  await expect(needed.getByRole("listitem").filter({ hasText: "Sale di prova" })).toContainText("Prezzo mancante");
+});
+
 test.describe("inside the radius", () => {
   test.use({ geolocation: { latitude: PLACE.lat, longitude: PLACE.lon }, permissions: ["geolocation"] });
 

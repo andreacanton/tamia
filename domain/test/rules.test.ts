@@ -4,6 +4,7 @@ import {
   DomainState,
   applyEvents,
   homeView,
+  linkedPlaces,
   nearestPlace,
   parseEntry,
   plan,
@@ -359,6 +360,62 @@ describe("views", () => {
     expect(storeView(state, b).needed[0]).toMatchObject({ missingPrice: true });
   });
 
+  describe("places without a price", () => {
+    const price = (itemId: string, placeId: string) =>
+      ({ type: "setPrice", itemId, placeId, amountCents: 300, quantity: 1, quantityUnit: "kg", offer: false, observedOn: "2026-01-01" }) as const;
+    const stores = () =>
+      seed(
+        ...["Store A", "Store B", "Store C", "Store D"].map((name) => ({ type: "addPlace", name, kind: "store" }) as const),
+        { type: "add", text: "Farina max 5 €/kg" },
+        { type: "add", text: "Sale" },
+        { type: "add", text: "Zucchero" },
+      );
+
+    test("a needed item is needed at its preferred, available and priced places, elsewhere at others", () => {
+      let state = stores();
+      const [a, b, c, d, x] = [placeId(state, "Store A"), placeId(state, "Store B"), placeId(state, "Store C"), placeId(state, "Store D"), itemId(state, "Farina")] as [string, string, string, string, string];
+      state = run(state, { type: "editItem", itemId: x, fields: { placeId: a } }).state;
+      state = run(state, { type: "setAvailable", itemId: x, placeId: b, available: true }).state;
+      state = run(state, price(x, c)).state;
+      for (const p of [a, b, c]) expect(storeView(state, p).needed.map((r) => r.item.name)).toContain("Farina");
+      expect(storeView(state, b).needed.find((r) => r.item.id === x)).toMatchObject({ missingPrice: true });
+      expect(storeView(state, d).needed.map((r) => r.item.name)).not.toContain("Farina");
+      expect(storeView(state, d).elsewhere.map((r) => [r.item.name, r.place?.id])).toEqual([["Farina", a]]);
+    });
+
+    test("suggestedPlace falls back to an available place; unlinked items are needed everywhere", () => {
+      let state = stores();
+      const [a, b, y, z] = [placeId(state, "Store A"), placeId(state, "Store B"), itemId(state, "Sale"), itemId(state, "Zucchero")] as [string, string, string, string];
+      expect(suggestedPlace(state, y)).toBeNull();
+      state = run(state, { type: "setAvailable", itemId: y, placeId: b, available: true }).state;
+      expect(suggestedPlace(state, y)!.id).toBe(b);
+      expect(storeView(state, a).needed.map((r) => r.item.name)).toEqual(["Farina", "Zucchero"]);
+      expect(storeView(state, a).elsewhere.map((r) => r.item.name)).toEqual(["Sale"]);
+      expect(storeView(state, b).needed.map((r) => r.item.name)).toEqual(["Farina", "Sale", "Zucchero"]);
+      expect(linkedPlaces(state, z)).toEqual([]);
+    });
+
+    test("a reminder with an available place still shows only at its preferred place", () => {
+      let state = stores();
+      const [a, b, x] = [placeId(state, "Store A"), placeId(state, "Store B"), itemId(state, "Farina")] as [string, string, string];
+      state = run(state, { type: "editItem", itemId: x, fields: { state: "reminder", placeId: a } }).state;
+      state = run(state, { type: "setAvailable", itemId: x, placeId: b, available: true }).state;
+      expect(storeView(state, a).reminders.map((r) => r.item.name)).toEqual(["Farina"]);
+      expect(storeView(state, b).reminders).toEqual([]);
+    });
+
+    test("a place stays linked while priced or available, and drops out when neither", () => {
+      let state = stores();
+      const [b, x] = [placeId(state, "Store B"), itemId(state, "Farina")] as [string, string];
+      state = run(state, price(x, b)).state;
+      state = run(state, { type: "setAvailable", itemId: x, placeId: b, available: true }).state;
+      state = run(state, { type: "clearPrice", itemId: x, placeId: b }).state;
+      expect(linkedPlaces(state, x).map((p) => p.id)).toEqual([b]);
+      state = run(state, { type: "setAvailable", itemId: x, placeId: b, available: false }).state;
+      expect(linkedPlaces(state, x)).toEqual([]);
+    });
+  });
+
   test("recentlyChecked returns the latest check per item, newest first", () => {
     const events = [
       ev("1", 10, "a", "state", "catalog", "x"),
@@ -427,5 +484,57 @@ describe("price and entry", () => {
     expect(thresholdFor({ unit: "piece", note: "" }, parsed)).toEqual({ threshold: null, note: "max 12 €/kg" });
     expect(thresholdFor({ unit: "piece", note: "x" }, { cents: 950, unit: "l" })).toEqual({ threshold: null, note: "x; max 9,50 €/l" });
     expect(thresholdFor({ unit: "l", note: "" }, { cents: 100, unit: null })).toEqual({ threshold: 100, note: "" });
+  });
+});
+
+describe("availability projection", () => {
+  const ev = (over: Record<string, unknown>) => ({ id: "a1", entityId: "i1|p1", at: 5, clientId: "phone-a", entity: "availability", field: "available", value: true, ...over }) as unknown as DomainEvent;
+
+  test("the latest value decides whether a key is in the available set", () => {
+    expect(project([ev({})]).available.has("i1|p1")).toBe(true);
+    expect(project([ev({}), ev({ id: "a2", at: 6, value: false })]).available.has("i1|p1")).toBe(false);
+  });
+
+  test("events of an unknown entity are ignored without throwing", () => {
+    const unknown = ev({ id: "u1", entity: "shelf", field: "colour", value: "red" });
+    const state = project([unknown, ev({})]);
+    expect([...state.available]).toEqual(["i1|p1"]);
+    expect(state.items.size).toBe(0);
+    expect(DomainState.empty.with([unknown])).toBe(DomainState.empty);
+  });
+});
+
+describe("setAvailable", () => {
+  const base = () => seed({ type: "add", text: "Latte" }, { type: "addPlace", name: "Mercato", kind: "store" });
+
+  test("emits one availability event keyed by item and place", () => {
+    const state = base();
+    const i = itemId(state, "Latte");
+    const p = placeId(state, "Mercato");
+    const { state: next, events } = run(state, { type: "setAvailable", itemId: i, placeId: p, available: true });
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ entity: "availability", entityId: priceKey(i, p), field: "available", value: true });
+    expect(next.available.has(priceKey(i, p))).toBe(true);
+  });
+
+  test("emits nothing when the value is unchanged", () => {
+    const state = base();
+    const i = itemId(state, "Latte");
+    const p = placeId(state, "Mercato");
+    expect(run(state, { type: "setAvailable", itemId: i, placeId: p, available: false }).events).toEqual([]);
+    const marked = run(state, { type: "setAvailable", itemId: i, placeId: p, available: true }).state;
+    expect(run(marked, { type: "setAvailable", itemId: i, placeId: p, available: true }).events).toEqual([]);
+    const { state: cleared, events } = run(marked, { type: "setAvailable", itemId: i, placeId: p, available: false });
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ value: false, prev: true });
+    expect(cleared.available.has(priceKey(i, p))).toBe(false);
+  });
+
+  test("rejects an unknown item or place", () => {
+    const state = base();
+    const i = itemId(state, "Latte");
+    const p = placeId(state, "Mercato");
+    expect(() => plan(state, { type: "setAvailable", itemId: "nope", placeId: p, available: true }, ctxAt(9))).toThrow(DomainError);
+    expect(() => plan(state, { type: "setAvailable", itemId: i, placeId: "nope", available: true }, ctxAt(9))).toThrow(DomainError);
   });
 });

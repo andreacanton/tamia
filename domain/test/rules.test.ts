@@ -446,3 +446,38 @@ describe("availability projection", () => {
     expect(DomainState.empty.with([unknown])).toBe(DomainState.empty);
   });
 });
+
+describe("setAvailable", () => {
+  const base = () => seed({ type: "add", text: "Latte" }, { type: "addPlace", name: "Mercato", kind: "store" });
+
+  test("emits one availability event keyed by item and place", () => {
+    const state = base();
+    const i = itemId(state, "Latte");
+    const p = placeId(state, "Mercato");
+    const { state: next, events } = run(state, { type: "setAvailable", itemId: i, placeId: p, available: true });
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ entity: "availability", entityId: priceKey(i, p), field: "available", value: true });
+    expect(next.available.has(priceKey(i, p))).toBe(true);
+  });
+
+  test("emits nothing when the value is unchanged", () => {
+    const state = base();
+    const i = itemId(state, "Latte");
+    const p = placeId(state, "Mercato");
+    expect(run(state, { type: "setAvailable", itemId: i, placeId: p, available: false }).events).toEqual([]);
+    const marked = run(state, { type: "setAvailable", itemId: i, placeId: p, available: true }).state;
+    expect(run(marked, { type: "setAvailable", itemId: i, placeId: p, available: true }).events).toEqual([]);
+    const { state: cleared, events } = run(marked, { type: "setAvailable", itemId: i, placeId: p, available: false });
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ value: false, prev: true });
+    expect(cleared.available.has(priceKey(i, p))).toBe(false);
+  });
+
+  test("rejects an unknown item or place", () => {
+    const state = base();
+    const i = itemId(state, "Latte");
+    const p = placeId(state, "Mercato");
+    expect(() => plan(state, { type: "setAvailable", itemId: "nope", placeId: p, available: true }, ctxAt(9))).toThrow(DomainError);
+    expect(() => plan(state, { type: "setAvailable", itemId: i, placeId: "nope", available: true }, ctxAt(9))).toThrow(DomainError);
+  });
+});

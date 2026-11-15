@@ -44,7 +44,8 @@ export type Intent =
       offer: boolean;
       observedOn: string;
     }
-  | { type: "clearPrice"; itemId: string; placeId: string };
+  | { type: "clearPrice"; itemId: string; placeId: string }
+  | { type: "setAvailable"; itemId: string; placeId: string; available: boolean };
 
 /** Weight of the learned route moves this much towards the new check index. */
 const EMA_ALPHA = 0.3;
@@ -305,6 +306,14 @@ export function plan(state: DomainState, intent: Intent, ctx: PlanContext): Doma
       return editPlace(state, ctx, intent.placeId, intent.fields);
     case "setPrice":
       return setPrice(state, ctx, intent);
+    case "setAvailable": {
+      itemOf(state, intent.itemId);
+      placeOf(state, intent.placeId);
+      const key = priceKey(intent.itemId, intent.placeId);
+      const out = new Emitter(state, ctx);
+      out.setIfChanged("availability", key, "available", intent.available, state.available.has(key));
+      return out.events;
+    }
     case "clearPrice": {
       itemOf(state, intent.itemId);
       placeOf(state, intent.placeId);

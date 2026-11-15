@@ -4,6 +4,7 @@ import {
   DomainState,
   applyEvents,
   homeView,
+  linkedPlaces,
   nearestPlace,
   parseEntry,
   plan,
@@ -357,6 +358,62 @@ describe("views", () => {
     expect(storeView(state, a).elsewhere.map((r) => r.item.name)).toEqual(["Pane"]);
     expect(storeView(state, a).needed[0]).toBeUndefined();
     expect(storeView(state, b).needed[0]).toMatchObject({ missingPrice: true });
+  });
+
+  describe("places without a price", () => {
+    const price = (itemId: string, placeId: string) =>
+      ({ type: "setPrice", itemId, placeId, amountCents: 300, quantity: 1, quantityUnit: "kg", offer: false, observedOn: "2026-01-01" }) as const;
+    const stores = () =>
+      seed(
+        ...["Store A", "Store B", "Store C", "Store D"].map((name) => ({ type: "addPlace", name, kind: "store" }) as const),
+        { type: "add", text: "Farina max 5 €/kg" },
+        { type: "add", text: "Sale" },
+        { type: "add", text: "Zucchero" },
+      );
+
+    test("a needed item is needed at its preferred, available and priced places, elsewhere at others", () => {
+      let state = stores();
+      const [a, b, c, d, x] = [placeId(state, "Store A"), placeId(state, "Store B"), placeId(state, "Store C"), placeId(state, "Store D"), itemId(state, "Farina")] as [string, string, string, string, string];
+      state = run(state, { type: "editItem", itemId: x, fields: { placeId: a } }).state;
+      state = run(state, { type: "setAvailable", itemId: x, placeId: b, available: true }).state;
+      state = run(state, price(x, c)).state;
+      for (const p of [a, b, c]) expect(storeView(state, p).needed.map((r) => r.item.name)).toContain("Farina");
+      expect(storeView(state, b).needed.find((r) => r.item.id === x)).toMatchObject({ missingPrice: true });
+      expect(storeView(state, d).needed.map((r) => r.item.name)).not.toContain("Farina");
+      expect(storeView(state, d).elsewhere.map((r) => [r.item.name, r.place?.id])).toEqual([["Farina", a]]);
+    });
+
+    test("suggestedPlace falls back to an available place; unlinked items are needed everywhere", () => {
+      let state = stores();
+      const [a, b, y, z] = [placeId(state, "Store A"), placeId(state, "Store B"), itemId(state, "Sale"), itemId(state, "Zucchero")] as [string, string, string, string];
+      expect(suggestedPlace(state, y)).toBeNull();
+      state = run(state, { type: "setAvailable", itemId: y, placeId: b, available: true }).state;
+      expect(suggestedPlace(state, y)!.id).toBe(b);
+      expect(storeView(state, a).needed.map((r) => r.item.name)).toEqual(["Farina", "Zucchero"]);
+      expect(storeView(state, a).elsewhere.map((r) => r.item.name)).toEqual(["Sale"]);
+      expect(storeView(state, b).needed.map((r) => r.item.name)).toEqual(["Farina", "Sale", "Zucchero"]);
+      expect(linkedPlaces(state, z)).toEqual([]);
+    });
+
+    test("a reminder with an available place still shows only at its preferred place", () => {
+      let state = stores();
+      const [a, b, x] = [placeId(state, "Store A"), placeId(state, "Store B"), itemId(state, "Farina")] as [string, string, string];
+      state = run(state, { type: "editItem", itemId: x, fields: { state: "reminder", placeId: a } }).state;
+      state = run(state, { type: "setAvailable", itemId: x, placeId: b, available: true }).state;
+      expect(storeView(state, a).reminders.map((r) => r.item.name)).toEqual(["Farina"]);
+      expect(storeView(state, b).reminders).toEqual([]);
+    });
+
+    test("a place stays linked while priced or available, and drops out when neither", () => {
+      let state = stores();
+      const [b, x] = [placeId(state, "Store B"), itemId(state, "Farina")] as [string, string];
+      state = run(state, price(x, b)).state;
+      state = run(state, { type: "setAvailable", itemId: x, placeId: b, available: true }).state;
+      state = run(state, { type: "clearPrice", itemId: x, placeId: b }).state;
+      expect(linkedPlaces(state, x).map((p) => p.id)).toEqual([b]);
+      state = run(state, { type: "setAvailable", itemId: x, placeId: b, available: false }).state;
+      expect(linkedPlaces(state, x)).toEqual([]);
+    });
   });
 
   test("recentlyChecked returns the latest check per item, newest first", () => {

@@ -179,7 +179,7 @@ function Prices({ store, item, places, unitChanged, initialPlaceId }: { store: S
   return (
     <fieldset class="prices">
       <legend>Luoghi e prezzi</legend>
-      {rows.length === 0 ? <p class="muted">Nessun prezzo.</p> : null}
+      {rows.length === 0 ? <p class="muted">Nessun luogo.</p> : null}
       <ul class="rows">
         {rows.map(({ place, price, available }) => {
           const preferred = place.id === item.placeId;

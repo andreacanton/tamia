@@ -68,24 +68,25 @@ Why a field and not text: a stored number can be compared and edited, while text
 
 Still four states: these rules only decide where a check leads.
 
-"Place" is broader than a supermarket: any place tied to a purchase or a reminder (a tailor, a pharmacy). There are no product categories: the route and the place already organise the list, and categories would be one more thing to maintain.
+"Place" is broader than a supermarket: any place tied to a purchase or a reminder (a tailor, a pharmacy). An item is tied to places in three ways: a preferred place, a price recorded there, or an explicit "available here" mark, which links it to a place without needing a price. A needed item shows at every linked place; an item with no linked place is needed everywhere. A place where it is only linked, not preferred, shows it as an alternative, and the suggested place falls back to an available place when there is no preferred one or price. A reminder still shows only at its preferred place. There are no product categories: the route and the place already organise the list, and categories would be one more thing to maintain.
 
 ## Prices
 
 1. **One price per item × store pair**, only the latest, with the date it was observed. No history: the goal is the current price, not a chart.
 2. **Normalised unit price**: €/kg or €/l when possible, €/piece otherwise. It exposes shrinkflation, where the pack shrinks and the shelf price stays.
-3. **Suggested store is derived**: the store with the lowest latest unit price. It can be edited by hand, because price is not the only reason to choose a store.
+3. **Suggested store is derived**: the store with the lowest latest unit price, falling back to a store marked available when no price exists. It can be edited by hand, because price is not the only reason to choose a store. A store can be linked to an item without a price (the item is then shown with its price missing), so availability does not depend on knowing the price.
 4. **Missing prices are highlighted** in Store mode, so they get filled in while the price tag is in front of you.
 
 ## Data model
 
-**The event log is the only stored state.** SQLite holds two tables, `user` and `event`. Each event sets one field of one entity. The domain module derives the four entities from the log, the same way on the server and on the phones:
+**The event log is the only stored state.** SQLite holds two tables, `user` and `event`. Each event sets one field of one entity. The domain module derives the five entities from the log, the same way on the server and on the phones:
 
 | Entity | Fields | Key |
 |---|---|---|
 | `item` | Name, brand, unit, state, threshold, preferred place, note, last bought (watchlist) | Item id |
 | `place` | Name, kind (store or other), position (optional) and radius | Place id |
 | `price` | The latest unit price of an item at a place, with observation day and offer flag | Item × place |
+| `availability` | Whether an item is available at a place, independent of any price (a boolean, true or false) | Item × place |
 | `route` | Learned position of an item in a place's route | Item × place |
 
 Why no tables per entity: per-field last-write-wins needs the clock of every field, so tables would duplicate the log and could disagree with it. With two people the log stays small (tens of thousands of events after years) and replaying it takes milliseconds. Ids are generated on the phone (UUID), so an item created offline needs no round trip.

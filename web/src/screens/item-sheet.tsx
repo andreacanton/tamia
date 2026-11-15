@@ -1,4 +1,4 @@
-import { DomainError, type DomainEvent, ITEM_STATES, priceKey, QUANTITY_UNITS, UNITS, type Item, type ItemState, type Place, type QuantityUnit, type Unit } from "@tamia/domain";
+import { DomainError, type DomainEvent, ITEM_STATES, linkedPlaces, priceKey, QUANTITY_UNITS, UNITS, type Item, type ItemState, type Place, type QuantityUnit, type Unit } from "@tamia/domain";
 import { useMemo, useState } from "preact/hooks";
 import { centsToInput, formatDay, formatUnitPrice, inputToCents, localDay, quantityUnitLabel, unitLabel } from "../format.ts";
 import { previewPrice } from "../price-form.ts";
@@ -126,10 +126,12 @@ function Prices({ store, item, places, unitChanged, initialPlaceId }: { store: S
   const [offer, setOffer] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const rows = places.flatMap((place) => {
-    const price = domain.prices.get(priceKey(item.id, place.id));
-    return price ? [{ place, price }] : [];
-  });
+  const linked = linkedPlaces(domain, item.id);
+  const rows = linked.map((place) => ({ place, price: domain.prices.get(priceKey(item.id, place.id)), available: domain.available.has(priceKey(item.id, place.id)) }));
+  const unlinked = places.filter((p) => !linked.some((l) => l.id === p.id));
+  const [linking, setLinking] = useState(false);
+  const [linkId, setLinkId] = useState("");
+  const chosenLink = unlinked.some((p) => p.id === linkId) ? linkId : unlinked[0]?.id ?? "";
   const chosenPlace = placeId || places[0]?.id || "";
   const preview = previewPrice({ amount, quantity, quantityUnit, itemUnit: item.unit });
 
@@ -154,9 +156,21 @@ function Prices({ store, item, places, unitChanged, initialPlaceId }: { store: S
     }
   }
 
-  function removePrice(place: Place) {
+  function addLink() {
     try {
-      store.dispatch({ type: "clearPrice", itemId: item.id, placeId: place.id });
+      store.dispatch({ type: "setAvailable", itemId: item.id, placeId: chosenLink, available: true });
+      setLinking(false);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof DomainError ? err.message : "Operazione non riuscita.");
+    }
+  }
+
+  /** Drops the price and the availability mark; the preferred place stays linked, so only its price goes. */
+  function removePlace(place: Place, hasPrice: boolean, available: boolean) {
+    try {
+      if (hasPrice) store.dispatch({ type: "clearPrice", itemId: item.id, placeId: place.id });
+      if (available) store.dispatch({ type: "setAvailable", itemId: item.id, placeId: place.id, available: false });
     } catch (err) {
       setError(err instanceof DomainError ? err.message : "Operazione non riuscita.");
     }
@@ -164,21 +178,60 @@ function Prices({ store, item, places, unitChanged, initialPlaceId }: { store: S
 
   return (
     <fieldset class="prices">
-      <legend>Prezzi</legend>
+      <legend>Luoghi e prezzi</legend>
       {rows.length === 0 ? <p class="muted">Nessun prezzo.</p> : null}
       <ul class="rows">
-        {rows.map(({ place, price }) => (
-          <li key={place.id}>
-            <span class="name">{place.name}</span>
-            <span>{formatUnitPrice(price.cents, item.unit)}</span>
-            <span class="muted">{formatDay(price.observedOn)}</span>
-            {price.offer ? <span class="badge">offerta</span> : null}
-            <button type="button" class="chip" aria-label={`Rimuovi prezzo ${place.name}`} onClick={() => removePrice(place)}>
-              Rimuovi
-            </button>
-          </li>
-        ))}
+        {rows.map(({ place, price, available }) => {
+          const preferred = place.id === item.placeId;
+          const removable = price !== undefined || (available && !preferred);
+          return (
+            <li key={place.id}>
+              <span class="name">{place.name}</span>
+              {price ? (
+                <>
+                  <span>{formatUnitPrice(price.cents, item.unit)}</span>
+                  <span class="muted">{formatDay(price.observedOn)}</span>
+                  {price.offer ? <span class="badge">offerta</span> : null}
+                </>
+              ) : (
+                <span class="muted">senza prezzo</span>
+              )}
+              {preferred ? <span class="badge">preferito</span> : null}
+              {removable ? (
+                <button type="button" class="chip" aria-label={`Rimuovi ${price && preferred ? "prezzo " : ""}${place.name}`} onClick={() => removePlace(place, price !== undefined, available && !preferred)}>
+                  Rimuovi
+                </button>
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
+      {linking ? (
+        <div class="price-form">
+          <label>
+            Luogo
+            <select name="link-place" value={chosenLink} onChange={(e) => setLinkId(e.currentTarget.value)}>
+              {unlinked.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div class="actions">
+            <button type="button" class="secondary" onClick={() => setLinking(false)}>
+              Annulla
+            </button>
+            <button type="button" onClick={addLink}>
+              Aggiungi
+            </button>
+          </div>
+        </div>
+      ) : unlinked.length > 0 ? (
+        <button type="button" class="secondary" onClick={() => setLinking(true)}>
+          Aggiungi luogo
+        </button>
+      ) : null}
       {adding ? (
         <div
           class="price-form"

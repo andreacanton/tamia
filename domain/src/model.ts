@@ -63,15 +63,21 @@ export interface RouteFields {
   weight: number;
 }
 
+/** Keyed by `priceKey(itemId, placeId)`: whether the item is sold at the place, regardless of any price. */
+export interface AvailabilityFields {
+  available: boolean;
+}
+
 export interface EntityFields {
   item: ItemFields;
   place: PlaceFields;
   price: PriceFields;
   route: RouteFields;
+  availability: AvailabilityFields;
 }
 
 export type Entity = keyof EntityFields;
-export const ENTITIES = ["item", "place", "price", "route"] as const satisfies readonly Entity[];
+export const ENTITIES = ["item", "place", "price", "route", "availability"] as const satisfies readonly Entity[];
 
 export const DEFAULT_RADIUS_M = 100;
 
@@ -140,6 +146,7 @@ const FIELD_CHECKS: { [E in Entity]: { [F in keyof EntityFields[E]]: (v: unknown
   },
   price: { price: nullable(isPrice) },
   route: { weight: (v) => Number.isFinite(v) },
+  availability: { available: (v) => typeof v === "boolean" },
 };
 
 /**

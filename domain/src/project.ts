@@ -1,4 +1,4 @@
-import { DEFAULT_RADIUS_M, type DomainEvent, type Entity, type ItemFields, type PlaceFields, type PriceValue } from "./model.ts";
+import { DEFAULT_RADIUS_M, ENTITIES, type DomainEvent, type Entity, type ItemFields, type PlaceFields, type PriceValue } from "./model.ts";
 
 export type Item = ItemFields & { id: string };
 export type Place = PlaceFields & { id: string };
@@ -33,6 +33,8 @@ export class DomainState {
   readonly prices: ReadonlyMap<string, PriceValue>;
   /** Learned weight by `routeKey(itemId, placeId)`. */
   readonly routes: ReadonlyMap<string, number>;
+  /** `priceKey(itemId, placeId)` of every item currently marked as available at a place. */
+  readonly available: ReadonlySet<string>;
 
   private constructor(slots: ReadonlyMap<string, Slot>) {
     this.#slots = slots;
@@ -41,9 +43,11 @@ export class DomainState {
       place: new Map(),
       price: new Map(),
       route: new Map(),
+      availability: new Map(),
     };
     for (const slot of slots.values()) {
       const group = groups[slot.entity];
+      if (!group) continue;
       const fields = group.get(slot.entityId) ?? {};
       fields[slot.field] = slot.value;
       group.set(slot.entityId, fields);
@@ -85,6 +89,7 @@ export class DomainState {
     );
     this.prices = build(groups.price, (_, f) => (f.price as PriceValue | null | undefined) ?? undefined);
     this.routes = build(groups.route, (_, f) => (typeof f.weight === "number" ? f.weight : undefined));
+    this.available = new Set(build(groups.availability, (_, f) => (f.available === true ? true : undefined)).keys());
   }
 
   /** Raw current value of a field, undefined when it has never been set. */
@@ -96,6 +101,7 @@ export class DomainState {
   with(events: Iterable<DomainEvent>): DomainState {
     let slots: Map<string, Slot> | undefined;
     for (const e of events) {
+      if (!(ENTITIES as readonly string[]).includes(e.entity)) continue;
       const key = slotKey(e.entity, e.entityId, e.field);
       const next: Slot = { entity: e.entity, entityId: e.entityId, field: e.field, value: e.value, at: e.at, clientId: e.clientId, id: e.id };
       const current = (slots ?? this.#slots).get(key);

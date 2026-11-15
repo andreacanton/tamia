@@ -429,3 +429,20 @@ describe("price and entry", () => {
     expect(thresholdFor({ unit: "l", note: "" }, { cents: 100, unit: null })).toEqual({ threshold: 100, note: "" });
   });
 });
+
+describe("availability projection", () => {
+  const ev = (over: Record<string, unknown>) => ({ id: "a1", entityId: "i1|p1", at: 5, clientId: "phone-a", entity: "availability", field: "available", value: true, ...over }) as unknown as DomainEvent;
+
+  test("the latest value decides whether a key is in the available set", () => {
+    expect(project([ev({})]).available.has("i1|p1")).toBe(true);
+    expect(project([ev({}), ev({ id: "a2", at: 6, value: false })]).available.has("i1|p1")).toBe(false);
+  });
+
+  test("events of an unknown entity are ignored without throwing", () => {
+    const unknown = ev({ id: "u1", entity: "shelf", field: "colour", value: "red" });
+    const state = project([unknown, ev({})]);
+    expect([...state.available]).toEqual(["i1|p1"]);
+    expect(state.items.size).toBe(0);
+    expect(DomainState.empty.with([unknown])).toBe(DomainState.empty);
+  });
+});

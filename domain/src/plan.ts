@@ -30,7 +30,7 @@ export type Intent =
   | { type: "editItem"; itemId: string; fields: Partial<ItemFields> }
   | { type: "check"; itemId: string }
   | { type: "checkAt"; itemId: string; placeId: string; index: number }
-  | { type: "move"; placeId: string; itemId: string; direction: "up" | "down" }
+  | { type: "move"; placeId: string; itemId: string; to: number }
   | { type: "undo"; events: DomainEvent[] }
   | { type: "addPlace"; name: string; kind: PlaceKind; position?: Position | null; radius?: number }
   | { type: "editPlace"; placeId: string; fields: Partial<PlaceFields> }
@@ -147,7 +147,7 @@ function editItem(state: DomainState, ctx: PlanContext, itemId: string, fields: 
 }
 
 /**
- * Swaps an item with its neighbour in the route order of a place, writing the fewest route weights
+ * Moves an item to index `to` of the route order of a place, writing the fewest route weights
  * that make the new order strict: the moved item alone when it fits strictly between its new
  * neighbours, otherwise the smallest contiguous run around it. Unweighted items stay unweighted
  * unless a weighted item would otherwise sort before them.
@@ -157,22 +157,24 @@ function move(state: DomainState, ctx: PlanContext, i: Extract<Intent, { type: "
   placeOf(state, i.placeId);
   const ids = storeView(state, i.placeId).needed.map((r) => r.item.id);
   const from = ids.indexOf(i.itemId);
-  const to = i.direction === "up" ? from - 1 : from + 1;
-  if (from < 0 || to < 0 || to >= ids.length) return [];
+  if (from < 0) return [];
+  const { to } = i;
+  if (!Number.isInteger(to) || to < 0 || to >= ids.length) throw new DomainError("Posizione non valida.");
+  if (to === from) return [];
   const order = [...ids];
-  [order[from], order[to]] = [order[to]!, order[from]!];
-  const at = to; // index of the moved item in the new order
+  order.splice(from, 1);
+  order.splice(to, 0, i.itemId);
   const weights = order.map((id) => state.routes.get(routeKey(id, i.placeId)));
-  const isFixed = (k: number) => k !== at && weights[k] !== undefined;
-  let lastWeighted = at;
+  const isFixed = (k: number) => k !== to && weights[k] !== undefined;
+  let lastWeighted = to;
   weights.forEach((w, k) => {
     if (w !== undefined) lastWeighted = Math.max(lastWeighted, k);
   });
   // Unweighted items before a weighted one must get a weight, or they would sort after it.
-  let first = at;
-  let last = at;
+  let first = to;
+  let last = to;
   for (let k = 0; k <= lastWeighted; k++) {
-    if (k !== at && weights[k] === undefined) {
+    if (k !== to && weights[k] === undefined) {
       first = Math.min(first, k);
       last = Math.max(last, k);
     }
@@ -227,6 +229,7 @@ function undo(state: DomainState, ctx: PlanContext, events: DomainEvent[]): Doma
     seen.add(key);
     if (e.prev !== undefined) out.set(e.entity, e.entityId, e.field, e.prev);
     else if (e.entity === "item" && e.field === "state") out.set("item", e.entityId, "state", "catalog");
+    else if (e.entity === "route" && e.field === "weight") out.set("route", e.entityId, "weight", null);
   }
   return out.events;
 }

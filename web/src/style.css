@@ -265,10 +265,29 @@ nav a {
   font-size: 0.875rem;
   color: var(--muted);
 }
-.reorder {
-  display: inline-flex;
-  gap: 0.25rem;
+button.drag-handle {
   margin-left: auto;
+  min-width: 2.75rem;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.25rem;
+  cursor: grab;
+  /* The handle owns its pointer: no scrolling or text selection while dragging. */
+  touch-action: none;
+  user-select: none;
+}
+.rows li.making-room {
+  transition: transform 150ms ease;
+}
+.rows li.lifted {
+  position: relative;
+  z-index: 1;
+  background: var(--surface);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
+}
+.rows li.lifted button.drag-handle {
+  cursor: grabbing;
 }
 .rows li.below {
   font-weight: 600;

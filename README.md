@@ -155,7 +155,7 @@ GPS is read only on open: find the nearest place within its radius and open Stor
 
 1. Each check in Store mode records the check's index in the session.
 2. The item's weight at that place is updated with an exponential moving average, so recent trips count more than old ones.
-3. Manual reorder (move an item up or down in Store mode) is one `move` intent: it overrides the learned weight by setting it strictly between its new neighbours, and gives weights to a few neighbours too only when they are tied or unweighted.
+3. Manual reorder in Store mode is a drag of the row by its handle (or the arrow keys on the handle) and is one `move` intent that takes the target position in the list: it overrides the learned weight by setting it strictly between its new neighbours, and gives weights to a few neighbours too only when they are tied or unweighted.
 4. Only checks of "Da comprare" items teach the route; watchlist and reminder checks do not.
 
 Why learn it: nobody wants to maintain the route by hand, and stores get rearranged.

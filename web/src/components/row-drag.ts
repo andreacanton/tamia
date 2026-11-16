@@ -1,0 +1,142 @@
+import type { JSX } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { landingIndex } from "../drag.ts";
+
+/** Distance from a viewport edge, in px, within which a drag scrolls the page. */
+const EDGE_PX = 48;
+/** Scroll speed, in px per frame, with the pointer right at the edge. */
+const MAX_SCROLL_PX = 14;
+
+interface Session {
+  pointerId: number;
+  from: number;
+  to: number;
+  /** Resting row midpoints, in page coordinates (scroll included). */
+  mids: number[];
+  /** Pointer position in page coordinates when the drag started. */
+  startY: number;
+  /** Latest pointer position in viewport coordinates. */
+  clientY: number;
+  /** How far the other rows shift to make room: the dragged row's height. */
+  height: number;
+  frame: number;
+}
+
+interface DragState {
+  from: number;
+  to: number;
+  dy: number;
+  height: number;
+}
+
+/**
+ * Reordering of a list by dragging a handle, or by ArrowUp/ArrowDown on a focused handle.
+ * Rows keep their place in the DOM while dragging: the lifted row and the rows it passes are
+ * shifted with `translateY`, and `onMove(from, to)` runs once on drop (never on cancel).
+ * The page scrolls when the pointer is within `EDGE_PX` of the top or bottom of the viewport.
+ * `keys` identifies the rows in order: if they change during a drag (a sync, a check from the
+ * other phone), the indexes are stale and the drag is cancelled without moving anything.
+ */
+export function useRowDrag(keys: readonly string[], onMove: (from: number, to: number) => void) {
+  const count = keys.length;
+  const listKey = keys.join("\u0000");
+  const [drag, setDrag] = useState<DragState | null>(null);
+  const rows = useRef<(HTMLElement | null)[]>([]);
+  const handles = useRef<(HTMLElement | null)[]>([]);
+  const session = useRef<Session | null>(null);
+  const focusAt = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (focusAt.current === null) return;
+    handles.current[focusAt.current]?.focus();
+    focusAt.current = null;
+  });
+  useEffect(() => () => cancelAnimationFrame(session.current?.frame ?? 0), []);
+  useEffect(() => finish(false), [listKey]);
+
+  function update() {
+    const s = session.current;
+    if (!s) return;
+    const dy = s.clientY + window.scrollY - s.startY;
+    s.to = landingIndex(s.mids, s.from, s.mids[s.from]! + dy);
+    setDrag({ from: s.from, to: s.to, dy, height: s.height });
+  }
+
+  function tick() {
+    const s = session.current;
+    if (!s) return;
+    const y = s.clientY;
+    const bottom = window.innerHeight - EDGE_PX;
+    const speed = y < EDGE_PX ? -(EDGE_PX - y) : y > bottom ? y - bottom : 0;
+    if (speed !== 0) {
+      window.scrollBy(0, Math.max(-1, Math.min(1, speed / EDGE_PX)) * MAX_SCROLL_PX);
+      // Scrolling moves the content under a still pointer: the row follows the pointer, not the page.
+      update();
+    }
+    s.frame = requestAnimationFrame(tick);
+  }
+
+  function finish(commit: boolean) {
+    const s = session.current;
+    if (!s) return;
+    cancelAnimationFrame(s.frame);
+    session.current = null;
+    setDrag(null);
+    if (commit && s.to !== s.from) onMove(s.from, s.to);
+  }
+
+  function start(i: number, e: JSX.TargetedPointerEvent<HTMLElement>) {
+    if (session.current || e.button !== 0 || count < 2) return;
+    const boxes = rows.current.slice(0, count).map((r) => r?.getBoundingClientRect());
+    if (boxes.some((b) => !b)) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const mids = boxes.map((b) => b!.top + window.scrollY + b!.height / 2);
+    session.current = { pointerId: e.pointerId, from: i, to: i, mids, startY: e.clientY + window.scrollY, clientY: e.clientY, height: boxes[i]!.height, frame: 0 };
+    session.current.frame = requestAnimationFrame(tick);
+    update();
+  }
+
+  const mine = (e: PointerEvent) => session.current?.pointerId === e.pointerId;
+
+  function step(i: number, e: JSX.TargetedKeyboardEvent<HTMLElement>) {
+    const to = e.key === "ArrowUp" ? i - 1 : e.key === "ArrowDown" ? i + 1 : null;
+    if (to === null || session.current) return;
+    e.preventDefault();
+    if (to < 0 || to >= count) return;
+    focusAt.current = to;
+    onMove(i, to);
+  }
+
+  function shift(i: number): number {
+    if (!drag) return 0;
+    if (i === drag.from) return drag.dy;
+    if (drag.from < drag.to && i > drag.from && i <= drag.to) return -drag.height;
+    if (drag.to < drag.from && i >= drag.to && i < drag.from) return drag.height;
+    return 0;
+  }
+
+  return {
+    /** Props for row `i`'s list item. */
+    rowProps: (i: number) => ({
+      ref: (el: HTMLElement | null) => void (rows.current[i] = el),
+      class: drag ? (i === drag.from ? "lifted" : "making-room") : undefined,
+      style: drag ? { transform: `translateY(${shift(i)}px)` } : undefined,
+    }),
+    /** Props for row `i`'s drag handle (a button). */
+    handleProps: (i: number) => ({
+      ref: (el: HTMLElement | null) => void (handles.current[i] = el),
+      class: "drag-handle",
+      onPointerDown: (e: JSX.TargetedPointerEvent<HTMLElement>) => start(i, e),
+      onPointerMove: (e: JSX.TargetedPointerEvent<HTMLElement>) => {
+        if (!mine(e)) return;
+        session.current!.clientY = e.clientY;
+        update();
+      },
+      onPointerUp: (e: JSX.TargetedPointerEvent<HTMLElement>) => mine(e) && finish(true),
+      onPointerCancel: (e: JSX.TargetedPointerEvent<HTMLElement>) => mine(e) && finish(false),
+      onLostPointerCapture: (e: JSX.TargetedPointerEvent<HTMLElement>) => mine(e) && finish(false),
+      onKeyDown: (e: JSX.TargetedKeyboardEvent<HTMLElement>) => step(i, e),
+    }),
+  };
+}

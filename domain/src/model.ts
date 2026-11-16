@@ -58,9 +58,9 @@ export interface PriceFields {
   price: PriceValue | null;
 }
 
-/** Keyed by `routeKey(itemId, placeId)`: lower weight comes first in that place's route. */
+/** Keyed by `routeKey(itemId, placeId)`: lower weight comes first in that place's route. Null clears it (undo of a first weight). */
 export interface RouteFields {
-  weight: number;
+  weight: number | null;
 }
 
 /** Keyed by `priceKey(itemId, placeId)`: whether the item is sold at the place, regardless of any price. */
@@ -145,7 +145,7 @@ const FIELD_CHECKS: { [E in Entity]: { [F in keyof EntityFields[E]]: (v: unknown
     radius: (v) => Number.isInteger(v) && (v as number) >= 10 && (v as number) <= 5000,
   },
   price: { price: nullable(isPrice) },
-  route: { weight: (v) => Number.isFinite(v) },
+  route: { weight: (v) => v === null || Number.isFinite(v) },
   availability: { available: (v) => typeof v === "boolean" },
 };
 

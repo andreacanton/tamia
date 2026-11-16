@@ -27,7 +27,10 @@ describe("store mode", () => {
 
   test("moving up and down swaps neighbours with one dispatch each, also before any route is learned", () => {
     const { store, placeId, id, order } = setup(["Arance", "Burro", "Cipolle"]);
-    const move = (name: string, direction: "up" | "down") => store.dispatch({ type: "move", placeId, itemId: id(name), direction });
+    const move = (name: string, direction: "up" | "down") => {
+      const at = order().indexOf(name);
+      return store.dispatch({ type: "move", placeId, itemId: id(name), to: direction === "up" ? Math.max(0, at - 1) : Math.min(order().length - 1, at + 1) });
+    };
     move("Cipolle", "up");
     expect(order()).toEqual(["Arance", "Cipolle", "Burro"]);
     move("Cipolle", "up");
@@ -40,11 +43,19 @@ describe("store mode", () => {
 
   test("undo undoes exactly one move", () => {
     const { store, placeId, id, order } = setup(["Arance", "Burro", "Cipolle"]);
-    store.dispatch({ type: "move", placeId, itemId: id("Cipolle"), direction: "up" });
-    const last = store.dispatch({ type: "move", placeId, itemId: id("Cipolle"), direction: "up" });
+    store.dispatch({ type: "move", placeId, itemId: id("Cipolle"), to: 1 });
+    const last = store.dispatch({ type: "move", placeId, itemId: id("Cipolle"), to: 0 });
     expect(order()).toEqual(["Cipolle", "Arance", "Burro"]);
     store.undo(last);
     expect(order()).toEqual(["Arance", "Cipolle", "Burro"]);
+  });
+
+  test("a far move is undone by a single undo", () => {
+    const { store, placeId, id, order } = setup(["Arance", "Burro", "Cipolle", "Datteri", "Erbette"]);
+    const events = store.dispatch({ type: "move", placeId, itemId: id("Arance"), to: 3 });
+    expect(order()).toEqual(["Burro", "Cipolle", "Datteri", "Arance", "Erbette"]);
+    store.undo(events);
+    expect(order()).toEqual(["Arance", "Burro", "Cipolle", "Datteri", "Erbette"]);
   });
 
   test("a plain check of a watchlist item leaves the route untouched", () => {

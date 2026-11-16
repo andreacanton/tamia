@@ -221,7 +221,7 @@ describe("route", () => {
     state = run(state, { type: "setState", itemId: pane, state: "needed" }).state;
     expect(storeView(state, a).needed.map((r) => r.item.name)).toEqual(["Latte", "Pane", "Mele", "Zucchero"]);
 
-    state = run(state, { type: "move", placeId: a, itemId: mele, direction: "up" }).state;
+    state = run(state, { type: "move", placeId: a, itemId: mele, to: 1 }).state;
     expect(storeView(state, a).needed.map((r) => r.item.name)).toEqual(["Latte", "Mele", "Pane", "Zucchero"]);
   });
 
@@ -235,8 +235,11 @@ describe("route", () => {
       for (const name of Object.keys(w)) state = run(state, { type: "setState", itemId: itemId(state, name), state: "needed" }).state;
       return { state, a };
     };
-    const mv = (state: DomainState, a: string, name: string, direction: "up" | "down") =>
-      run(state, { type: "move", placeId: a, itemId: itemId(state, name), direction });
+    const mv = (state: DomainState, a: string, name: string, direction: "up" | "down") => {
+      const at = storeView(state, a).needed.findIndex((r) => r.item.name === name);
+      return run(state, { type: "move", placeId: a, itemId: itemId(state, name), to: direction === "up" ? Math.max(0, at - 1) : Math.min(storeView(state, a).needed.length - 1, at + 1) });
+    };
+    const mvTo = (state: DomainState, a: string, name: string, to: number) => run(state, { type: "move", placeId: a, itemId: itemId(state, name), to });
 
     test("distinct weights: only the moved item gets a weight, strictly between its new neighbours", () => {
       const { state, a } = withWeights({ Latte: 1, Mele: 2, Pane: 3, Zucchero: 4 });
@@ -247,6 +250,25 @@ describe("route", () => {
       const top = mv(state, a, "Mele", "up");
       expect(top.events).toHaveLength(1);
       expect(weights(top.state, a, "Mele")[0]).toBe(0);
+    });
+
+    test("moves to any target index, and projecting the log agrees", () => {
+      let state = seed(...["Arance", "Burro", "Cipolle", "Datteri", "Erbette"].map((text) => ({ type: "add", text }) as const), { type: "addPlace", name: "Store A", kind: "store" });
+      const a = placeId(state, "Store A");
+      const start = state;
+      expect(names(state, a)).toEqual(["Arance", "Burro", "Cipolle", "Datteri", "Erbette"]);
+      const first = mvTo(state, a, "Erbette", 0);
+      expect(names(first.state, a)).toEqual(["Erbette", "Arance", "Burro", "Cipolle", "Datteri"]);
+      expect(names(applyEvents(start, first.events), a)).toEqual(names(first.state, a));
+      const far = mvTo(state, a, "Arance", 3);
+      expect(names(far.state, a)).toEqual(["Burro", "Cipolle", "Datteri", "Arance", "Erbette"]);
+      expect(names(applyEvents(start, far.events), a)).toEqual(names(far.state, a));
+    });
+
+    test("target equal to the current index does nothing, an invalid target throws", () => {
+      const { state, a } = withWeights({ Latte: 1, Mele: 2, Pane: 3, Zucchero: 4 });
+      expect(mvTo(state, a, "Mele", 1).events).toEqual([]);
+      for (const bad of [-1, 4, 1.5]) expect(() => mvTo(state, a, "Mele", bad)).toThrow(DomainError);
     });
 
     test("ends of the list do nothing", () => {

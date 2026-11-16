@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from "preact/hooks";
 import { formatThreshold, formatUnitPrice } from "../format.ts";
 import { useStore, type Store } from "../store/index.ts";
 import { QuickAdd } from "../components/quick-add.tsx";
+import { useRowDrag } from "../components/row-drag.ts";
 import { useUndoToast } from "../use-undo-toast.ts";
 import { nextCheckIndex, openVisit, recordCheck, undoCheck } from "../visit.ts";
 import { ItemSheet } from "./item-sheet.tsx";
@@ -46,7 +47,12 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
 
   const checkPlain = (item: Item) => run(() => store.dispatch({ type: "check", itemId: item.id }), `Spuntato: ${item.name}`);
 
-  const moveItem = (item: Item, direction: "up" | "down") => run(() => store.dispatch({ type: "move", placeId, itemId: item.id, direction }), `Spostato: ${item.name}`);
+  const moveItem = (item: Item, to: number) => run(() => store.dispatch({ type: "move", placeId, itemId: item.id, to }), `Spostato: ${item.name}`);
+
+  const drag = useRowDrag(view.needed.map((r) => r.item.id), (from, to) => {
+    const row = view.needed[from];
+    if (row) moveItem(row.item, to);
+  });
 
   function putBack(itemId: string, event: (typeof recent)[number]) {
     if (event.field === "state") run(() => store.dispatch({ type: "setState", itemId, state: (event.prev as ItemState | undefined) ?? "needed" }));
@@ -73,21 +79,16 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
         {view.needed.length === 0 ? <p class="muted">Niente da comprare qui.</p> : null}
         <ul class="rows">
           {view.needed.map((row, i) => (
-            <li key={row.item.id}>
+            <li key={row.item.id} {...drag.rowProps(i)}>
               <input type="checkbox" checked={false} aria-label={`Spunta ${row.item.name}`} onChange={() => checkHere(row.item)} />
               <button type="button" class="name" onClick={() => setSheet({ itemId: row.item.id })}>
                 {row.item.name}
               </button>
               {row.item.brand ? <span class="muted">{row.item.brand}</span> : null}
               {row.price ? <span class="place">{formatUnitPrice(row.price.cents, row.item.unit)}</span> : missing(row.item)}
-              <span class="reorder">
-                <button type="button" class="chip" aria-label={`Sposta su ${row.item.name}`} disabled={i === 0} onClick={() => moveItem(row.item, "up")}>
-                  ↑
-                </button>
-                <button type="button" class="chip" aria-label={`Sposta giù ${row.item.name}`} disabled={i === view.needed.length - 1} onClick={() => moveItem(row.item, "down")}>
-                  ↓
-                </button>
-              </span>
+              <button type="button" aria-label={`Trascina ${row.item.name}`} {...drag.handleProps(i)}>
+                ⠿
+              </button>
             </li>
           ))}
         </ul>

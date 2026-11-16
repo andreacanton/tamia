@@ -44,7 +44,7 @@ test("a place added without price shows as such and puts the item in that store'
 test.describe("inside the radius", () => {
   test.use({ geolocation: { latitude: PLACE.lat, longitude: PLACE.lon }, permissions: ["geolocation"] });
 
-  test("opens Store mode; reorder survives reload; watchlist, missing price and reminders", async ({ page }) => {
+  test("opens Store mode; drag and arrow-key reorder with undo and reload; watchlist, missing price and reminders", async ({ page }) => {
     await page.goto("/");
     await modeSwitch(page).selectOption("home");
     await addPlace(page, "Store G di prova", PLACE.lat, PLACE.lon);
@@ -101,27 +101,45 @@ test.describe("inside the radius", () => {
     await page.getByRole("button", { name: "Annulla" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Chiudi" }).click();
 
-    // Reorder: move Cipolle up, order survives a reload.
+    // Reorder: drag Cipolle above Arance; the toast undoes exactly that move, and a drag survives a reload.
     const needed = page.getByRole("region", { name: /Da comprare/ });
     const names = async () => (await needed.locator("li .name").allTextContents()).filter((n) => ["Arance", "Burro", "Cipolle"].some((p) => n.startsWith(p)));
     expect(await names()).toEqual(["Arance di prova", "Burro di prova", "Cipolle di prova"]);
-    await needed.getByRole("button", { name: "Sposta su Cipolle di prova" }).click();
-    await expect.poll(names).toEqual(["Arance di prova", "Cipolle di prova", "Burro di prova"]);
-    await page.reload();
-    await expect(modeSwitch(page).locator("option:checked")).toHaveText("Store G di prova");
-    await expect.poll(names).toEqual(["Arance di prova", "Cipolle di prova", "Burro di prova"]);
-
-    // The move toast undoes exactly that move.
-    await needed.getByRole("button", { name: "Sposta su Cipolle di prova" }).click();
+    await expect(needed.getByRole("button", { name: /^Sposta / })).toHaveCount(0);
+    const dragAbove = async (name: string, target: string) => {
+      const handle = needed.getByRole("button", { name: `Trascina ${name}` });
+      await handle.scrollIntoViewIfNeeded();
+      const from = (await handle.boundingBox())!;
+      const to = (await needed.getByRole("listitem").filter({ hasText: target }).boundingBox())!;
+      await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(from.x + from.width / 2, to.y + 2, { steps: 12 });
+      await page.mouse.up();
+    };
+    await dragAbove("Cipolle di prova", "Arance di prova");
     await expect.poll(names).toEqual(["Cipolle di prova", "Arance di prova", "Burro di prova"]);
     await expect(page.getByRole("status")).toContainText("Spostato: Cipolle di prova");
     await page.getByRole("status").getByRole("button", { name: "Annulla" }).click();
-    await expect.poll(names).toEqual(["Arance di prova", "Cipolle di prova", "Burro di prova"]);
+    await expect.poll(names).toEqual(["Arance di prova", "Burro di prova", "Cipolle di prova"]);
+    await dragAbove("Cipolle di prova", "Arance di prova");
+    await expect.poll(names).toEqual(["Cipolle di prova", "Arance di prova", "Burro di prova"]);
+    await page.reload();
+    await expect(modeSwitch(page).locator("option:checked")).toHaveText("Store G di prova");
+    await expect.poll(names).toEqual(["Cipolle di prova", "Arance di prova", "Burro di prova"]);
+
+    // ArrowDown on the focused handle of the first row moves it to second place.
+    const allNames = () => needed.locator("li .name").allTextContents();
+    const before = await allNames();
+    await needed.getByRole("button", { name: `Trascina ${before[0]}` }).focus();
+    await page.keyboard.press("ArrowDown");
+    await expect.poll(allNames).toEqual([before[1], before[0], ...before.slice(2)]);
+    await expect(needed.getByRole("button", { name: `Trascina ${before[0]}` })).toBeFocused();
+    const order = await names();
 
     // Checking a watchlist item gives a check toast and leaves the order alone.
     await watch.getByRole("listitem").filter({ hasText: "Olio di prova" }).getByRole("checkbox").click();
     await expect(page.getByRole("status")).toContainText("Spuntato: Olio di prova");
-    await expect.poll(names).toEqual(["Arance di prova", "Cipolle di prova", "Burro di prova"]);
+    await expect.poll(names).toEqual(order);
 
     // The switch can go back to Home by hand.
     await modeSwitch(page).selectOption("home");

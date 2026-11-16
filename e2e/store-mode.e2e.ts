@@ -153,8 +153,9 @@ test.describe("inside the radius", () => {
     await addItem(page, "Latte di prova");
     await page.getByRole("checkbox", { name: "Spunta Latte di prova" }).click();
     await page.reload();
+    // GPS detection is asynchronous: wait for Store mode before reading the detected place.
+    await expect(modeSwitch(page).locator("option:checked")).toHaveText(/^Store . di prova$/);
     const placeName = await modeSwitch(page).locator("option:checked").textContent();
-    expect(placeName).toMatch(/^Store . di prova$/);
     const needed = page.getByRole("region", { name: /Da comprare/ });
     await expect(needed.getByText("Latte di prova")).toBeHidden();
 

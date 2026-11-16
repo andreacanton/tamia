@@ -310,3 +310,92 @@ details.elsewhere summary {
   padding: 0.4rem 0.75rem;
   margin: 0 0 0.5rem;
 }
+
+.row-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.map-picker {
+  display: grid;
+  gap: 0.5rem;
+}
+.map-viewport {
+  position: relative;
+  height: 18rem;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  cursor: grab;
+  /* The map owns its pointer: no page scrolling or text selection while panning. */
+  touch-action: none;
+  user-select: none;
+}
+.map-viewport:active {
+  cursor: grabbing;
+}
+.map-tile {
+  position: absolute;
+  width: 256px;
+  height: 256px;
+  max-width: none;
+  pointer-events: none;
+}
+.map-crosshair,
+.map-radius {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.map-radius {
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: rgb(47 125 91 / 0.15);
+}
+.map-crosshair {
+  width: 1.5rem;
+  height: 1.5rem;
+  background:
+    linear-gradient(var(--text), var(--text)) center / 2px 100% no-repeat,
+    linear-gradient(var(--text), var(--text)) center / 100% 2px no-repeat;
+}
+.map-status {
+  position: absolute;
+  left: 0.5rem;
+  right: 0.5rem;
+  top: 0.5rem;
+  margin: 0;
+  padding: 0.4rem 0.6rem;
+  border-radius: 0.5rem;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.875rem;
+  text-align: center;
+}
+.map-zoom {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 2rem;
+  display: grid;
+  gap: 0.25rem;
+}
+.map-zoom button {
+  min-width: 2.75rem;
+  padding: 0;
+  font-size: 1.25rem;
+}
+.map-attribution {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  margin: 0;
+  padding: 0.1rem 0.4rem;
+  font-size: 0.6875rem;
+  background: rgb(255 255 255 / 0.8);
+}
+.map-attribution a {
+  color: #1b2620;
+}

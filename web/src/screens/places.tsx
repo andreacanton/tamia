@@ -2,6 +2,7 @@ import { MAX_TEXT, textError } from "../limits.ts";
 import { DEFAULT_RADIUS_M, DomainError, PLACE_KINDS, type Place, type PlaceKind, type Position } from "@tamia/domain";
 import { useMemo, useState } from "preact/hooks";
 import { useStore, type Store } from "../store/index.ts";
+import { MapPicker } from "../components/map-picker.tsx";
 
 const KIND_LABELS: Record<PlaceKind, string> = { store: "Negozio", other: "Altro" };
 
@@ -43,6 +44,13 @@ function parseCoordinate(text: string, min: number, max: number): number | undef
   return text.trim() !== "" && Number.isFinite(n) && n >= min && n <= max ? n : undefined;
 }
 
+/** The position typed in the fields, when both are valid. */
+function fieldsPosition(lat: string, lon: string): Position | undefined {
+  const la = parseCoordinate(lat, -90, 90);
+  const lo = parseCoordinate(lon, -180, 180);
+  return la === undefined || lo === undefined ? undefined : { lat: la, lon: lo };
+}
+
 function PlaceSheet({ store, place, onClose }: { store: Store; place?: Place; onClose(): void }) {
   const [name, setName] = useState(place?.name ?? "");
   const [kind, setKind] = useState<PlaceKind>(place?.kind ?? "store");
@@ -51,6 +59,7 @@ function PlaceSheet({ store, place, onClose }: { store: Store; place?: Place; on
   const [lon, setLon] = useState(place?.position ? String(place.position.lon) : "");
   const [error, setError] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
+  const [picking, setPicking] = useState(false);
 
   function useMyPosition() {
     if (!navigator.geolocation) return setError("La posizione non è disponibile su questo dispositivo.");
@@ -92,6 +101,7 @@ function PlaceSheet({ store, place, onClose }: { store: Store; place?: Place; on
     }
   }
 
+  const radiusM = Number(radius.trim());
   return (
     <div class="sheet-backdrop" onClick={onClose}>
       <form class="sheet" role="dialog" aria-label={place ? `Luogo ${place.name}` : "Nuovo luogo"} onSubmit={save} onClick={(e) => e.stopPropagation()}>
@@ -125,9 +135,28 @@ function PlaceSheet({ store, place, onClose }: { store: Store; place?: Place; on
             <input name="lon" inputMode="decimal" value={lon} onInput={(e) => setLon(e.currentTarget.value)} />
           </label>
         </div>
-        <button type="button" class="secondary" disabled={locating} onClick={useMyPosition}>
-          {locating ? "Cerco la posizione…" : "Usa la mia posizione"}
-        </button>
+        {picking ? (
+          <MapPicker
+            initial={fieldsPosition(lat, lon)}
+            radius={Number.isInteger(radiusM) && radiusM > 0 ? radiusM : DEFAULT_RADIUS_M}
+            onPick={(p) => {
+              setLat(p.lat.toFixed(6));
+              setLon(p.lon.toFixed(6));
+              setError(null);
+              setPicking(false);
+            }}
+            onCancel={() => setPicking(false)}
+          />
+        ) : (
+          <div class="row-buttons">
+            <button type="button" class="secondary" disabled={locating} onClick={useMyPosition}>
+              {locating ? "Cerco la posizione…" : "Usa la mia posizione"}
+            </button>
+            <button type="button" class="secondary" onClick={() => setPicking(true)}>
+              Scegli sulla mappa
+            </button>
+          </div>
+        )}
         <p class="muted">Senza posizione il luogo non viene mai rilevato: si sceglie a mano.</p>
         {error ? <p role="alert" class="error">{error}</p> : null}
         <div class="actions">

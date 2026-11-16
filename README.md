@@ -112,7 +112,7 @@ Tamia is a separate app from Ciclope, with the same stack and infrastructure: Bu
 1. **Client**: a PWA that must work without network, so it applies checks, prices and reorders locally.
 2. **Server**: serves the PWA, stores the data and is the authority when devices disagree. It reapplies the same events.
 3. **Identity** is delegated to Tailscale, as in Ciclope: no passwords, users created on first request.
-4. **Privacy**: no telemetry and no external calls.
+4. **Privacy**: no telemetry and no external calls, with one exception: while the place map picker is open, the browser loads OpenStreetMap tiles from `tile.openstreetmap.org`, only for the visible area. The tile requests reveal the approximate area being looked at and the browser's IP address; nothing else leaves the device, and no coordinates are sent anywhere else.
 
 ### Domain module
 
@@ -148,7 +148,7 @@ GPS is read only on open: find the nearest place within its radius and open Stor
 
 1. **Each place has a radius, 100 m by default**, editable per place. 100 m covers a supermarket and its car park, given indoor GPS errors of a few tens of metres.
 2. **When several places match, the nearest centre wins.** Stores close to each other get a smaller radius; the detected store can always be changed by hand.
-3. **Coordinates are optional for every place.** A place without them (a tailor, a pharmacy that is only visited occasionally) is never detected, only chosen by hand; it still shows its reminders when chosen. Coordinates are taken from the phone's position while standing there, so no map or geocoding service is needed.
+3. **Coordinates are optional for every place.** A place without them (a tailor, a pharmacy that is only visited occasionally) is never detected, only chosen by hand; it still shows its reminders when chosen. Coordinates can be taken from the phone's position while standing there, typed by hand, or picked on a map (OpenStreetMap tiles, loaded only while the picker is open); no geocoding or address search service is used.
 4. **If GPS is denied or unavailable**, the PWA opens in Home mode.
 
 ### Route learning

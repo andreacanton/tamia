@@ -39,6 +39,13 @@ const priceAt = (state: DomainState, itemId: string, placeId: string): PriceValu
 const itemsIn = (state: DomainState, itemState: Item["state"]) =>
   [...state.items.values()].filter((i) => i.state === itemState).sort(compareByName);
 
+/** Reminders in their Home order: ordered by hand ascending (ties by name), then the never ordered ones by name. */
+const reminders = (state: DomainState) => {
+  const all = itemsIn(state, "reminder");
+  const ordered = all.filter((i) => i.reminderOrder !== null).sort((a, b) => a.reminderOrder! - b.reminderOrder! || compareByName(a, b));
+  return [...ordered, ...all.filter((i) => i.reminderOrder === null)];
+};
+
 export interface HomeRow {
   item: Item;
   place: Place | null;
@@ -60,7 +67,7 @@ export function homeView(state: DomainState): HomeView {
   return {
     needed: itemsIn(state, "needed").map(row),
     watchlist: itemsIn(state, "watchlist").map(row),
-    reminders: itemsIn(state, "reminder").map(row),
+    reminders: reminders(state).map(row),
   };
 }
 
@@ -110,7 +117,7 @@ export function storeView(state: DomainState, placeId: string): StoreView {
       const row = priced(item);
       return { ...row, belowThreshold: row.price !== null && item.threshold !== null && row.price.cents <= item.threshold };
     }),
-    reminders: itemsIn(state, "reminder")
+    reminders: reminders(state)
       .filter((i) => i.placeId === placeId)
       .map((item) => ({ item })),
   };

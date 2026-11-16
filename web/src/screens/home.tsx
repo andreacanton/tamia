@@ -3,6 +3,7 @@ import { useMemo, useState } from "preact/hooks";
 import { formatThreshold, formatUnitPrice } from "../format.ts";
 import { useUndoToast } from "../use-undo-toast.ts";
 import { useStore, type Store } from "../store/index.ts";
+import { useRowDrag } from "../components/row-drag.ts";
 import { QuickAdd } from "../components/quick-add.tsx";
 import { ItemSheet } from "./item-sheet.tsx";
 
@@ -45,7 +46,7 @@ export function Home({ store }: { store: Store }) {
 
       <Section title="Da comprare" rows={view.needed} empty="Niente da comprare." store={store} onCheck={(r) => run(() => store.dispatch({ type: "check", itemId: r.item.id }), `Spuntato: ${r.item.name}`)} onOpen={setSheetItemId} />
       <Section title="Da tenere d'occhio" rows={view.watchlist} store={store} onCheck={(r) => run(() => store.dispatch({ type: "check", itemId: r.item.id }), `Spuntato: ${r.item.name}`)} onOpen={setSheetItemId} />
-      <Section title="Promemoria" rows={view.reminders} store={store} onCheck={(r) => run(() => store.dispatch({ type: "check", itemId: r.item.id }), `Spuntato: ${r.item.name}`)} onOpen={setSheetItemId} />
+      <Section title="Promemoria" rows={view.reminders} store={store} onMove={(r, to) => run(() => store.dispatch({ type: "moveReminder", itemId: r.item.id, to }), `Spostato: ${r.item.name}`)} onCheck={(r) => run(() => store.dispatch({ type: "check", itemId: r.item.id }), `Spuntato: ${r.item.name}`)} onOpen={setSheetItemId} />
 
       <section aria-labelledby="recent-title">
         <h2 id="recent-title">Spuntati di recente</h2>
@@ -95,9 +96,15 @@ interface SectionProps {
   store: Store;
   onCheck(row: HomeRow): void;
   onOpen(itemId: string): void;
+  /** When set, rows get a drag handle and a drop calls this with the row and its new index. */
+  onMove?(row: HomeRow, to: number): void;
 }
 
-function Section({ title, rows, empty, onCheck, onOpen }: SectionProps) {
+function Section({ title, rows, empty, onCheck, onOpen, onMove }: SectionProps) {
+  const drag = useRowDrag(rows.map((r) => r.item.id), (from, to) => {
+    const row = rows[from];
+    if (row) onMove?.(row, to);
+  });
   const id = `section-${title.replace(/\W+/g, "-").toLowerCase()}`;
   return (
     <section aria-labelledby={id}>
@@ -108,8 +115,8 @@ function Section({ title, rows, empty, onCheck, onOpen }: SectionProps) {
         empty ? <p class="muted">{empty}</p> : null
       ) : (
         <ul class="rows">
-          {rows.map((row) => (
-            <li key={row.item.id}>
+          {rows.map((row, i) => (
+            <li key={row.item.id} {...(onMove ? drag.rowProps(i) : {})}>
               <input type="checkbox" checked={false} aria-label={`Spunta ${row.item.name}`} onChange={() => onCheck(row)} />
               <button type="button" class="name" onClick={() => onOpen(row.item.id)}>
                 {row.item.name}
@@ -117,6 +124,11 @@ function Section({ title, rows, empty, onCheck, onOpen }: SectionProps) {
               {row.item.brand ? <span class="muted">{row.item.brand}</span> : null}
               {row.item.state === "watchlist" && row.item.threshold !== null ? <span class="badge">{formatThreshold(row.item.threshold, row.item.unit)}</span> : null}
               {row.place ? <span class="place">{row.place.name}{row.price ? ` · ${formatUnitPrice(row.price.cents, row.item.unit)}` : ""}</span> : null}
+              {onMove ? (
+                <button type="button" aria-label={`Trascina ${row.item.name}`} {...drag.handleProps(i)}>
+                  ⠿
+                </button>
+              ) : null}
             </li>
           ))}
         </ul>

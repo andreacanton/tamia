@@ -333,6 +333,82 @@ describe("route", () => {
   });
 });
 
+describe("reminder order", () => {
+  const reminders = (state: DomainState) => homeView(state).reminders.map((r) => r.item.name);
+  const base = () => {
+    let state = seed(
+      { type: "addPlace", name: "Store A", kind: "store" },
+      { type: "add", text: "Ritirare giacca" },
+      { type: "add", text: "Comprare francobolli" },
+      { type: "add", text: "Portare scarpe" },
+    );
+    for (const name of ["Ritirare giacca", "Comprare francobolli", "Portare scarpe"])
+      state = run(state, { type: "setState", itemId: itemId(state, name), state: "reminder" }).state;
+    return state;
+  };
+  const mvTo = (state: DomainState, name: string, to: number, now = 1000) => run(state, { type: "moveReminder", itemId: itemId(state, name), to }, now);
+
+  test("unordered reminders sort by name; moves reorder them and projecting the log agrees", () => {
+    const start = base();
+    expect(reminders(start)).toEqual(["Comprare francobolli", "Portare scarpe", "Ritirare giacca"]);
+    const first = mvTo(start, "Ritirare giacca", 0);
+    expect(reminders(first.state)).toEqual(["Ritirare giacca", "Comprare francobolli", "Portare scarpe"]);
+    expect(first.events.every((e) => e.entity === "item" && e.field === "reminderOrder")).toBe(true);
+    const second = mvTo(first.state, "Comprare francobolli", 2);
+    expect(reminders(second.state)).toEqual(["Ritirare giacca", "Portare scarpe", "Comprare francobolli"]);
+    expect(reminders(applyEvents(start, [...first.events, ...second.events]))).toEqual(reminders(second.state));
+  });
+
+  test("a reminder entering again goes to the bottom, an undone check returns to its place", () => {
+    let state = mvTo(base(), "Ritirare giacca", 0).state;
+    state = mvTo(state, "Comprare francobolli", 2).state;
+    expect(reminders(state)).toEqual(["Ritirare giacca", "Portare scarpe", "Comprare francobolli"]);
+
+    let added = run(state, { type: "add", text: "Annaffiare piante" }).state;
+    added = run(added, { type: "setState", itemId: itemId(added, "Annaffiare piante"), state: "reminder" }).state;
+    expect(reminders(added)).toEqual(["Ritirare giacca", "Portare scarpe", "Comprare francobolli", "Annaffiare piante"]);
+
+    const giacca = itemId(state, "Ritirare giacca");
+    const back = run(run(state, { type: "setState", itemId: giacca, state: "catalog" }).state, { type: "setState", itemId: giacca, state: "reminder" });
+    expect(reminders(back.state)).toEqual(["Portare scarpe", "Comprare francobolli", "Ritirare giacca"]);
+    expect(back.state.items.get(giacca)!.reminderOrder).toBeNull();
+
+    const viaAdd = run(run(state, { type: "check", itemId: giacca }).state, { type: "add", text: "Ritirare giacca" }).state;
+    const viaEdit = run(viaAdd, { type: "editItem", itemId: giacca, fields: { state: "reminder" } }).state;
+    expect(reminders(viaEdit)).toEqual(["Portare scarpe", "Comprare francobolli", "Ritirare giacca"]);
+
+    const checked = run(state, { type: "check", itemId: giacca }, 2000);
+    const undone = run(checked.state, { type: "undo", events: checked.events }, 3000);
+    expect(reminders(undone.state)).toEqual(["Ritirare giacca", "Portare scarpe", "Comprare francobolli"]);
+  });
+
+  test("undo of a first move returns the reminders to their name order", () => {
+    const start = base();
+    const moved = mvTo(start, "Ritirare giacca", 0);
+    const undone = run(moved.state, { type: "undo", events: moved.events }, 2000);
+    expect(reminders(undone.state)).toEqual(["Comprare francobolli", "Portare scarpe", "Ritirare giacca"]);
+  });
+
+  test("storeView reminders follow the Home order for that place", () => {
+    let state = base();
+    const a = placeId(state, "Store A");
+    for (const name of ["Ritirare giacca", "Portare scarpe"]) state = run(state, { type: "editItem", itemId: itemId(state, name), fields: { placeId: a } }).state;
+    state = mvTo(state, "Ritirare giacca", 0).state;
+    expect(storeView(state, a).reminders.map((r) => r.item.name)).toEqual(["Ritirare giacca", "Portare scarpe"]);
+    state = mvTo(state, "Ritirare giacca", 2).state;
+    expect(reminders(state)).toEqual(["Comprare francobolli", "Portare scarpe", "Ritirare giacca"]);
+    expect(storeView(state, a).reminders.map((r) => r.item.name)).toEqual(["Portare scarpe", "Ritirare giacca"]);
+  });
+
+  test("target equal to the current index does nothing; invalid targets and non-reminders throw", () => {
+    const state = base();
+    expect(mvTo(state, "Portare scarpe", 1).events).toEqual([]);
+    for (const bad of [-1, 3, 1.5]) expect(() => mvTo(state, "Portare scarpe", bad)).toThrow(DomainError);
+    const withNeeded = seed({ type: "add", text: "Pane" });
+    expect(() => mvTo(withNeeded, "Pane", 0)).toThrow(DomainError);
+  });
+});
+
 describe("views", () => {
   test("suggestedPlace picks the lowest price unless a place is preferred", () => {
     let state = seed({ type: "addPlace", name: "Store A", kind: "store" }, { type: "addPlace", name: "Store B", kind: "store" }, { type: "add", text: "Farina max 5 €/kg" });

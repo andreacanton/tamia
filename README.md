@@ -83,7 +83,7 @@ Still four states: these rules only decide where a check leads.
 
 | Entity | Fields | Key |
 |---|---|---|
-| `item` | Name, brand, unit, state, threshold, preferred place, note, last bought (watchlist) | Item id |
+| `item` | Name, brand, unit, state, threshold, preferred place, note, last bought (watchlist), reminder order (manual position among reminders) | Item id |
 | `place` | Name, kind (store or other), position (optional) and radius | Place id |
 | `price` | The latest unit price of an item at a place, with observation day and offer flag | Item × place |
 | `availability` | Whether an item is available at a place, independent of any price (a boolean, true or false) | Item × place |
@@ -102,7 +102,7 @@ The code (`domain/src/model.ts`) is the source of truth for fields and values. T
 
 1. **GPS picks the mode on open**: Home or Store. Both modes write to the same catalog, synced between the two phones.
 2. **In Store mode the detected store can always be changed by hand.** GPS is a hint, not an authority.
-3. **Reminders appear only in their place's view**, so a tailor reminder never clutters a grocery trip.
+3. **Reminders appear only in their place's view**, so a tailor reminder never clutters a grocery trip. On Home the reminders are ordered by hand, by dragging a row by its handle: a `moveReminder` intent sets the item's reminder order, and a new reminder goes to the bottom.
 4. **Quick add**: a single field with autocomplete from the catalog. Picking an existing item reactivates it with its prices and stores.
 
 ## Architecture
@@ -118,7 +118,7 @@ Tamia is a separate app from Ciclope, with the same stack and infrastructure: Bu
 
 Offline-first means the client applies checks and reorders without network, unlike Ciclope where the client holds no domain logic. So the repository has a pure `domain/` module (no I/O) at the root, next to `server/` and `web/`, imported by both. Why: one implementation means client and server cannot disagree about what an event does.
 
-1. **It contains**: event validation, projecting the log into entities, turning user intents into events (add, edit, check, undo, set a price, move in route), unit price normalisation and suggested store, route ordering (EMA), threshold evaluation, nearest place, and parsing of "max X" on quick add.
+1. **It contains**: event validation, projecting the log into entities, turning user intents into events (add, edit, check, undo, set a price, move in route, move a reminder), unit price normalisation and suggested store, route ordering (EMA), threshold evaluation, nearest place, and parsing of "max X" on quick add.
 2. **Its interface is small**: `project(events)` builds the state from any set of events, in any order, with the same result; `plan(state, intent, context)` returns the events for a user action; views (`homeView`, `storeView`, `recentlyChecked`, `search`) answer what a screen shows. The rules stay behind these functions, so server, client and import cannot each reinvent them.
 3. **The server is the authority**: it validates every event, assigns its author from the Tailscale identity and its position in the log, and reapplies the same events.
 4. **The Keep parser stays in the server**, because it is only used by the import. It reuses the domain's "max X" parsing and emits events through `plan`, like a phone.

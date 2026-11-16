@@ -42,6 +42,8 @@ export interface ItemFields {
   note: string;
   /** When a watchlist item was last bought (ms since epoch): checking it records this instead of changing state. */
   boughtAt: number | null;
+  /** Manual position among reminders on Home; null when never ordered by hand. */
+  reminderOrder: number | null;
 }
 
 export interface PlaceFields {
@@ -137,6 +139,7 @@ const FIELD_CHECKS: { [E in Entity]: { [F in keyof EntityFields[E]]: (v: unknown
     placeId: nullable(isId),
     note: (v) => isText(v),
     boughtAt: nullable((v) => Number.isInteger(v) && (v as number) > 0),
+    reminderOrder: (v) => v === null || Number.isFinite(v),
   },
   place: {
     name: (v) => isText(v, 1),

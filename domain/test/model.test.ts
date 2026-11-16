@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { validateEvent } from "../src/index.ts";
+import { DomainState, applyEvents, validateEvent } from "../src/index.ts";
 
 const base = { id: "e1", entityId: "i1", at: 1_700_000_000_000, clientId: "phone-a" };
 
@@ -39,4 +39,17 @@ test("accepts a boolean availability and refuses other values", () => {
   expect("event" in validateEvent({ ...ev, value: true })).toBe(true);
   expect("event" in validateEvent({ ...ev, value: false })).toBe(true);
   expect("error" in validateEvent({ ...ev, value: "yes" })).toBe(true);
+});
+
+test("accepts a null or finite reminder order and refuses other values", () => {
+  const ev = { ...base, entity: "item", field: "reminderOrder" };
+  expect("event" in validateEvent({ ...ev, value: null })).toBe(true);
+  expect("event" in validateEvent({ ...ev, value: 1.5, prev: -2 })).toBe(true);
+  expect("error" in validateEvent({ ...ev, value: "1" })).toBe(true);
+  expect("error" in validateEvent({ ...ev, value: Number.NaN })).toBe(true);
+});
+
+test("an item without a reminder order projects it as null", () => {
+  const named = { ...base, entity: "item", field: "name", value: "Pane di prova" } as const;
+  expect(applyEvents(DomainState.empty, [named]).items.get("i1")?.reminderOrder).toBeNull();
 });

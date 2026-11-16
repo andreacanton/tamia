@@ -16,7 +16,7 @@ import { unitPrice, type QuantityUnit } from "./price.ts";
 import type { ItemState } from "./item-state.ts";
 import type { DomainState, Item, Place } from "./project.ts";
 import { normalizeText } from "./text.ts";
-import { storeView } from "./views.ts";
+import { homeView, storeView } from "./views.ts";
 
 export interface PlanContext {
   now: number;
@@ -31,6 +31,7 @@ export type Intent =
   | { type: "check"; itemId: string }
   | { type: "checkAt"; itemId: string; placeId: string; index: number }
   | { type: "move"; placeId: string; itemId: string; to: number }
+  | { type: "moveReminder"; itemId: string; to: number }
   | { type: "undo"; events: DomainEvent[] }
   | { type: "addPlace"; name: string; kind: PlaceKind; position?: Position | null; radius?: number }
   | { type: "editPlace"; placeId: string; fields: Partial<PlaceFields> }
@@ -141,30 +142,23 @@ function editItem(state: DomainState, ctx: PlanContext, itemId: string, fields: 
     if (field === "name") value = cleanName(raw, "Il nome dell'articolo non può essere vuoto.");
     if (field === "unit" && !UNITS.includes(raw as never)) throw new DomainError("Unità non valida.");
     if (field === "placeId" && raw !== null) placeOf(state, raw as string);
+    if (field === "state") {
+      setItemState(out, item, raw as ItemState);
+      continue;
+    }
     out.setIfChanged("item", itemId, field, value, item[field as keyof ItemFields]);
   }
   return out.events;
 }
 
 /**
- * Moves an item to index `to` of the route order of a place, writing the fewest route weights
- * that make the new order strict: the moved item alone when it fits strictly between its new
- * neighbours, otherwise the smallest contiguous run around it. Unweighted items stay unweighted
- * unless a weighted item would otherwise sort before them.
+ * New weights that make `order` strict after moving the item at index `to` there, where `weights`
+ * are the current weights in that order (undefined when unset). It writes the fewest weights: the
+ * moved item alone when it fits strictly between its new neighbours, otherwise the smallest
+ * contiguous run around it. Unweighted items stay unweighted unless a weighted item would otherwise
+ * sort before them. Returns the index and new weight of each item in the run.
  */
-function move(state: DomainState, ctx: PlanContext, i: Extract<Intent, { type: "move" }>): DomainEvent[] {
-  itemOf(state, i.itemId);
-  placeOf(state, i.placeId);
-  const ids = storeView(state, i.placeId).needed.map((r) => r.item.id);
-  const from = ids.indexOf(i.itemId);
-  if (from < 0) return [];
-  const { to } = i;
-  if (!Number.isInteger(to) || to < 0 || to >= ids.length) throw new DomainError("Posizione non valida.");
-  if (to === from) return [];
-  const order = [...ids];
-  order.splice(from, 1);
-  order.splice(to, 0, i.itemId);
-  const weights = order.map((id) => state.routes.get(routeKey(id, i.placeId)));
+function weightRun(weights: (number | undefined)[], to: number): { index: number; weight: number }[] {
   const isFixed = (k: number) => k !== to && weights[k] !== undefined;
   let lastWeighted = to;
   weights.forEach((w, k) => {
@@ -202,7 +196,7 @@ function move(state: DomainState, ctx: PlanContext, i: Extract<Intent, { type: "
   const left = s > 0 && isFixed(s - 1) ? weights[s - 1]! : undefined;
   const right = e < lastWeighted ? weights[e + 1]! : undefined;
   const count = e - s + 1;
-  const out = new Emitter(state, ctx);
+  const out: { index: number; weight: number }[] = [];
   for (let k = s; k <= e; k++) {
     const j = k - s;
     const weight =
@@ -213,9 +207,53 @@ function move(state: DomainState, ctx: PlanContext, i: Extract<Intent, { type: "
           : right !== undefined
             ? right - (count - j)
             : j;
-    out.setIfChanged("route", routeKey(order[k]!, i.placeId), "weight", weight, weights[k]);
+    out.push({ index: k, weight });
   }
+  return out;
+}
+
+/** The ids of `ids` with `itemId` moved to index `to`, or null when it is already there. */
+function reorder(ids: string[], itemId: string, to: number): string[] | null {
+  if (!Number.isInteger(to) || to < 0 || to >= ids.length) throw new DomainError("Posizione non valida.");
+  const from = ids.indexOf(itemId);
+  if (to === from) return null;
+  const order = [...ids];
+  order.splice(from, 1);
+  order.splice(to, 0, itemId);
+  return order;
+}
+
+/** Moves an item to index `to` of the route order of a place, writing the fewest route weights (see `weightRun`). */
+function move(state: DomainState, ctx: PlanContext, i: Extract<Intent, { type: "move" }>): DomainEvent[] {
+  itemOf(state, i.itemId);
+  placeOf(state, i.placeId);
+  const ids = storeView(state, i.placeId).needed.map((r) => r.item.id);
+  if (!ids.includes(i.itemId)) return [];
+  const order = reorder(ids, i.itemId, i.to);
+  if (!order) return [];
+  const weights = order.map((id) => state.routes.get(routeKey(id, i.placeId)));
+  const out = new Emitter(state, ctx);
+  for (const { index, weight } of weightRun(weights, i.to))
+    out.setIfChanged("route", routeKey(order[index]!, i.placeId), "weight", weight, weights[index]);
   return out.events;
+}
+
+/** Moves a reminder to index `to` of the Home reminder order, writing the fewest `reminderOrder` values (see `weightRun`). */
+function moveReminder(state: DomainState, ctx: PlanContext, i: Extract<Intent, { type: "moveReminder" }>): DomainEvent[] {
+  if (itemOf(state, i.itemId).state !== "reminder") throw new DomainError("L'articolo non è un promemoria.");
+  const order = reorder(homeView(state).reminders.map((r) => r.item.id), i.itemId, i.to);
+  if (!order) return [];
+  const weights = order.map((id) => state.items.get(id)!.reminderOrder ?? undefined);
+  const out = new Emitter(state, ctx);
+  for (const { index, weight } of weightRun(weights, i.to))
+    out.setIfChanged("item", order[index]!, "reminderOrder", weight, weights[index]);
+  return out.events;
+}
+
+/** Emits a change of state; an item entering the reminders loses its manual order, so it goes to the bottom. */
+function setItemState(out: Emitter, item: Item, state: ItemState): void {
+  out.setIfChanged("item", item.id, "state", state, item.state);
+  if (state === "reminder" && item.state !== "reminder") out.setIfChanged("item", item.id, "reminderOrder", null, item.reminderOrder);
 }
 
 function undo(state: DomainState, ctx: PlanContext, events: DomainEvent[]): DomainEvent[] {
@@ -230,6 +268,7 @@ function undo(state: DomainState, ctx: PlanContext, events: DomainEvent[]): Doma
     if (e.prev !== undefined) out.set(e.entity, e.entityId, e.field, e.prev);
     else if (e.entity === "item" && e.field === "state") out.set("item", e.entityId, "state", "catalog");
     else if (e.entity === "route" && e.field === "weight") out.set("route", e.entityId, "weight", null);
+    else if (e.entity === "item" && e.field === "reminderOrder") out.set("item", e.entityId, "reminderOrder", null);
   }
   return out.events;
 }
@@ -284,7 +323,7 @@ export function plan(state: DomainState, intent: Intent, ctx: PlanContext): Doma
     case "setState": {
       const item = itemOf(state, intent.itemId);
       const out = new Emitter(state, ctx);
-      out.setIfChanged("item", item.id, "state", intent.state, item.state);
+      setItemState(out, item, intent.state);
       return out.events;
     }
     case "editItem":
@@ -301,6 +340,8 @@ export function plan(state: DomainState, intent: Intent, ctx: PlanContext): Doma
     }
     case "move":
       return move(state, ctx, intent);
+    case "moveReminder":
+      return moveReminder(state, ctx, intent);
     case "undo":
       return undo(state, ctx, intent.events);
     case "addPlace":

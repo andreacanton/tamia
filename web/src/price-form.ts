@@ -9,14 +9,17 @@ export interface PriceFormInput {
 }
 
 export type PricePreview =
-  /** Nothing to show yet: the amount or the quantity is still empty. */
+  /** No price at all: the amount is blank. */
+  | { kind: "none" }
+  /** A price is being typed but the quantity is still empty. */
   | { kind: "empty" }
   | { kind: "error"; message: string }
   | { kind: "ok"; amountCents: number; quantity: number; unitCents: number };
 
 /** What the price form would save, or why it cannot: the same check as the `setPrice` intent. */
 export function previewPrice({ amount, quantity, quantityUnit, itemUnit }: PriceFormInput): PricePreview {
-  if (amount.trim() === "" || quantity.trim() === "") return { kind: "empty" };
+  if (amount.trim() === "") return { kind: "none" };
+  if (quantity.trim() === "") return { kind: "empty" };
   const amountCents = inputToCents(amount);
   if (amountCents === undefined || amountCents === null) return { kind: "error", message: "Il prezzo deve essere un importo, ad esempio 1,89." };
   if (amountCents === 0) return { kind: "error", message: "Il prezzo deve essere maggiore di zero" };

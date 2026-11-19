@@ -23,3 +23,8 @@ export function unitPrice(amountCents: number, quantity: number, quantityUnit: Q
   if (!Number.isFinite(amountCents) || amountCents < 0 || !Number.isFinite(quantity) || quantity <= 0) return null;
   return Math.round(amountCents / (quantity * conversion.factor));
 }
+
+/** Quantity units that fit an item's unit, in CONVERSION order. */
+export function quantityUnitsFor(itemUnit: Unit): QuantityUnit[] {
+  return QUANTITY_UNITS.filter((q) => CONVERSION[q].unit === itemUnit);
+}

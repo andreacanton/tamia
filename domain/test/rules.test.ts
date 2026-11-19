@@ -16,6 +16,7 @@ import {
   storeView,
   suggestedPlace,
   thresholdFor,
+  quantityUnitsFor,
   unitPrice,
   type DomainEvent,
   type Intent,
@@ -560,6 +561,14 @@ describe("views", () => {
 });
 
 describe("price and entry", () => {
+  test("quantityUnitsFor lists the quantity units of an item unit", () => {
+    expect(quantityUnitsFor("kg")).toEqual(["g", "kg"]);
+    expect(quantityUnitsFor("l")).toEqual(["ml", "cl", "l"]);
+    expect(quantityUnitsFor("piece")).toEqual(["piece"]);
+    for (const unit of ["kg", "l", "piece"] as const) {
+      for (const q of quantityUnitsFor(unit)) expect(unitPrice(100, 1, q, unit)).not.toBeNull();
+    }
+  });
   test("unitPrice", () => {
     expect(unitPrice(189, 500, "g", "kg")).toBe(378);
     expect(unitPrice(100, 1, "piece", "kg")).toBeNull();

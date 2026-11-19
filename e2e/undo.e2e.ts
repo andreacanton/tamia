@@ -44,9 +44,10 @@ test("saving a price hides the toast and shows none", async ({ page }) => {
   await expect(page.getByRole("status").filter({ hasText: "Spuntato" })).toBeVisible();
   await needed(page).getByRole("button", { name: "Olio toast" }).click();
   const sheet = page.getByRole("dialog", { name: /Articolo Olio toast/ });
-  await sheet.getByRole("button", { name: "Aggiungi prezzo" }).click();
-  await sheet.getByLabel("Prezzo a scaffale (€)").fill("2,00");
-  await sheet.getByRole("button", { name: "Salva prezzo" }).click();
+  await sheet.getByRole("button", { name: "Aggiungi luogo o prezzo" }).click();
+  const form = sheet.getByRole("group", { name: "Luogo o prezzo" });
+  await form.getByLabel("Prezzo a scaffale (€)").fill("2,00");
+  await form.getByRole("button", { name: "Salva" }).click();
   await expect(page.getByRole("button", { name: "Annulla" })).toBeHidden();
 });
 

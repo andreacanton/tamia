@@ -30,7 +30,9 @@ describe("price form", () => {
     expect(previewPrice({ amount: "1,00", quantity: "1,5", quantityUnit: "kg", itemUnit: "kg" }).kind).toBe("ok");
   });
   test("empty, malformed and incompatible inputs", () => {
-    expect(previewPrice({ amount: "", quantity: "500", quantityUnit: "g", itemUnit: "kg" }).kind).toBe("empty");
+    expect(previewPrice({ amount: "", quantity: "500", quantityUnit: "g", itemUnit: "kg" })).toEqual({ kind: "none" });
+    expect(previewPrice({ amount: "  ", quantity: "", quantityUnit: "g", itemUnit: "kg" })).toEqual({ kind: "none" });
+    expect(previewPrice({ amount: "1,89", quantity: "", quantityUnit: "g", itemUnit: "kg" })).toEqual({ kind: "empty" });
     expect(previewPrice({ amount: "abc", quantity: "500", quantityUnit: "g", itemUnit: "kg" }).kind).toBe("error");
     expect(previewPrice({ amount: "1,89", quantity: "0", quantityUnit: "g", itemUnit: "kg" }).kind).toBe("error");
     expect(previewPrice({ amount: "1,89", quantity: "500", quantityUnit: "ml", itemUnit: "kg" }).kind).toBe("error");

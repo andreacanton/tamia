@@ -30,9 +30,10 @@ test("a place added without price shows as such and puts the item in that store'
   await addItem(page, "Sale di prova");
   await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name: "Sale di prova" }).click();
   const sheet = page.getByRole("dialog", { name: /Articolo Sale di prova/ });
-  await sheet.getByRole("button", { name: "Aggiungi luogo" }).click();
-  await sheet.locator('select[name="link-place"]').selectOption({ label: "Store Z di prova" });
-  await sheet.getByRole("button", { name: "Aggiungi", exact: true }).click();
+  await sheet.getByRole("button", { name: "Aggiungi luogo o prezzo" }).click();
+  const form = sheet.getByRole("group", { name: "Luogo o prezzo" });
+  await form.locator('select[name="price-place"]').selectOption({ label: "Store Z di prova" });
+  await form.getByRole("button", { name: "Salva" }).click();
   await expect(sheet.getByRole("listitem").filter({ hasText: "Store Z di prova" })).toContainText("senza prezzo");
   await sheet.getByRole("button", { name: "Chiudi" }).click();
 
@@ -61,10 +62,11 @@ test.describe("inside the radius", () => {
     await sheet.getByLabel("Soglia (€ per unità)").fill("8,00");
     await sheet.getByRole("button", { name: "Salva" }).click();
     await page.getByRole("region", { name: /Da tenere d'occhio/ }).getByRole("button", { name: "Olio di prova" }).click();
-    await sheet.getByRole("button", { name: "Aggiungi prezzo" }).click();
-    await page.locator('select[name="price-place"]').selectOption({ label: "Store G di prova" });
-    await page.getByLabel("Prezzo a scaffale (€)").fill("7,00");
-    await page.getByRole("button", { name: "Salva prezzo" }).click();
+    await sheet.getByRole("button", { name: "Aggiungi luogo o prezzo" }).click();
+    const form = sheet.getByRole("group", { name: "Luogo o prezzo" });
+    await form.locator('select[name="price-place"]').selectOption({ label: "Store G di prova" });
+    await form.getByLabel("Prezzo a scaffale (€)").fill("7,00");
+    await form.getByRole("button", { name: "Salva" }).click();
     await sheet.getByRole("button", { name: "Salva" }).click();
 
     await addItem(page, "Aceto di prova");
@@ -97,8 +99,10 @@ test.describe("inside the radius", () => {
 
     // Missing price opens the form prefilled with this place.
     await watch.getByRole("button", { name: "Prezzo mancante Aceto di prova" }).click();
-    await expect(page.locator('select[name="price-place"]').locator("option:checked")).toHaveText("Store G di prova");
-    await page.getByRole("button", { name: "Annulla" }).click();
+    const missing = page.getByRole("group", { name: "Luogo o prezzo" });
+    await expect(missing.locator('select[name="price-place"]').locator("option:checked")).toHaveText("Store G di prova");
+    await expect(missing.getByLabel("Prezzo a scaffale (€)")).toHaveValue("");
+    await missing.getByRole("button", { name: "Annulla" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Chiudi" }).click();
 
     // Reorder: drag Cipolle above Arance; the toast undoes exactly that move, and a drag survives a reload.

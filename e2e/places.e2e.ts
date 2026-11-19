@@ -10,12 +10,14 @@ async function addPlace(page: Page, name: string) {
   await page.getByRole("link", { name: "Indietro" }).click();
 }
 
+const priceForm = (page: Page) => page.getByRole("group", { name: "Luogo o prezzo" });
+
 async function addPrice(page: Page, place: string, amount: string, quantity: string, unit: string) {
-  await page.getByRole("button", { name: "Aggiungi prezzo" }).click();
-  await page.locator('select[name="price-place"]').selectOption({ label: place });
-  await page.getByLabel("Prezzo a scaffale (€)").fill(amount);
-  await page.getByLabel("Quantità").fill(quantity);
-  await page.locator('select[name="price-unit"]').selectOption(unit);
+  await page.getByRole("button", { name: "Aggiungi luogo o prezzo" }).click();
+  await priceForm(page).locator('select[name="price-place"]').selectOption({ label: place });
+  await priceForm(page).getByLabel("Prezzo a scaffale (€)").fill(amount);
+  await priceForm(page).getByLabel("Quantità").fill(quantity);
+  await priceForm(page).locator('select[name="price-unit"]').selectOption(unit);
 }
 
 test("places and prices: cheapest store is suggested, preferred place overrides", async ({ page }) => {
@@ -33,19 +35,34 @@ test("places and prices: cheapest store is suggested, preferred place overrides"
   await sheet.getByRole("button", { name: "Salva" }).click();
 
   await needed.getByRole("button", { name: "Pasta di prova" }).click();
+  // A kg item offers only weight units, defaulting to kg.
+  await page.getByRole("button", { name: "Aggiungi luogo o prezzo" }).click();
+  await expect(priceForm(page).locator('select[name="price-unit"] option')).toHaveText(["g", "kg"]);
+  await expect(priceForm(page).locator('select[name="price-unit"]')).toHaveValue("kg");
+  await priceForm(page).getByRole("button", { name: "Annulla" }).click();
+
   await addPrice(page, "Store A di prova", "1,20", "500", "g");
   await expect(page.getByTestId("price-preview")).toHaveText("2,40 €/kg");
-  await page.getByRole("button", { name: "Salva prezzo" }).click();
+  await priceForm(page).getByRole("button", { name: "Salva" }).click();
   await addPrice(page, "Store B di prova", "2,10", "1", "kg");
-  await page.getByRole("button", { name: "Salva prezzo" }).click();
+  await priceForm(page).getByRole("button", { name: "Salva" }).click();
+  await expect(sheet.getByRole("listitem").filter({ hasText: "Store A di prova" })).toContainText("2,40 €/kg");
 
-  // An incompatible unit shows an error and cannot be saved.
-  await page.getByRole("button", { name: "Aggiungi prezzo" }).click();
-  await page.getByLabel("Prezzo a scaffale (€)").fill("1,00");
-  await page.locator('select[name="price-unit"]').selectOption("ml");
-  await expect(page.getByRole("alert")).toContainText("non è compatibile");
-  await expect(page.getByRole("button", { name: "Salva prezzo" })).toBeDisabled();
-  await page.getByRole("button", { name: "Annulla" }).click();
+  // Tapping a row opens the form on that place, empty; a new price replaces the old one.
+  await sheet.getByRole("button", { name: /^Modifica Store A di prova/ }).click();
+  await expect(priceForm(page).locator('select[name="price-place"] option:checked')).toHaveText("Store A di prova");
+  await expect(priceForm(page).getByLabel("Prezzo a scaffale (€)")).toHaveValue("");
+  await expect(priceForm(page).getByLabel("Quantità")).toHaveValue("1");
+  await priceForm(page).getByLabel("Prezzo a scaffale (€)").fill("2,50");
+  await priceForm(page).getByRole("button", { name: "Salva" }).click();
+  await expect(sheet.getByRole("listitem").filter({ hasText: "Store A di prova" })).toContainText("2,50 €/kg");
+  await expect(sheet.getByText("2,40 €/kg")).toBeHidden();
+
+  // Saving a linked place with no amount changes nothing.
+  await sheet.getByRole("button", { name: /^Modifica Store B di prova/ }).click();
+  await priceForm(page).getByRole("button", { name: "Salva" }).click();
+  await expect(priceForm(page)).toBeHidden();
+  await expect(sheet.getByRole("listitem").filter({ hasText: "Store B di prova" })).toContainText("2,10 €/kg");
 
   await sheet.getByRole("button", { name: "Salva" }).click();
   await expect(needed.getByText("Store B di prova · 2,10 €/kg")).toBeVisible();
@@ -53,7 +70,26 @@ test("places and prices: cheapest store is suggested, preferred place overrides"
   await needed.getByRole("button", { name: "Pasta di prova" }).click();
   await page.getByLabel("Luogo preferito").selectOption({ label: "Store A di prova" });
   await sheet.getByRole("button", { name: "Salva" }).click();
-  await expect(needed.getByText("Store A di prova · 2,40 €/kg")).toBeVisible();
+  await expect(needed.getByText("Store A di prova · 2,50 €/kg")).toBeVisible();
+});
+
+test("place and price form: a piece item has no unit choice and counts pieces", async ({ page }) => {
+  await page.goto("/");
+  await addPlace(page, "Store P di prova");
+  const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" });
+  await quickAdd.fill("Uova di prova");
+  await quickAdd.press("Enter");
+  const needed = page.getByRole("region", { name: /Da comprare/ });
+  await needed.getByRole("button", { name: "Uova di prova" }).click();
+  const sheet = page.getByRole("dialog", { name: /Articolo Uova di prova/ });
+  await sheet.getByRole("button", { name: "Aggiungi luogo o prezzo" }).click();
+  await expect(priceForm(page).locator('select[name="price-unit"]')).toHaveCount(0);
+  await priceForm(page).locator('select[name="price-place"]').selectOption({ label: "Store P di prova" });
+  await priceForm(page).getByLabel("Prezzo a scaffale (€)").fill("3,00");
+  await priceForm(page).getByLabel("Pezzi").fill("6");
+  await expect(page.getByTestId("price-preview")).toHaveText("0,50 €/pz");
+  await priceForm(page).getByRole("button", { name: "Salva" }).click();
+  await expect(sheet.getByRole("listitem").filter({ hasText: "Store P di prova" })).toContainText("0,50 €/pz");
 });
 
 test("price form: Enter on Annulla does not save; unit change removes prices after confirmation", async ({ page }) => {
@@ -70,16 +106,17 @@ test("price form: Enter on Annulla does not save; unit change removes prices aft
 
   await needed.getByRole("button", { name: "Latte di prova" }).click();
   await addPrice(page, "Store C di prova", "1,50", "1", "l");
-  await page.getByRole("button", { name: "Annulla" }).focus();
+  await priceForm(page).getByRole("button", { name: "Annulla" }).focus();
   await page.keyboard.press("Enter");
   await expect(sheet.getByText("Nessun luogo.")).toBeVisible();
 
   await addPrice(page, "Store C di prova", "1,50", "1", "l");
-  await page.getByRole("button", { name: "Salva prezzo" }).click();
+  await priceForm(page).getByRole("button", { name: "Salva" }).click();
   await expect(sheet.getByText("1,50 €/l")).toBeVisible();
 
   await sheet.locator('select[name="unit"]').selectOption("kg");
-  await expect(sheet.getByRole("button", { name: "Aggiungi prezzo" })).toBeDisabled();
+  await expect(sheet.getByRole("button", { name: "Aggiungi luogo o prezzo" })).toBeDisabled();
+  await expect(sheet.getByRole("button", { name: /^Modifica Store C di prova/ })).toBeDisabled();
   await expect(sheet.getByText("Salva prima la nuova unità")).toBeVisible();
 
   // Cancelling the confirmation keeps everything.

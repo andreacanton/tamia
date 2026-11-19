@@ -1,4 +1,4 @@
-import { DomainError, type DomainEvent, ITEM_STATES, linkedPlaces, priceKey, QUANTITY_UNITS, UNITS, type Item, type ItemState, type Place, type QuantityUnit, type Unit } from "@tamia/domain";
+import { DomainError, type DomainEvent, ITEM_STATES, linkedPlaces, priceKey, quantityUnitsFor, UNITS, type Item, type ItemState, type Place, type QuantityUnit, type Unit } from "@tamia/domain";
 import { useMemo, useState } from "preact/hooks";
 import { centsToInput, formatDay, formatUnitPrice, inputToCents, localDay, quantityUnitLabel, unitLabel } from "../format.ts";
 import { previewPrice } from "../price-form.ts";
@@ -12,7 +12,7 @@ interface Props {
   onClose(): void;
   /** Called after a save that changed the state, so Home can offer the undo. */
   onStateChanged(item: Item, events: DomainEvent[]): void;
-  /** Opens the price form at once, prefilled with this place ("Prezzo mancante" in Store mode). */
+  /** Opens the place and price form at once on this place ("Prezzo mancante" in Store mode). */
   pricePlaceId?: string;
 }
 
@@ -115,10 +115,10 @@ export function ItemSheet({ store, item, onClose, onStateChanged, pricePlaceId }
   );
 }
 
-/** Prices of the item per place, saved at once (not with the sheet's Save). */
+/** Places and prices of the item, saved at once (not with the sheet's Save). */
 function Prices({ store, item, places, unitChanged, initialPlaceId }: { store: Store; item: Item; places: Place[]; unitChanged: boolean; initialPlaceId?: string }) {
   const { domain } = useStore(store);
-  const [adding, setAdding] = useState(initialPlaceId !== undefined);
+  const [editing, setEditing] = useState(initialPlaceId !== undefined);
   const [placeId, setPlaceId] = useState(initialPlaceId ?? "");
   const [amount, setAmount] = useState("");
   const [quantity, setQuantity] = useState("1");
@@ -128,41 +128,46 @@ function Prices({ store, item, places, unitChanged, initialPlaceId }: { store: S
 
   const linked = linkedPlaces(domain, item.id);
   const rows = linked.map((place) => ({ place, price: domain.prices.get(priceKey(item.id, place.id)), available: domain.available.has(priceKey(item.id, place.id)) }));
-  const unlinked = places.filter((p) => !linked.some((l) => l.id === p.id));
-  const [linking, setLinking] = useState(false);
-  const [linkId, setLinkId] = useState("");
-  const chosenLink = unlinked.some((p) => p.id === linkId) ? linkId : unlinked[0]?.id ?? "";
-  const chosenPlace = placeId || places[0]?.id || "";
+  const units = quantityUnitsFor(item.unit);
+  const chosenPlace = places.some((p) => p.id === placeId) ? placeId : places[0]?.id ?? "";
   const preview = previewPrice({ amount, quantity, quantityUnit, itemUnit: item.unit });
 
-  function open() {
-    setPlaceId(item.placeId ?? "");
+  /** Opens the form on `place`, or on the preferred place, with an empty price. */
+  function open(place?: string) {
+    setPlaceId(place ?? item.placeId ?? "");
+    setAmount("");
+    setQuantity("1");
+    setQuantityUnit(item.unit);
+    setOffer(false);
     setError(null);
-    setAdding(true);
+    setEditing(true);
   }
 
-  function savePrice() {
+  function close() {
+    setEditing(false);
+    setError(null);
+  }
+
+  /** A blank amount only links the place; a filled one saves the price. */
+  function save() {
+    if (chosenPlace === "") return;
+    if (preview.kind === "none") {
+      if (linked.some((p) => p.id === chosenPlace)) return close();
+      try {
+        store.dispatch({ type: "setAvailable", itemId: item.id, placeId: chosenPlace, available: true });
+        return close();
+      } catch (err) {
+        return setError(err instanceof DomainError ? err.message : "Operazione non riuscita.");
+      }
+    }
     if (preview.kind !== "ok") return setError(preview.kind === "error" ? preview.message : "Scrivi prezzo e quantità.");
     const tooHigh = centsError("Il prezzo", preview.amountCents) ?? centsError("Il prezzo unitario", preview.unitCents);
     if (tooHigh) return setError(tooHigh);
     try {
       store.dispatch({ type: "setPrice", itemId: item.id, placeId: chosenPlace, amountCents: preview.amountCents, quantity: preview.quantity, quantityUnit, offer, observedOn: localDay() });
-      setAdding(false);
-      setAmount("");
-      setOffer(false);
-      setError(null);
+      close();
     } catch (err) {
       setError(err instanceof DomainError ? err.message : "Salvataggio non riuscito.");
-    }
-  }
-
-  function addLink() {
-    try {
-      store.dispatch({ type: "setAvailable", itemId: item.id, placeId: chosenLink, available: true });
-      setLinking(false);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof DomainError ? err.message : "Operazione non riuscita.");
     }
   }
 
@@ -184,19 +189,22 @@ function Prices({ store, item, places, unitChanged, initialPlaceId }: { store: S
         {rows.map(({ place, price, available }) => {
           const preferred = place.id === item.placeId;
           const removable = price !== undefined || (available && !preferred);
+          const summary = price ? formatUnitPrice(price.cents, item.unit) : "senza prezzo";
           return (
             <li key={place.id}>
-              <span class="name">{place.name}</span>
-              {price ? (
-                <>
-                  <span>{formatUnitPrice(price.cents, item.unit)}</span>
-                  <span class="muted">{formatDay(price.observedOn)}</span>
-                  {price.offer ? <span class="badge">offerta</span> : null}
-                </>
-              ) : (
-                <span class="muted">senza prezzo</span>
-              )}
-              {preferred ? <span class="badge">preferito</span> : null}
+              <button type="button" class="place-row" aria-label={`Modifica ${place.name}, ${summary}`} disabled={unitChanged} onClick={() => open(place.id)}>
+                <span class="place-name">{place.name}</span>
+                {price ? (
+                  <>
+                    <span>{summary}</span>
+                    <span class="muted">{formatDay(price.observedOn)}</span>
+                    {price.offer ? <span class="badge">offerta</span> : null}
+                  </>
+                ) : (
+                  <span class="muted">{summary}</span>
+                )}
+                {preferred ? <span class="badge">preferito</span> : null}
+              </button>
               {removable ? (
                 <button type="button" class="chip" aria-label={`Rimuovi ${price && preferred ? "prezzo " : ""}${place.name}`} onClick={() => removePlace(place, price !== undefined, available && !preferred)}>
                   Rimuovi
@@ -206,40 +214,16 @@ function Prices({ store, item, places, unitChanged, initialPlaceId }: { store: S
           );
         })}
       </ul>
-      {linking ? (
-        <div class="price-form">
-          <label>
-            Luogo
-            <select name="link-place" value={chosenLink} onChange={(e) => setLinkId(e.currentTarget.value)}>
-              {unlinked.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div class="actions">
-            <button type="button" class="secondary" onClick={() => setLinking(false)}>
-              Annulla
-            </button>
-            <button type="button" onClick={addLink}>
-              Aggiungi
-            </button>
-          </div>
-        </div>
-      ) : unlinked.length > 0 ? (
-        <button type="button" class="secondary" onClick={() => setLinking(true)}>
-          Aggiungi luogo
-        </button>
-      ) : null}
-      {adding ? (
+      {editing ? (
         <div
           class="price-form"
+          role="group"
+          aria-label="Luogo o prezzo"
           onKeyDown={(e) => {
             const target = e.target as HTMLElement;
-          if (e.key === "Enter" && target instanceof HTMLInputElement && (target.type === "text" || target.type === "number")) {
+            if (e.key === "Enter" && target instanceof HTMLInputElement && (target.type === "text" || target.type === "number")) {
               e.preventDefault();
-              savePrice();
+              save();
             }
           }}
         >
@@ -259,23 +243,25 @@ function Prices({ store, item, places, unitChanged, initialPlaceId }: { store: S
               </label>
               <label>
                 Prezzo a scaffale (€)
-                <input name="price-amount" inputMode="decimal" placeholder="1,89" value={amount} onInput={(e) => setAmount(e.currentTarget.value)} />
+                <input name="price-amount" inputMode="decimal" placeholder="Facoltativo" value={amount} onInput={(e) => setAmount(e.currentTarget.value)} />
               </label>
               <div class="row-fields">
                 <label>
-                  Quantità
+                  {units.length > 1 ? "Quantità" : "Pezzi"}
                   <input name="price-quantity" inputMode="decimal" value={quantity} onInput={(e) => setQuantity(e.currentTarget.value)} />
                 </label>
-                <label>
-                  Unità
-                  <select name="price-unit" value={quantityUnit} onChange={(e) => setQuantityUnit(e.currentTarget.value as QuantityUnit)}>
-                    {QUANTITY_UNITS.map((u) => (
-                      <option key={u} value={u}>
-                        {quantityUnitLabel(u)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                {units.length > 1 ? (
+                  <label>
+                    Unità
+                    <select name="price-unit" value={quantityUnit} onChange={(e) => setQuantityUnit(e.currentTarget.value as QuantityUnit)}>
+                      {units.map((u) => (
+                        <option key={u} value={u}>
+                          {quantityUnitLabel(u)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : null}
               </div>
               <label class="check">
                 <input type="checkbox" name="price-offer" checked={offer} onChange={(e) => setOffer(e.currentTarget.checked)} />
@@ -287,21 +273,18 @@ function Prices({ store, item, places, unitChanged, initialPlaceId }: { store: S
           )}
           {error ? <p role="alert" class="error">{error}</p> : null}
           <div class="actions">
-            <button type="button" class="secondary" onClick={() => {
-                setAdding(false);
-                setError(null);
-              }}>
+            <button type="button" class="secondary" onClick={close}>
               Annulla
             </button>
-            <button type="button" disabled={places.length === 0 || preview.kind !== "ok"} onClick={savePrice}>
-              Salva prezzo
+            <button type="button" disabled={places.length === 0 || preview.kind === "error" || preview.kind === "empty"} onClick={save}>
+              Salva
             </button>
           </div>
         </div>
       ) : (
         <>
-          <button type="button" class="secondary" disabled={unitChanged} onClick={open}>
-            Aggiungi prezzo
+          <button type="button" class="secondary" disabled={unitChanged} onClick={() => open()}>
+            Aggiungi luogo o prezzo
           </button>
           {unitChanged ? <p class="muted">Salva prima la nuova unità</p> : null}
         </>

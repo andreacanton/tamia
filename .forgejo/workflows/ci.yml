@@ -17,7 +17,7 @@ env:
 jobs:
   build:
     if: github.event_name == 'push' || !github.event.pull_request.draft
-    # Image ciclope-ci:bun (shared with Ciclope) on the belafonte-nas runner: oven/bun + Node for the JS actions.
+    # Image ciclope-ci:bun (shared with Ciclope) on the euriclea runner: oven/bun + Node for the JS actions.
     runs-on: bun
     timeout-minutes: 15
     steps:

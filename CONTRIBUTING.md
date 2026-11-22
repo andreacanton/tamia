@@ -2,7 +2,7 @@
 
 Rules for every change to Tamia, made by people or agents.
 
-The Forgejo instance hosting the repository (`belafonte-nas`) is reachable only from the home network.
+The Forgejo instance hosting the repository (`git.tailfc50e.ts.net`, on euriclea) is reachable only from the tailnet.
 
 ## Personal data
 

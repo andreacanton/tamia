@@ -53,7 +53,7 @@ Issues, pull requests, commits and tests never contain the real Keep note: no re
 - A draft pull request has a title starting with `WIP:`: work not ready yet, which does not start the pipeline.
 - Before opening it: `bun run typecheck` and `bun test` pass. If the Keep import parser changes, rerun it on the real export and write in the description only whether the parsed and unparsed counts got better, worse or stayed the same, without numbers.
 - A change to the design updates the README in the same pull request.
-- New dependencies follow the policy in `CLAUDE.md`: none without asking.
+- New dependencies follow the policy in `AGENTS.md`: none without asking.
 
 ## Pipeline
 
@@ -68,4 +68,4 @@ The deploy is automatic and runs on the Pi, not in CI: a systemd user timer runs
 
 ## Agents
 
-The same rules apply with Claude Code: one branch per issue (or per small change), pull request with `Closes #n` when there is an issue, no real data. Code instructions are in `CLAUDE.md`. The `/refine-issue` and `/implement-issue` skills in `.claude/skills/` write and implement issues following these rules.
+The same rules apply to coding agents: one branch per issue (or per small change), pull request with `Closes #n` when there is an issue, no real data. Code instructions are in `AGENTS.md`. The `refine-issue` and `implement-issue` skills in `.agents/skills/` write and implement issues following these rules.

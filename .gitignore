@@ -4,7 +4,10 @@ data/
 dist/
 *.db
 *.db-*
+.agents/work/
 .claude/work/
+.tokensave/
+__pycache__/
 test-results/
 playwright-report/
 coverage/

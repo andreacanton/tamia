@@ -1,6 +1,6 @@
 # Task file format
 
-`.claude/work/<n>.md`, outside git. The file is compact: each agent receives only the lines that concern it, not the whole file and not the issue body.
+`.agents/work/<n>.md`, outside git. The file is compact: each agent receives only the lines that concern it, not the whole file and not the issue body.
 
 ```markdown
 issue: #7  branch: recently-checked  base: 5b2df10
@@ -28,7 +28,7 @@ event ids are monotonic, use them to break ties on at
 ## Rules
 
 - **State:** `[ ]` open, `[x]` done (the commit sha at the end of the line), `[!]` blocked (a short reason at the end of the line).
-- **Task line:** `id title | files | criteria | [opus]`. Add `opus` when the task touches sync conflict resolution or needs hard reasoning; without it the task goes to Sonnet.
+- **Task line:** `id title | files | criteria | [pro]`. Add `pro` when the task touches sync conflict resolution or needs hard reasoning; without it the task uses the default model (`inherit`).
 - **The current phase** is the first section that still has `[ ]` lines: tasks, then simplification, then review. When everything is closed, move to wrap-up.
 - **Review findings:** `R<n> severity file:line description`. Only **high** severity findings have a checkbox and get fixed; medium and low ones stay as plain lines and go into the final summary.
 - **Notes:** one line per discovered fact that later tasks need. Not a diary.

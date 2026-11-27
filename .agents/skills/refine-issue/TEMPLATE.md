@@ -10,7 +10,7 @@ Who gets what, and why. One or two sentences.
 ## Context
 
 Current state and why it is not enough. README sections and files involved, with their path:
-`server/src/…`, `web/src/…`, endpoint `GET /api/…`, table `item`.
+`server/src/…`, `web/src/…`, endpoint `GET /api/…`, table `event`.
 
 ## Expected behavior
 

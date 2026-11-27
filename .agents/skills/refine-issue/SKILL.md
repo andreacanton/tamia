@@ -14,13 +14,13 @@ Project rules (language, labels, branches, personal data) are in `CONTRIBUTING.m
 1. **Read the input.**
    - Free prompt: it is the starting material.
    - Existing issue (`#n`): `fj issue view <n> --comments -R andrea/tamia`. Note: `-R` always goes after the subcommand.
-2. **Anchor the request to the code.** Read the relevant README sections (item states, prices, route, sync, identity…) and the files the change would touch: schema in `server/src/db/migrations/`, endpoints in `server/src/routes/` and `web/src/api.ts`. You need them to name real files, endpoints, tables and constraints, not hypothetical ones. Before the skeleton exists, name the files the issue will create. Check with `fj issue list -R andrea/tamia` that no identical or related issue exists.
-3. **Clarify only what you cannot infer.** With AskUserQuestion, at most 3-4 questions per round, each with concrete options and a recommended one. Do not ask what the README or code already says. If an **open design choice** comes up (not settled in the README), do not decide it yourself: propose a separate `type/decision` issue that blocks this one.
+2. **Anchor the request to the code.** Read the relevant README sections (item states, prices, route, sync, identity…) and the files the change would touch: schema in `server/src/db/migrations/`, endpoints in `server/src/app.ts`, `server/src/events-routes.ts` and `web/src/api.ts`, domain logic in `domain/src/`. You need them to name real files, endpoints, tables and constraints, not hypothetical ones. Before the skeleton exists, name the files the issue will create. Check with `fj issue list -R andrea/tamia` that no identical or related issue exists.
+3. **Clarify only what you cannot infer.** Use `ask_question`, at most 3-4 questions per round, each with concrete options and a recommended one. Do not ask what the README or code already says. If an **open design choice** comes up (not settled in the README), do not decide it yourself: propose a separate `type/decision` issue that blocks this one.
 4. **Check the size.** If the request covers several independent behaviors or more than one area, propose splitting it into smaller issues, each complete on its own, and refine them one at a time.
 5. **Write the draft** following [TEMPLATE.md](TEMPLATE.md). Short imperative title ("Add …", "Fix …").
 6. **Check readiness** with the checklist below. If a point fails, go back to step 3.
 7. **Show the draft** to the user (title, labels, milestone, body) and wait for confirmation. Publishing to Forgejo is an external action: never without an ok.
-8. **Publish** by writing the body to a file in the scratchpad:
+8. **Publish** by writing the body to a temporary file in the scratch directory (or `/tmp`):
    - new: `fj issue create -R andrea/tamia -t "<title>" -F <file> -l area/<…> -l type/<…>` (add `-m <milestone>` when it belongs to one)
    - existing: `fj issue edit <n> -R andrea/tamia -t "<title>" -F <file> --add-label …`. The original text goes into the template's "Original request" section, so it is not lost.
    - dependencies: `fj issue dependency --help` to mark "blocked by".
@@ -41,7 +41,7 @@ Project rules (language, labels, branches, personal data) are in `CONTRIBUTING.m
 
 Copy them into the "Constraints" section only if the issue touches them:
 
-- Dependencies: none beyond those in `CLAUDE.md` without asking.
+- Dependencies: none beyond those in `AGENTS.md` without asking.
 - Checking never deletes: every state change goes through the event log, so undo and "recently checked" keep working.
 - Domain rules (states, prices, route ordering) stay in pure, tested functions with no I/O.
 - Sync conflicts resolve per field (last write wins), never per item.

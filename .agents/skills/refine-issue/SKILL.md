@@ -13,17 +13,18 @@ Project rules (language, labels, branches, personal data) are in `CONTRIBUTING.m
 
 1. **Read the input.**
    - Free prompt: it is the starting material.
-   - Existing issue (`#n`): `fj issue view <n> --comments -R andrea/tamia`. Note: `-R` always goes after the subcommand.
-2. **Anchor the request to the code.** Read the relevant README sections (item states, prices, route, sync, identity…) and the files the change would touch: schema in `server/src/db/migrations/`, endpoints in `server/src/app.ts`, `server/src/events-routes.ts` and `web/src/api.ts`, domain logic in `domain/src/`. You need them to name real files, endpoints, tables and constraints, not hypothetical ones. Before the skeleton exists, name the files the issue will create. Check with `fj issue list -R andrea/tamia` that no identical or related issue exists.
-3. **Clarify only what you cannot infer.** Use `ask_question`, at most 3-4 questions per round, each with concrete options and a recommended one. Do not ask what the README or code already says. If an **open design choice** comes up (not settled in the README), do not decide it yourself: propose a separate `type/decision` issue that blocks this one.
+   - Existing issue (`#n`): `fj issue view <n> --comments`. Commands run from the clone: the repository is inferred from the `origin` remote, so `-R` is not needed.
+2. **Anchor the request to the code.** Read the relevant README sections (item states, prices, route, sync, identity) and the files the change would touch: migrations in `server/src/db/migrations/`, endpoints in `server/src/app.ts` and `server/src/events-routes.ts`, the client API in `web/src/api.ts`, domain rules in `domain/src/`. You need them to name real files, endpoints, tables and constraints, not hypothetical ones. Name the files the issue will create as well. Check with `fj issue list --state all --paginate --json | jq -r '.items[] | "\(.number) \(.title)"' | grep -i "<keywords>"` that no identical or related issue exists.
+3. **Clarify only what you cannot infer.** Use the harness question tool (`question` here), at most 3-4 questions per round, each with concrete options and a recommended one. Do not ask what the README or code already says. If an **open design choice** comes up (not settled in the README), do not decide it yourself: propose a separate `type/decision` issue that blocks this one.
 4. **Check the size.** If the request covers several independent behaviors or more than one area, propose splitting it into smaller issues, each complete on its own, and refine them one at a time.
-5. **Write the draft** following [TEMPLATE.md](TEMPLATE.md). Short imperative title ("Add …", "Fix …").
+5. **Write the draft** following [TEMPLATE.md](TEMPLATE.md), in English. If the input is an existing issue, copy its body unchanged into the "Original request" section. Use a short imperative title ("Add …", "Fix …").
 6. **Check readiness** with the checklist below. If a point fails, go back to step 3.
-7. **Show the draft** to the user (title, labels, milestone, body) and wait for confirmation. Publishing to Forgejo is an external action: never without an ok.
-8. **Publish** by writing the body to a temporary file in the scratch directory (or `/tmp`):
-   - new: `fj issue create -R andrea/tamia -t "<title>" -F <file> -l area/<…> -l type/<…>` (add `-m <milestone>` when it belongs to one)
-   - existing: `fj issue edit <n> -R andrea/tamia -t "<title>" -F <file> --add-label …`. The original text goes into the template's "Original request" section, so it is not lost.
-   - dependencies: `fj issue dependency --help` to mark "blocked by".
+7. **Show the draft** to the user (title, labels, body) and wait for confirmation. Publishing to Forgejo is an external action: never without an ok.
+8. **Publish** by writing the full body to a file in the conversation scratch directory. The body already follows `TEMPLATE.md`: do not mix `--template` and `-F`, because the text to publish is the one in the file. Labels `type/…` match the templates in `.forgejo/issue_template/`.
+   - new: `fj issue create -t "<title>" -F <file> -l area/<…> -l type/<…>` (add `-m <milestone>` when it belongs to one);
+   - existing: `fj issue edit <n> -t "<title>" -F <file> --add-label area/<…> --add-label type/<…>` (omit `--add-label` when the labels are already right);
+   - dependencies: `fj issue dependency add <n> <m>` marks "blocked by" (`--blocks` reverses it);
+   - verification: `fj issue view <n> --json` to check title, body, labels and dependencies.
 9. Report the issue link and any related issues still to create.
 
 ## Readiness checklist
@@ -43,8 +44,8 @@ Copy them into the "Constraints" section only if the issue touches them:
 
 - Dependencies: none beyond those in `AGENTS.md` without asking.
 - Checking never deletes: every state change goes through the event log, so undo and "recently checked" keep working.
-- Domain rules (states, prices, route ordering) stay in pure, tested functions with no I/O.
+- Domain rules (states, prices, route ordering) stay in pure, tested functions with no I/O; amounts are integer euro cents.
 - Sync conflicts resolve per field (last write wins), never per item.
-- Privacy: no external calls.
-- Keep import parser changed: rerun it on the real export, report in the PR only whether parsed and unparsed counts got better, worse or stayed the same, without numbers.
+- Privacy: no external calls; identity is delegated to Tailscale and the server binds to `127.0.0.1`.
+- Keep import parser changed: rerun it on the real export, report in the pull request only whether parsed and unparsed counts got better, worse or stayed the same, without numbers.
 - A design change updates the README in the same pull request.

@@ -26,7 +26,8 @@ What changes, described from the outside:
 ## Acceptance criteria
 
 - [ ] Verifiable criterion (test, API response, observable behavior).
-- [ ] `bun run typecheck` and `bun test` pass.
+- [ ] `bun run typecheck`, `bun test` and `bun run build` pass.
+- [ ] (if it touches the PWA or `e2e/`) `bun run test:e2e` passes.
 - [ ] (if it touches the design) README updated in the "…" section.
 - [ ] (if it touches the Keep import parser) rerun on the real export, outcome (better, worse, unchanged) in the pull request, without numbers.
 

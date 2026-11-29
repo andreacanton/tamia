@@ -53,3 +53,27 @@ test("an item without a reminder order projects it as null", () => {
   const named = { ...base, entity: "item", field: "name", value: "Pane di prova" } as const;
   expect(applyEvents(DomainState.empty, [named]).items.get("i1")?.reminderOrder).toBeNull();
 });
+
+test("accepts a null or non-empty text quantity and refuses other values", () => {
+  const ev = { ...base, entity: "item", field: "quantity" };
+  expect("event" in validateEvent({ ...ev, value: null })).toBe(true);
+  expect("event" in validateEvent({ ...ev, value: "3", prev: null })).toBe(true);
+  expect("event" in validateEvent({ ...ev, value: "x".repeat(500) })).toBe(true);
+  expect("error" in validateEvent({ ...ev, value: "" })).toBe(true);
+  expect("error" in validateEvent({ ...ev, value: "x".repeat(501) })).toBe(true);
+  expect("error" in validateEvent({ ...ev, value: 3 })).toBe(true);
+  expect("error" in validateEvent({ ...ev, value: "2", prev: "" })).toBe(true);
+});
+
+test("an item without a quantity projects it as null", () => {
+  const named = { ...base, entity: "item", field: "name", value: "Pane di prova" } as const;
+  expect(applyEvents(DomainState.empty, [named]).items.get("i1")?.quantity).toBeNull();
+});
+
+test("concurrent quantity edits resolve to the latest write whatever the arrival order", () => {
+  const named = { ...base, entity: "item", field: "name", value: "Pane di prova" } as const;
+  const a = { ...base, id: "e2", at: base.at + 10, clientId: "phone-a", entity: "item", field: "quantity", value: "2", prev: null } as const;
+  const b = { ...base, id: "e3", at: base.at + 20, clientId: "phone-b", entity: "item", field: "quantity", value: "5", prev: null } as const;
+  expect(applyEvents(DomainState.empty, [named, a, b]).items.get("i1")?.quantity).toBe("5");
+  expect(applyEvents(DomainState.empty, [named, b, a]).items.get("i1")?.quantity).toBe("5");
+});

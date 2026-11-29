@@ -40,6 +40,8 @@ export interface ItemFields {
   /** Preferred place, chosen by hand; null when none. */
   placeId: string | null;
   note: string;
+  /** Free-text quantity to buy (e.g. "3", "x2"); null when none. */
+  quantity: string | null;
   /** When a watchlist item was last bought (ms since epoch): checking it records this instead of changing state. */
   boughtAt: number | null;
   /** Manual position among reminders on Home; null when never ordered by hand. */
@@ -138,6 +140,7 @@ const FIELD_CHECKS: { [E in Entity]: { [F in keyof EntityFields[E]]: (v: unknown
     threshold: nullable(isCents),
     placeId: nullable(isId),
     note: (v) => isText(v),
+    quantity: nullable((v) => isText(v, 1)),
     boughtAt: nullable((v) => Number.isInteger(v) && (v as number) > 0),
     reminderOrder: (v) => v === null || Number.isFinite(v),
   },

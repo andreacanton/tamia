@@ -4,20 +4,33 @@ export interface ParsedEntry {
   name: string;
   /** `unit` is null when the text gave only a number. */
   threshold: { cents: number; unit: Unit | null } | null;
+  /** A whole number of at least 1, as text; null when the text gave none. */
+  quantity: string | null;
 }
 
+const QUANTITY_SUFFIX = /\s+x?([1-9]\d*)$/i;
 const MAX_SUFFIX = /\s+max\s+(\d+(?:[.,]\d+)?)\s*(?:€\s*)?(?:\/\s*(kg|l|pz)\b)?\s*$/i;
 
-/** Splits quick-add text into the item name and an optional trailing "max X [€][/unit]". */
+/**
+ * Splits quick-add text into the item name, an optional trailing quantity ("N" or "xN")
+ * and an optional trailing "max X [€][/unit]" after it.
+ */
 export function parseEntry(text: string): ParsedEntry {
   const trimmed = text.trim().replace(/\s+/g, " ");
+  const { rest, threshold } = splitThreshold(trimmed);
+  const match = QUANTITY_SUFFIX.exec(rest);
+  if (!match) return { name: rest, threshold, quantity: null };
+  return { name: rest.slice(0, match.index), threshold, quantity: match[1]! };
+}
+
+function splitThreshold(trimmed: string): { rest: string; threshold: ParsedEntry["threshold"] } {
   const match = MAX_SUFFIX.exec(trimmed);
-  const name = match ? trimmed.slice(0, match.index).trim() : trimmed;
-  if (!match || name === "") return { name: trimmed, threshold: null };
+  const rest = match ? trimmed.slice(0, match.index).trim() : trimmed;
+  if (!match || rest === "") return { rest: trimmed, threshold: null };
   const cents = Math.round(Number.parseFloat(match[1]!.replace(",", ".")) * 100);
   const symbol = match[2]?.toLowerCase();
   const unit: Unit | null = symbol === undefined ? null : symbol === "pz" ? "piece" : (symbol as Unit);
-  return { name, threshold: { cents, unit } };
+  return { rest, threshold: { cents, unit } };
 }
 
 const formatAmount = (cents: number) => (cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2).replace(".", ","));

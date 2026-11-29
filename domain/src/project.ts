@@ -71,6 +71,7 @@ export class DomainState {
             threshold: (f.threshold as number | null) ?? null,
             placeId: (f.placeId as string | null) ?? null,
             note: (f.note as string) ?? "",
+            quantity: (f.quantity as string | null) ?? null,
             boughtAt: (f.boughtAt as number | null) ?? null,
             reminderOrder: (f.reminderOrder as number | null) ?? null,
           }

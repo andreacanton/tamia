@@ -73,6 +73,7 @@ function makeItem(overrides: Partial<Item> = {}): Item {
     name: "Farina integrale",
     brand: "Molino Verde",
     note: "Tipo 2",
+    quantity: null,
     unit: "kg",
     state: "watchlist",
     placeId: "p1",

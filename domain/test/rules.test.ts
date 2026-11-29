@@ -112,8 +112,53 @@ describe("plan", () => {
   test("add creates a needed item with defaults", () => {
     const { state, events } = run(DomainState.empty, { type: "add", text: "Pane" });
     const item = state.items.values().next().value!;
-    expect(item).toMatchObject({ name: "Pane", state: "needed", unit: "piece", note: "", brand: null, threshold: null });
+    expect(item).toMatchObject({ name: "Pane", state: "needed", unit: "piece", note: "", brand: null, threshold: null, quantity: null });
     expect(events.every((e) => e.prev === undefined)).toBe(true);
+  });
+
+  test("add sets quantity from parsed text on new and existing items, leaving existing unchanged when absent", () => {
+    let state = DomainState.empty;
+    const created = run(state, { type: "add", text: "Item A x3" }, 100);
+    const id = itemId(created.state, "Item A");
+    expect(created.state.items.get(id)).toMatchObject({ name: "Item A", state: "needed", quantity: "3" });
+    expect(created.events.find((e) => e.field === "quantity")).toMatchObject({ value: "3" });
+    expect(created.events.find((e) => e.field === "quantity")!.prev).toBeUndefined();
+
+    const withMax = run(created.state, { type: "add", text: "Item B 2 max 5 €/kg" }, 200);
+    expect(withMax.state.items.get(itemId(withMax.state, "Item B"))).toMatchObject({
+      name: "Item B",
+      unit: "kg",
+      threshold: 500,
+      quantity: "2",
+    });
+
+    // Absent quantity leaves an existing item's quantity untouched.
+    const untouched = run(withMax.state, { type: "add", text: "Item A" }, 300);
+    expect(untouched.events).toEqual([]);
+    expect(untouched.state.items.get(id)!.quantity).toBe("3");
+
+    // Explicit quantity updates an existing item with prev.
+    const updated = run(untouched.state, { type: "add", text: "Item A 5" }, 400);
+    expect(updated.state.items.get(id)!.quantity).toBe("5");
+    expect(updated.events.find((e) => e.field === "quantity")).toMatchObject({ value: "5", prev: "3" });
+
+    // Custom non-numeric quantity stays intact when reactivating or adding without quantity.
+    state = run(updated.state, { type: "editItem", itemId: id, fields: { quantity: "2 buste" } }, 500).state;
+    const stillCustom = run(state, { type: "add", text: "Item A" }, 600);
+    expect(stillCustom.events).toEqual([]);
+    expect(stillCustom.state.items.get(id)!.quantity).toBe("2 buste");
+
+    // Reactivating a catalog item sets quantity only when present.
+    state = run(stillCustom.state, { type: "check", itemId: id }, 700).state;
+    expect(state.items.get(id)!.quantity).toBeNull();
+    const reactivatedBare = run(state, { type: "add", text: "Item A" }, 800);
+    expect(reactivatedBare.state.items.get(id)).toMatchObject({ state: "needed", quantity: null });
+    expect(reactivatedBare.events.map((e) => e.field)).toEqual(["state"]);
+
+    state = run(reactivatedBare.state, { type: "check", itemId: id }, 900).state;
+    const reactivatedQty = run(state, { type: "add", text: "Item A x2" }, 1000);
+    expect(reactivatedQty.state.items.get(id)).toMatchObject({ state: "needed", quantity: "2" });
+    expect(reactivatedQty.events.find((e) => e.field === "quantity")).toMatchObject({ value: "2", prev: null });
   });
 
   test("add of an existing name reactivates it, ignoring case and accents", () => {
@@ -153,6 +198,115 @@ describe("plan", () => {
     const r = run(state, { type: "editItem", itemId: id, fields: { name: "Pane", note: "integrale" } });
     expect(r.events.map((e) => e.field)).toEqual(["note"]);
     expect(r.events[0]!.prev).toBe("");
+  });
+
+  test("editItem accepts quantity, trims it, and turns blank into null", () => {
+    let state = seed({ type: "add", text: "Item A" });
+    const id = itemId(state, "Item A");
+
+    const set = run(state, { type: "editItem", itemId: id, fields: { quantity: "  2 buste  " } }, 100);
+    expect(set.state.items.get(id)!.quantity).toBe("2 buste");
+    expect(set.events).toHaveLength(1);
+    expect(set.events[0]).toMatchObject({ field: "quantity", value: "2 buste", prev: null });
+
+    expect(run(set.state, { type: "editItem", itemId: id, fields: { quantity: " 2 buste " } }, 200).events).toEqual([]);
+
+    const blank = run(set.state, { type: "editItem", itemId: id, fields: { quantity: "   " } }, 300);
+    expect(blank.state.items.get(id)!.quantity).toBeNull();
+    expect(blank.events).toHaveLength(1);
+    expect(blank.events[0]).toMatchObject({ field: "quantity", value: null, prev: "2 buste" });
+
+    expect(run(blank.state, { type: "editItem", itemId: id, fields: { quantity: "" } }, 400).events).toEqual([]);
+
+    const explicitNull = run(set.state, { type: "editItem", itemId: id, fields: { quantity: null } }, 500);
+    expect(explicitNull.state.items.get(id)!.quantity).toBeNull();
+    expect(explicitNull.events[0]).toMatchObject({ field: "quantity", value: null, prev: "2 buste" });
+
+    // An item projected without a quantity event still reverts to null on undo.
+    const legacy = applyEvents(DomainState.empty, [ev("l1", 1, "phone-a", "name", "Item B", "legacy-1"), ev("l2", 2, "phone-a", "state", "needed", "legacy-1")]);
+    const legacyEdit = run(legacy, { type: "editItem", itemId: "legacy-1", fields: { quantity: "3" } }, 100);
+    expect(legacyEdit.events[0]!.prev).toBeUndefined();
+    const legacyUndone = run(legacyEdit.state, { type: "undo", events: legacyEdit.events }, 200);
+    expect(legacyUndone.state.items.get("legacy-1")!.quantity).toBeNull();
+  });
+
+  test("moving an item to catalog clears a non-null quantity with prev and undo restores it", () => {
+    let state = seed(
+      { type: "addPlace", name: "Store A", kind: "store" },
+      { type: "add", text: "Item A 3" },
+      { type: "add", text: "Item B 2" },
+      { type: "add", text: "Item C 4" },
+      { type: "add", text: "Item D" },
+    );
+    const place = placeId(state, "Store A");
+    const [a, b, c, d] = ["Item A", "Item B", "Item C", "Item D"].map((n) => itemId(state, n)) as [string, string, string, string];
+    state = run(state, { type: "setState", itemId: b, state: "reminder" }, 10).state;
+    expect(state.items.get(b)!.quantity).toBe("2");
+
+    // check (needed -> catalog)
+    const checked = run(state, { type: "check", itemId: a }, 100);
+    expect(checked.state.items.get(a)).toMatchObject({ state: "catalog", quantity: null });
+    expect(checked.events.find((e) => e.field === "quantity")).toMatchObject({ value: null, prev: "3" });
+    const undoneCheck = run(checked.state, { type: "undo", events: checked.events }, 200);
+    expect(undoneCheck.state.items.get(a)).toMatchObject({ state: "needed", quantity: "3" });
+
+    // check (reminder -> catalog)
+    const checkedRem = run(state, { type: "check", itemId: b }, 100);
+    expect(checkedRem.state.items.get(b)).toMatchObject({ state: "catalog", quantity: null });
+    expect(checkedRem.events.find((e) => e.field === "quantity")).toMatchObject({ value: null, prev: "2" });
+    const undoneRem = run(checkedRem.state, { type: "undo", events: checkedRem.events }, 200);
+    expect(undoneRem.state.items.get(b)).toMatchObject({ state: "reminder", quantity: "2" });
+
+    // check on watchlist does not move to catalog and keeps quantity
+    const watch = run(state, { type: "setState", itemId: c, state: "watchlist" }, 50).state;
+    expect(watch.items.get(c)!.quantity).toBe("4");
+    const boughtWatch = run(watch, { type: "check", itemId: c }, 100);
+    expect(boughtWatch.state.items.get(c)).toMatchObject({ state: "watchlist", quantity: "4" });
+    expect(boughtWatch.events.map((e) => e.field)).toEqual(["boughtAt"]);
+
+    // checkAt (needed -> catalog)
+    const checkedAt = run(state, { type: "checkAt", itemId: c, placeId: place, index: 0 }, 100);
+    expect(checkedAt.state.items.get(c)).toMatchObject({ state: "catalog", quantity: null });
+    expect(checkedAt.events.find((e) => e.field === "quantity")).toMatchObject({ value: null, prev: "4" });
+    const undoneAt = run(checkedAt.state, { type: "undo", events: checkedAt.events }, 200);
+    expect(undoneAt.state.items.get(c)).toMatchObject({ state: "needed", quantity: "4" });
+
+    // setState -> catalog (with non-null and with null quantity)
+    const archived = run(watch, { type: "setState", itemId: c, state: "catalog" }, 100);
+    expect(archived.state.items.get(c)).toMatchObject({ state: "catalog", quantity: null });
+    expect(archived.events.find((e) => e.field === "quantity")).toMatchObject({ value: null, prev: "4" });
+    const undoneSet = run(archived.state, { type: "undo", events: archived.events }, 200);
+    expect(undoneSet.state.items.get(c)).toMatchObject({ state: "watchlist", quantity: "4" });
+
+    const archivedNull = run(state, { type: "setState", itemId: d, state: "catalog" }, 100);
+    expect(archivedNull.events.map((e) => e.field)).toEqual(["state"]);
+
+    // editItem state -> catalog (alone, and when quantity is also passed in the same fields object)
+    const edited = run(state, { type: "editItem", itemId: a, fields: { state: "catalog" } }, 100);
+    expect(edited.state.items.get(a)).toMatchObject({ state: "catalog", quantity: null });
+    expect(edited.events.find((e) => e.field === "quantity")).toMatchObject({ value: null, prev: "3" });
+    const undoneEdit = run(edited.state, { type: "undo", events: edited.events }, 200);
+    expect(undoneEdit.state.items.get(a)).toMatchObject({ state: "needed", quantity: "3" });
+
+    const editedBoth1 = run(state, { type: "editItem", itemId: a, fields: { state: "catalog", quantity: "6" } }, 100);
+    expect(editedBoth1.state.items.get(a)).toMatchObject({ state: "catalog", quantity: null });
+    expect(editedBoth1.events.filter((e) => e.field === "quantity")).toHaveLength(1);
+    expect(editedBoth1.events.find((e) => e.field === "quantity")).toMatchObject({ value: null, prev: "3" });
+    expect(run(editedBoth1.state, { type: "undo", events: editedBoth1.events }, 200).state.items.get(a)!.quantity).toBe("3");
+
+    const editedBoth2 = run(state, { type: "editItem", itemId: a, fields: { quantity: "6", state: "catalog" } }, 100);
+    expect(editedBoth2.state.items.get(a)).toMatchObject({ state: "catalog", quantity: null });
+    expect(editedBoth2.events.filter((e) => e.field === "quantity")).toHaveLength(1);
+    expect(editedBoth2.events.find((e) => e.field === "quantity")).toMatchObject({ value: null, prev: "3" });
+
+    const editedNullBoth = run(state, { type: "editItem", itemId: d, fields: { state: "catalog", quantity: "6" } }, 100);
+    expect(editedNullBoth.state.items.get(d)).toMatchObject({ state: "catalog", quantity: null });
+    expect(editedNullBoth.events.map((e) => e.field)).toEqual(["state"]);
+
+    // undo of an add with quantity clears it on return to catalog
+    const addedQty = run(DomainState.empty, { type: "add", text: "Item E 3" }, 100);
+    const undoneAdd = run(addedQty.state, { type: "undo", events: addedQty.events }, 200);
+    expect([...undoneAdd.state.items.values()][0]).toMatchObject({ state: "catalog", quantity: null });
   });
 
   test("check follows the state rules and undo restores", () => {
@@ -577,12 +731,38 @@ describe("price and entry", () => {
   });
 
   test("parseEntry", () => {
-    expect(parseEntry("Olio extravergine max 9 €/l")).toEqual({ name: "Olio extravergine", threshold: { cents: 900, unit: "l" } });
-    expect(parseEntry("Burro max 9,50")).toEqual({ name: "Burro", threshold: { cents: 950, unit: null } });
-    expect(parseEntry("Burro MAX 2.5€")).toEqual({ name: "Burro", threshold: { cents: 250, unit: null } });
-    expect(parseEntry("Uova max 3 €/pz")).toEqual({ name: "Uova", threshold: { cents: 300, unit: "piece" } });
-    expect(parseEntry("  Pane  ")).toEqual({ name: "Pane", threshold: null });
+    expect(parseEntry("Olio extravergine max 9 €/l")).toEqual({ name: "Olio extravergine", threshold: { cents: 900, unit: "l" }, quantity: null });
+    expect(parseEntry("Burro max 9,50")).toEqual({ name: "Burro", threshold: { cents: 950, unit: null }, quantity: null });
+    expect(parseEntry("Burro MAX 2.5€")).toEqual({ name: "Burro", threshold: { cents: 250, unit: null }, quantity: null });
+    expect(parseEntry("Uova max 3 €/pz")).toEqual({ name: "Uova", threshold: { cents: 300, unit: "piece" }, quantity: null });
+    expect(parseEntry("  Pane  ")).toEqual({ name: "Pane", threshold: null, quantity: null });
     expect(parseEntry("maximum pepper").threshold).toBeNull();
+  });
+
+  test("parseEntry extracts a trailing quantity before an optional max suffix", () => {
+    expect(parseEntry("Item A 1")).toEqual({ name: "Item A", threshold: null, quantity: "1" });
+    expect(parseEntry("Item A x1")).toEqual({ name: "Item A", threshold: null, quantity: "1" });
+    expect(parseEntry("Item A 3")).toEqual({ name: "Item A", threshold: null, quantity: "3" });
+    expect(parseEntry("Item A x2")).toEqual({ name: "Item A", threshold: null, quantity: "2" });
+    expect(parseEntry("Item A X12")).toEqual({ name: "Item A", threshold: null, quantity: "12" });
+    expect(parseEntry("Item A 4 max 5")).toEqual({ name: "Item A", threshold: { cents: 500, unit: null }, quantity: "4" });
+    expect(parseEntry("Item A x2 max 9 €/kg")).toEqual({ name: "Item A", threshold: { cents: 900, unit: "kg" }, quantity: "2" });
+    expect(parseEntry("Item A max 5")).toEqual({ name: "Item A", threshold: { cents: 500, unit: null }, quantity: null });
+    expect(parseEntry("Item A 2 3")).toEqual({ name: "Item A 2", threshold: null, quantity: "3" });
+  });
+
+  test("parseEntry leaves non-quantities in the name", () => {
+    expect(parseEntry("Item A 0")).toEqual({ name: "Item A 0", threshold: null, quantity: null });
+    expect(parseEntry("Item A x0")).toEqual({ name: "Item A x0", threshold: null, quantity: null });
+    expect(parseEntry("Item A 03")).toEqual({ name: "Item A 03", threshold: null, quantity: null });
+    expect(parseEntry("Item A x03")).toEqual({ name: "Item A x03", threshold: null, quantity: null });
+    expect(parseEntry("Item A 1,5")).toEqual({ name: "Item A 1,5", threshold: null, quantity: null });
+    expect(parseEntry("Item A 2x")).toEqual({ name: "Item A 2x", threshold: null, quantity: null });
+    expect(parseEntry("Item B12")).toEqual({ name: "Item B12", threshold: null, quantity: null });
+    expect(parseEntry("Item Ax2")).toEqual({ name: "Item Ax2", threshold: null, quantity: null });
+    expect(parseEntry("3")).toEqual({ name: "3", threshold: null, quantity: null });
+    expect(parseEntry("3 max 5")).toEqual({ name: "3", threshold: { cents: 500, unit: null }, quantity: null });
+    expect(parseEntry("x3 max 5")).toEqual({ name: "x3", threshold: { cents: 500, unit: null }, quantity: null });
   });
 
   test("thresholdFor", () => {

@@ -60,11 +60,12 @@ Why a field and not text: a stored number can be compared and edited, while text
 
 ### Checking and undo
 
-1. **Checking a needed item** moves it to catalog.
-2. **Checking a watchlist item** leaves it in watchlist and records the purchase as an event. To stop watching it, move it to catalog by hand. Why: a bought watchlist item is usually bought again when cheap, so it should keep being watched.
-3. **Checking a done reminder** moves it to catalog.
-4. **Undo** is a new event that restores the previous value of the field, timestamped now. It syncs like any edit and never rewrites history.
-5. **Each person undoes their own last action** with a short-lived "Undo" toast. Older actions are recovered from "recently checked".
+1. **Checking a needed item** moves it to catalog and clears its quantity.
+2. **Checking a watchlist item** leaves it in watchlist, keeps its quantity and records the purchase as an event. To stop watching it, move it to catalog by hand (which clears its quantity). Why: a bought watchlist item is usually bought again when cheap, so it should keep being watched.
+3. **Checking a done reminder** moves it to catalog and clears its quantity.
+4. **Moving any item to catalog clears its quantity.** The reset is recorded as an event carrying the previous value, so the quantity does not carry over to future trips while remaining recoverable.
+5. **Undo** is a new event that restores the previous value of each changed field, timestamped now—so undoing a check or catalog move restores the quantity along with the state, and undoing adding a new item returns it to catalog and clears its quantity. It syncs like any edit and never rewrites history.
+6. **Each person undoes their own last action** with a short-lived "Undo" toast. Older actions are recovered from "recently checked".
 
 Still four states: these rules only decide where a check leads.
 
@@ -83,7 +84,7 @@ Still four states: these rules only decide where a check leads.
 
 | Entity | Fields | Key |
 |---|---|---|
-| `item` | Name, brand, unit, state, threshold, preferred place, note, last bought (watchlist), reminder order (manual position among reminders) | Item id |
+| `item` | Name, brand, unit, state, threshold, preferred place, note, quantity (optional free text), last bought (watchlist), reminder order (manual position among reminders) | Item id |
 | `place` | Name, kind (store or other), position (optional) and radius | Place id |
 | `price` | The latest unit price of an item at a place, with observation day and offer flag | Item × place |
 | `availability` | Whether an item is available at a place, independent of any price (a boolean, true or false) | Item × place |
@@ -97,13 +98,15 @@ The code (`domain/src/model.ts`) is the source of truth for fields and values. T
 2. **The event log drives everything else.** Every event carries the previous value of its field as the author saw it, so undo is a new event restoring it. "Recently checked" is a query on state and purchase events, newest first. Sync exchanges events.
 3. **One price per item × place**: a new price replaces the old one, the model has no room for history by design.
 4. **Amounts are integer euro cents per unit** (per kg, per l or per piece), thresholds included, so comparisons never suffer from rounding.
+5. **Quantity is optional free text (`null` when unset).** When set, it is a non-empty string (1 to 500 characters; blank edits clear it to `null`), scoped to the current trip and independent of unit prices and thresholds. Concurrent quantity edits resolve by the same per-field last-write-wins rule.
 
 ## User flow
 
 1. **GPS picks the mode on open**: Home or Store. Both modes write to the same catalog, synced between the two phones.
 2. **In Store mode the detected store can always be changed by hand.** GPS is a hint, not an authority.
 3. **Reminders appear only in their place's view**, so a tailor reminder never clutters a grocery trip. On Home the reminders are ordered by hand, by dragging a row by its handle: a `moveReminder` intent sets the item's reminder order, and a new reminder goes to the bottom.
-4. **Quick add**: a single field with autocomplete from the catalog. Picking an existing item reactivates it with its prices and stores.
+4. **Quick add**: a single field with autocomplete from the catalog. Picking an existing item reactivates it with its prices and stores. Quick add also recognises an optional trailing positive integer (`N` or `xN`, case-insensitive `x`, placed before any `max X` suffix, e.g. `Item A 3` or `Item A x2 max 9 €/l`) and stores it as the item's quantity (`"3"`, `"2"`); zero, leading zeroes, decimals or standalone numbers stay part of the name. Providing a quantity sets it for both new and existing items, while omitting it leaves an existing item's quantity unchanged (`null` for new items).
+5. **Editing quantity**: an item's quantity can be edited directly as free text (for example `"3"`, `"x2"` or `"2 packs"`; trimmed, with blank text clearing it to `null`), and is cleared automatically whenever the item moves to catalog. If a single edit both changes quantity and moves the item to catalog, the catalog move clears it.
 
 ## Architecture
 
@@ -118,7 +121,7 @@ Tamia is a separate app from Ciclope, with the same stack and infrastructure: Bu
 
 Offline-first means the client applies checks and reorders without network, unlike Ciclope where the client holds no domain logic. So the repository has a pure `domain/` module (no I/O) at the root, next to `server/` and `web/`, imported by both. Why: one implementation means client and server cannot disagree about what an event does.
 
-1. **It contains**: event validation, projecting the log into entities, turning user intents into events (add, edit, check, undo, set a price, move in route, move a reminder), unit price normalisation and suggested store, route ordering (EMA), threshold evaluation, nearest place, and parsing of "max X" on quick add.
+1. **It contains**: event validation, projecting the log into entities, turning user intents into events (add, edit, check, undo, set a price, move in route, move a reminder), unit price normalisation and suggested store, route ordering (EMA), threshold evaluation, nearest place, and parsing of trailing quantity and "max X" on quick add.
 2. **Its interface is small**: `project(events)` builds the state from any set of events, in any order, with the same result; `plan(state, intent, context)` returns the events for a user action; views (`homeView`, `storeView`, `recentlyChecked`, `search`) answer what a screen shows. The rules stay behind these functions, so server, client and import cannot each reinvent them.
 3. **The server is the authority**: it validates every event, assigns its author from the Tailscale identity and its position in the log, and reapplies the same events.
 4. **The Keep parser stays in the server**, because it is only used by the import. It reuses the domain's "max X" parsing and emits events through `plan`, like a phone.

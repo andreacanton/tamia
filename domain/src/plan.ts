@@ -102,7 +102,7 @@ const cleanName = (name: unknown, message: string): string => {
 function checkEvents(state: DomainState, ctx: PlanContext, itemId: string): Emitter {
   const item = itemOf(state, itemId);
   const out = new Emitter(state, ctx);
-  if (item.state === "needed" || item.state === "reminder") out.set("item", itemId, "state", "catalog");
+  if (item.state === "needed" || item.state === "reminder") setItemState(out, item, "catalog");
   else if (item.state === "watchlist") out.set("item", itemId, "boughtAt", ctx.now);
   return out;
 }
@@ -120,6 +120,7 @@ function add(state: DomainState, ctx: PlanContext, text: string): DomainEvent[] 
       if (threshold !== null) out.setIfChanged("item", existing.id, "threshold", threshold, existing.threshold);
       out.setIfChanged("item", existing.id, "note", note, existing.note);
     }
+    if (parsed.quantity !== null) out.setIfChanged("item", existing.id, "quantity", parsed.quantity, existing.quantity);
     return out.events;
   }
   const id = ctx.newId();
@@ -130,18 +131,25 @@ function add(state: DomainState, ctx: PlanContext, text: string): DomainEvent[] 
   out.set("item", id, "state", "needed");
   out.set("item", id, "threshold", parsed.threshold?.cents ?? null);
   out.set("item", id, "note", "");
+  out.set("item", id, "quantity", parsed.quantity);
   return out.events;
 }
 
 function editItem(state: DomainState, ctx: PlanContext, itemId: string, fields: Partial<ItemFields>): DomainEvent[] {
   const item = itemOf(state, itemId);
   const out = new Emitter(state, ctx);
+  const movingToCatalog = fields.state === "catalog" && item.state !== "catalog";
   for (const [field, raw] of Object.entries(fields)) {
     if (raw === undefined) continue;
     let value: unknown = raw;
     if (field === "name") value = cleanName(raw, "Il nome dell'articolo non può essere vuoto.");
     if (field === "unit" && !UNITS.includes(raw as never)) throw new DomainError("Unità non valida.");
     if (field === "placeId" && raw !== null) placeOf(state, raw as string);
+    if (field === "quantity") {
+      if (raw !== null && typeof raw !== "string") throw new DomainError("Quantità non valida.");
+      if (movingToCatalog) continue;
+      value = raw === null ? null : raw.trim() || null;
+    }
     if (field === "state") {
       setItemState(out, item, raw as ItemState);
       continue;
@@ -250,10 +258,14 @@ function moveReminder(state: DomainState, ctx: PlanContext, i: Extract<Intent, {
   return out.events;
 }
 
-/** Emits a change of state; an item entering the reminders loses its manual order, so it goes to the bottom. */
+/**
+ * Emits a change of state; an item entering the reminders loses its manual order, so it goes
+ * to the bottom, and an item moving to the catalog clears its quantity.
+ */
 function setItemState(out: Emitter, item: Item, state: ItemState): void {
   out.setIfChanged("item", item.id, "state", state, item.state);
   if (state === "reminder" && item.state !== "reminder") out.setIfChanged("item", item.id, "reminderOrder", null, item.reminderOrder);
+  if (state === "catalog" && item.state !== "catalog") out.setIfChanged("item", item.id, "quantity", null, item.quantity);
 }
 
 function undo(state: DomainState, ctx: PlanContext, events: DomainEvent[]): DomainEvent[] {
@@ -267,6 +279,7 @@ function undo(state: DomainState, ctx: PlanContext, events: DomainEvent[]): Doma
     seen.add(key);
     if (e.prev !== undefined) out.set(e.entity, e.entityId, e.field, e.prev);
     else if (e.entity === "item" && e.field === "state") out.set("item", e.entityId, "state", "catalog");
+    else if (e.entity === "item" && e.field === "quantity" && e.value !== null) out.set("item", e.entityId, "quantity", null);
     else if (e.entity === "route" && e.field === "weight") out.set("route", e.entityId, "weight", null);
     else if (e.entity === "item" && e.field === "reminderOrder") out.set("item", e.entityId, "reminderOrder", null);
   }

@@ -44,10 +44,10 @@ test("saving a price hides the toast and shows none", async ({ page }) => {
   await expect(page.getByRole("status").filter({ hasText: "Spuntato" })).toBeVisible();
   await needed(page).getByRole("button", { name: "Olio toast" }).click();
   const sheet = page.getByRole("dialog", { name: /Articolo Olio toast/ });
-  await sheet.getByRole("button", { name: "Aggiungi luogo o prezzo" }).click();
+  await sheet.getByRole("tab", { name: /Prezzi per negozio/ }).click();
   const form = sheet.getByRole("group", { name: "Luogo o prezzo" });
-  await form.getByLabel("Prezzo a scaffale (€)").fill("2,00");
-  await form.getByRole("button", { name: "Salva" }).click();
+  await form.getByLabel("Scaffale (€)").fill("2,00");
+  await form.getByRole("button", { name: "Salva prezzo" }).click();
   await expect(page.getByRole("button", { name: "Annulla" })).toBeHidden();
 });
 
@@ -61,4 +61,36 @@ test("a too-long name is refused with a message and creates nothing", async ({ p
   await quickAdd.press("Enter");
   await expect(page.getByRole("alert")).toContainText("troppo lungo");
   await expect(needed(page).getByText("xxxxxxxxxx")).toBeHidden();
+});
+
+test("saving a first-time quick price in store mode shows no undo toast, while updating an existing price does", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Luoghi" }).click();
+  await page.getByRole("button", { name: "Aggiungi luogo" }).click();
+  const place = page.getByRole("dialog", { name: "Nuovo luogo" });
+  await place.getByLabel("Nome").fill("Bottega rapida");
+  await place.getByRole("button", { name: "Salva" }).click();
+  await page.getByRole("link", { name: "Indietro" }).click();
+
+  await add(page, "Farro rapido");
+  await page.getByRole("group", { name: "Modalità e luoghi" }).getByRole("button", { name: "Bottega rapida" }).click();
+
+  await needed(page).getByRole("button", { name: "Prezzo mancante Farro rapido" }).click();
+  let quickPrice = page.getByRole("dialog", { name: "Prezzo rapido Farro rapido" });
+  await quickPrice.getByLabel("Prezzo (€)").fill("3,49");
+  await quickPrice.getByRole("button", { name: "Salva prezzo" }).click();
+
+  const row = needed(page).getByRole("listitem").filter({ hasText: "Farro rapido" });
+  await expect(row).toContainText("3,49 €");
+  await expect(page.getByRole("button", { name: "Annulla" })).toBeHidden();
+
+  await row.locator("button.store-price-btn").click();
+  quickPrice = page.getByRole("dialog", { name: "Prezzo rapido Farro rapido" });
+  await quickPrice.getByLabel("Prezzo (€)").fill("4,10");
+  await quickPrice.getByRole("button", { name: "Salva prezzo" }).click();
+
+  await expect(row).toContainText("4,10 €");
+  await expect(page.getByRole("status").filter({ hasText: "Farro rapido: prezzo salvato" })).toBeVisible();
+  await page.getByRole("status").getByRole("button", { name: "Annulla" }).click();
+  await expect(row).toContainText("3,49 €");
 });

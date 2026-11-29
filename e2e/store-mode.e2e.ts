@@ -21,25 +21,25 @@ async function addItem(page: Page, text: string) {
   await quickAdd.press("Enter");
 }
 
-const modeSwitch = (page: Page) => page.getByLabel("Modalità");
+const modeChips = (page: Page) => page.getByRole("group", { name: "Modalità e luoghi" });
 
 test("a place added without price shows as such and puts the item in that store's list", async ({ page }) => {
   await page.goto("/");
-  await modeSwitch(page).selectOption("home");
+  await modeChips(page).getByRole("button", { name: "Casa" }).click();
   await addPlace(page, "Store Z di prova", 46.0, 10.0);
   await addItem(page, "Sale di prova");
   await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name: "Sale di prova" }).click();
   const sheet = page.getByRole("dialog", { name: /Articolo Sale di prova/ });
-  await sheet.getByRole("button", { name: "Aggiungi luogo o prezzo" }).click();
+  await sheet.getByRole("tab", { name: /Prezzi per negozio/ }).click();
   const form = sheet.getByRole("group", { name: "Luogo o prezzo" });
   await form.locator('select[name="price-place"]').selectOption({ label: "Store Z di prova" });
-  await form.getByRole("button", { name: "Salva" }).click();
+  await form.getByRole("button", { name: "Salva prezzo" }).click();
   await expect(sheet.getByRole("listitem").filter({ hasText: "Store Z di prova" })).toContainText("senza prezzo");
   await sheet.getByRole("button", { name: "Chiudi" }).click();
 
-  await modeSwitch(page).selectOption({ label: "Store Z di prova" });
+  await modeChips(page).getByRole("button", { name: "Store Z di prova" }).click();
   const needed = page.getByRole("region", { name: /Da comprare/ });
-  await expect(needed.getByRole("listitem").filter({ hasText: "Sale di prova" })).toContainText("Prezzo mancante");
+  await expect(needed.getByRole("listitem").filter({ hasText: "Sale di prova" })).toContainText("+ Prezzo");
 });
 
 test.describe("inside the radius", () => {
@@ -47,7 +47,7 @@ test.describe("inside the radius", () => {
 
   test("opens Store mode; drag and arrow-key reorder with undo and reload; watchlist, missing price and reminders", async ({ page }) => {
     await page.goto("/");
-    await modeSwitch(page).selectOption("home");
+    await modeChips(page).getByRole("button", { name: "Casa" }).click();
     await addPlace(page, "Store G di prova", PLACE.lat, PLACE.lon);
     await addPlace(page, "Store H di prova", 46.0, 10.0);
 
@@ -57,57 +57,55 @@ test.describe("inside the radius", () => {
     await addItem(page, "Olio di prova");
     await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name: "Olio di prova" }).click();
     let sheet = page.getByRole("dialog", { name: /Articolo Olio di prova/ });
-    await sheet.locator('select[name="state"]').selectOption("watchlist");
+    await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Watchlist" }).click();
     await sheet.locator('select[name="unit"]').selectOption("l");
-    await sheet.getByLabel("Soglia (€ per unità)").fill("8,00");
-    await sheet.getByRole("button", { name: "Salva" }).click();
+    await sheet.getByLabel("Soglia (€/unità)").fill("8,00");
+    await sheet.getByRole("button", { name: "Salva modifiche" }).click();
     await page.getByRole("region", { name: /Da tenere d'occhio/ }).getByRole("button", { name: "Olio di prova" }).click();
-    await sheet.getByRole("button", { name: "Aggiungi luogo o prezzo" }).click();
+    await sheet.getByRole("tab", { name: /Prezzi per negozio/ }).click();
     const form = sheet.getByRole("group", { name: "Luogo o prezzo" });
     await form.locator('select[name="price-place"]').selectOption({ label: "Store G di prova" });
-    await form.getByLabel("Prezzo a scaffale (€)").fill("7,00");
-    await form.getByRole("button", { name: "Salva" }).click();
-    await sheet.getByRole("button", { name: "Salva" }).click();
+    await form.getByLabel("Scaffale (€)").fill("7,00");
+    await form.getByRole("button", { name: "Salva prezzo" }).click();
+    await sheet.getByRole("button", { name: "Salva modifiche" }).click();
 
     await addItem(page, "Aceto di prova");
     await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name: "Aceto di prova" }).click();
     sheet = page.getByRole("dialog", { name: /Articolo Aceto di prova/ });
-    await sheet.locator('select[name="state"]').selectOption("watchlist");
-    await sheet.getByRole("button", { name: "Salva" }).click();
+    await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Watchlist" }).click();
+    await sheet.getByRole("button", { name: "Salva modifiche" }).click();
 
     for (const [name, place] of [["Ricordo G di prova", "Store G di prova"], ["Ricordo H di prova", "Store H di prova"]] as [string, string][]) {
       await addItem(page, name);
       await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name }).click();
       sheet = page.getByRole("dialog", { name: new RegExp(`Articolo ${name}`) });
-      await sheet.locator('select[name="state"]').selectOption("reminder");
+      await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Promemoria" }).click();
       await sheet.getByLabel("Luogo preferito").selectOption({ label: place });
-      await sheet.getByRole("button", { name: "Salva" }).click();
+      await sheet.getByRole("button", { name: "Salva modifiche" }).click();
     }
 
     // Detection happens on open.
     await page.reload();
-    await expect(modeSwitch(page)).toHaveValue(/.+/);
+    await expect(modeChips(page).getByRole("button", { name: "Store G di prova" })).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("region", { name: /Da comprare/ })).toBeVisible();
-    await expect(modeSwitch(page).locator("option:checked")).toHaveText("Store G di prova");
 
     const watch = page.getByRole("region", { name: /Da tenere d'occhio/ });
-    await expect(watch.getByRole("listitem").filter({ hasText: "Olio di prova" })).toContainText("sotto soglia");
-    await expect(watch.getByRole("listitem").filter({ hasText: "Aceto di prova" })).toContainText("Prezzo mancante");
+    await expect(watch.getByRole("listitem").filter({ hasText: "Olio di prova" })).toContainText("Sotto soglia!");
+    await expect(watch.getByRole("listitem").filter({ hasText: "Aceto di prova" })).toContainText("+ Prezzo");
     const reminders = page.getByRole("region", { name: /Promemoria/ });
     await expect(reminders.getByText("Ricordo G di prova")).toBeVisible();
     await expect(reminders.getByText("Ricordo H di prova")).toBeHidden();
 
-    // Missing price opens the form prefilled with this place.
+    // Missing price opens the quick price micro-sheet for this place.
     await watch.getByRole("button", { name: "Prezzo mancante Aceto di prova" }).click();
-    const missing = page.getByRole("group", { name: "Luogo o prezzo" });
-    await expect(missing.locator('select[name="price-place"]').locator("option:checked")).toHaveText("Store G di prova");
-    await expect(missing.getByLabel("Prezzo a scaffale (€)")).toHaveValue("");
-    await missing.getByRole("button", { name: "Annulla" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Chiudi" }).click();
+    const quickPrice = page.getByRole("dialog", { name: "Prezzo rapido Aceto di prova" });
+    await expect(quickPrice).toContainText("Store G di prova");
+    await expect(quickPrice.getByLabel("Prezzo (€)")).toHaveValue("");
+    await quickPrice.getByRole("button", { name: "Chiudi" }).click();
 
     // Reorder: drag Cipolle above Arance; the toast undoes exactly that move, and a drag survives a reload.
     const needed = page.getByRole("region", { name: /Da comprare/ });
-    const names = async () => (await needed.locator("li .name").allTextContents()).filter((n) => ["Arance", "Burro", "Cipolle"].some((p) => n.startsWith(p)));
+    const names = async () => (await needed.locator("li .item-name").allTextContents()).filter((n) => ["Arance", "Burro", "Cipolle"].some((p) => n.startsWith(p)));
     expect(await names()).toEqual(["Arance di prova", "Burro di prova", "Cipolle di prova"]);
     await expect(needed.getByRole("button", { name: /^Sposta / })).toHaveCount(0);
     const dragAbove = async (name: string, target: string) => {
@@ -128,11 +126,11 @@ test.describe("inside the radius", () => {
     await dragAbove("Cipolle di prova", "Arance di prova");
     await expect.poll(names).toEqual(["Cipolle di prova", "Arance di prova", "Burro di prova"]);
     await page.reload();
-    await expect(modeSwitch(page).locator("option:checked")).toHaveText("Store G di prova");
+    await expect(modeChips(page).getByRole("button", { name: "Store G di prova" })).toHaveAttribute("aria-pressed", "true");
     await expect.poll(names).toEqual(["Cipolle di prova", "Arance di prova", "Burro di prova"]);
 
     // ArrowDown on the focused handle of the first row moves it to second place.
-    const allNames = () => needed.locator("li .name").allTextContents();
+    const allNames = () => needed.locator("li .item-name").allTextContents();
     const before = await allNames();
     await needed.getByRole("button", { name: `Trascina ${before[0]}` }).focus();
     await page.keyboard.press("ArrowDown");
@@ -146,31 +144,32 @@ test.describe("inside the radius", () => {
     await expect.poll(names).toEqual(order);
 
     // The switch can go back to Home by hand.
-    await modeSwitch(page).selectOption("home");
+    await modeChips(page).getByRole("button", { name: "Casa" }).click();
     await expect(page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" })).toBeVisible();
   });
 
   test("quick add in Store mode adds a new item and reactivates a catalog item", async ({ page }) => {
     await page.goto("/");
-    await modeSwitch(page).selectOption("home");
+    await modeChips(page).getByRole("button", { name: "Casa" }).click();
     await addPlace(page, "Store L di prova", PLACE.lat, PLACE.lon);
     await addItem(page, "Latte di prova");
     await page.getByRole("checkbox", { name: "Spunta Latte di prova" }).click();
     await page.reload();
     // GPS detection is asynchronous: wait for Store mode before reading the detected place.
-    await expect(modeSwitch(page).locator("option:checked")).toHaveText(/^Store . di prova$/);
-    const placeName = await modeSwitch(page).locator("option:checked").textContent();
+    const activeChip = modeChips(page).locator('button[aria-pressed="true"]');
+    await expect(activeChip).toHaveText(/^Store . di prova$/);
+    const placeName = await activeChip.textContent();
     const needed = page.getByRole("region", { name: /Da comprare/ });
     await expect(needed.getByText("Latte di prova")).toBeHidden();
 
     // A new item lands in "Da comprare" without leaving Store mode.
     await addItem(page, "Farina di prova");
     await expect(needed.getByRole("button", { name: "Farina di prova", exact: true })).toBeVisible();
-    await expect(modeSwitch(page).locator("option:checked")).toHaveText(placeName ?? "");
+    await expect(activeChip).toHaveText(placeName ?? "");
 
     // An existing catalog item is reactivated from the suggestions, not duplicated.
     await page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" }).fill("Latte");
-    await page.getByRole("list", { name: "Risultati" }).getByRole("button", { name: "Da comprare" }).click();
+    await page.getByRole("list", { name: "Risultati" }).getByRole("button", { name: /Latte di prova/ }).click();
     await expect(needed.getByRole("button", { name: "Latte di prova", exact: true })).toHaveCount(1);
     await expect(page.getByRole("status")).toContainText("Latte di prova");
   });
@@ -186,7 +185,7 @@ test.describe("outside the radius", () => {
     await expect(page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" })).toBeVisible();
     await page.waitForTimeout(500);
     await expect(page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" })).toBeVisible();
-    await expect(modeSwitch(page).locator("option:checked")).toHaveText("Casa");
+    await expect(modeChips(page).getByRole("button", { name: "Casa" })).toHaveAttribute("aria-pressed", "true");
   });
 });
 
@@ -203,9 +202,9 @@ test.describe("late detection", () => {
     await page.reload();
     const banner = page.getByTestId("mode-suggestion");
     await expect(banner).toContainText("Sei da Store K di prova?", { timeout: 15_000 });
-    await expect(modeSwitch(page).locator("option:checked")).toHaveText("Casa");
+    await expect(modeChips(page).getByRole("button", { name: "Casa" })).toHaveAttribute("aria-pressed", "true");
     await banner.getByRole("button", { name: "Apri" }).click();
-    await expect(modeSwitch(page).locator("option:checked")).toHaveText("Store K di prova");
+    await expect(modeChips(page).getByRole("button", { name: "Store K di prova" })).toHaveAttribute("aria-pressed", "true");
     await expect(banner).toBeHidden();
   });
 });
@@ -219,6 +218,6 @@ test.describe("denied", () => {
     await page.reload();
     await page.waitForTimeout(500);
     await expect(page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" })).toBeVisible();
-    await expect(modeSwitch(page).locator("option:checked")).toHaveText("Casa");
+    await expect(modeChips(page).getByRole("button", { name: "Casa" })).toHaveAttribute("aria-pressed", "true");
   });
 });

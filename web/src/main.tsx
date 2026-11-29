@@ -1,10 +1,16 @@
+/** @jsxImportSource preact */
+import { recentlyChecked } from "@tamia/domain";
 import { render } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
 import { api, type Me } from "./api.ts";
-import { Home } from "./screens/home.tsx";
-import { useMode, type Mode } from "./mode.ts";
-import { Places } from "./screens/places.tsx";
+import { AppHeader } from "./components/app-header.tsx";
+import { ChevronLeftIcon } from "./components/icons.tsx";
+import { RECENT_LIMIT, RecentlyCheckedSheet } from "./components/recently-checked-sheet.tsx";
+import { useMode } from "./mode.ts";
 import { registerServiceWorker } from "./pwa.ts";
+import { Home } from "./screens/home.tsx";
+import { Places } from "./screens/places.tsx";
+import { StoreMode } from "./screens/store-mode.tsx";
 import {
   createHttpTransport,
   createIndexedDbPersistence,
@@ -14,17 +20,16 @@ import {
   useStore,
   type Store,
 } from "./store/index.ts";
-import { StoreMode } from "./screens/store-mode.tsx";
 import "./style.css";
 
 const store = createStore({
   clientId: loadClientId(),
   transport: createHttpTransport(),
-  persistence: "indexedDB" in window ? createIndexedDbPersistence() : createMemoryPersistence(),
+  persistence: typeof window !== "undefined" && "indexedDB" in window ? createIndexedDbPersistence() : createMemoryPersistence(),
 });
 
-function SyncIndicator({ store }: { store: Store }) {
-  const { status, pending, discarded, storageUnavailable } = useStore(store);
+function SyncAlerts({ store }: { store: Store }) {
+  const { discarded, storageUnavailable } = useStore(store);
   return (
     <>
       {storageUnavailable ? (
@@ -35,15 +40,6 @@ function SyncIndicator({ store }: { store: Store }) {
       {discarded > 0 ? (
         <button type="button" class="sync-error" data-testid="discarded-indicator" onClick={() => store.dismissDiscarded()}>
           {discarded} {discarded === 1 ? "modifica rifiutata" : "modifiche rifiutate"} dal server
-        </button>
-      ) : null}
-      {pending > 0 && status !== "syncing" ? (
-        <button type="button" class="sync-error" data-testid="offline-indicator" onClick={() => void store.sync()}>
-          offline · {pending} {pending === 1 ? "modifica" : "modifiche"} da inviare
-        </button>
-      ) : status === "error" ? (
-        <button type="button" class="sync-error" data-testid="sync-error" onClick={() => void store.sync()}>
-          Sincronizzazione non riuscita{pending > 0 ? ` (${pending} da inviare)` : ""}. Riprova
         </button>
       ) : null}
     </>
@@ -64,7 +60,7 @@ function UpdateBanner({ apply }: { apply: (() => void) | null }) {
 }
 
 const useHash = () => {
-  const [hash, setHash] = useState(location.hash);
+  const [hash, setHash] = useState(typeof location !== "undefined" ? location.hash : "");
   useEffect(() => {
     const on = () => setHash(location.hash);
     window.addEventListener("hashchange", on);
@@ -73,65 +69,76 @@ const useHash = () => {
   return hash;
 };
 
-function ModeSwitch({ mode, onChange }: { mode: Mode; onChange(mode: Mode): void }) {
-  const { domain } = useStore(store);
-  const places = [...domain.places.values()].sort((a, b) => a.name.localeCompare(b.name, "it"));
-  return (
-    <label class="mode-switch">
-      Modalità
-      <select name="mode" value={mode === "home" ? "home" : mode.placeId} onChange={(e) => onChange(e.currentTarget.value === "home" ? "home" : { placeId: e.currentTarget.value })}>
-        <option value="home">Casa</option>
-        {places.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
 function App() {
+  const { domain, log, status, pending } = useStore(store);
   const { mode, setMode, suggestion, openSuggestion, dismissSuggestion } = useMode(store);
   const onPlaces = useHash() === "#/luoghi";
   const [me, setMe] = useState<Me | null>(null);
   const [update, setUpdate] = useState<(() => void) | null>(null);
+  const [recentOpen, setRecentOpen] = useState(false);
+
+  const places = useMemo(() => [...domain.places.values()].sort((a, b) => a.name.localeCompare(b.name, "it")), [domain]);
+  const recentCount = useMemo(() => recentlyChecked(log, RECENT_LIMIT).length, [log]);
+
   useEffect(() => registerServiceWorker((apply) => setUpdate(() => apply)), []);
   useEffect(() => {
     api.me().then(setMe, () => undefined);
   }, []);
 
   return (
-    <main>
-      <header>
-        <h1>Tamia</h1>
-        {me ? <p data-testid="user-name">Ciao, {me.name ?? me.login}</p> : null}
-      </header>
-      <UpdateBanner apply={update} />
-      <SyncIndicator store={store} />
-      <nav>{onPlaces ? <a href="#/">Indietro</a> : <a href="#/luoghi">Luoghi</a>}</nav>
-      {suggestion && !onPlaces && !(mode !== "home" && mode.placeId === suggestion.placeId) ? (
-        <p class="suggestion" data-testid="mode-suggestion">
-          Sei da {suggestion.name}?{" "}
-          <button type="button" class="chip" onClick={openSuggestion}>
-            Apri
-          </button>
-          <button type="button" class="chip" aria-label="Chiudi suggerimento" onClick={dismissSuggestion}>
-            ×
-          </button>
-        </p>
-      ) : null}
-      {onPlaces ? null : <ModeSwitch mode={mode} onChange={setMode} />}
-      {onPlaces ? <Places store={store} /> : mode === "home" ? <Home store={store} /> : <StoreMode key={mode.placeId} store={store} placeId={mode.placeId} />}
-    </main>
+    <div class="app-shell">
+      {onPlaces ? (
+        <nav class="places-nav">
+          <a href="#/" class="places-btn" aria-label="Indietro">
+            <ChevronLeftIcon size={18} />
+            <span>Indietro</span>
+          </a>
+        </nav>
+      ) : (
+        <AppHeader
+          mode={mode}
+          places={places}
+          syncStatus={status}
+          pendingCount={pending}
+          recentCount={recentCount}
+          detectedPlaceId={suggestion?.placeId ?? null}
+          userName={me ? (me.name ?? me.login) : null}
+          onSync={() => void store.sync()}
+          onOpenHistory={() => setRecentOpen(true)}
+          onSelectMode={setMode}
+        />
+      )}
+
+      <main class="app-main thin-scroll">
+        <UpdateBanner apply={update} />
+        <SyncAlerts store={store} />
+        {suggestion && !onPlaces && !(mode !== "home" && mode.placeId === suggestion.placeId) ? (
+          <p class="suggestion" data-testid="mode-suggestion">
+            Sei da {suggestion.name}?{" "}
+            <button type="button" class="chip" onClick={openSuggestion}>
+              Apri
+            </button>
+            <button type="button" class="chip" aria-label="Chiudi suggerimento" onClick={dismissSuggestion}>
+              ×
+            </button>
+          </p>
+        ) : null}
+        {onPlaces ? <Places store={store} /> : mode === "home" ? <Home store={store} /> : <StoreMode key={mode.placeId} store={store} placeId={mode.placeId} />}
+      </main>
+
+      <RecentlyCheckedSheet store={store} open={recentOpen} onClose={() => setRecentOpen(false)} />
+    </div>
   );
 }
 
-void store.start();
-const resync = () => void store.sync();
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") resync();
-});
-window.addEventListener("online", resync);
+if (typeof window !== "undefined" && typeof document !== "undefined") {
+  void store.start();
+  const resync = () => void store.sync();
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") resync();
+  });
+  window.addEventListener("online", resync);
 
-render(<App />, document.getElementById("app")!);
+  const root = document.getElementById("app");
+  if (root) render(<App />, root);
+}

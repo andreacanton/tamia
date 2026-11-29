@@ -4,7 +4,8 @@ test("add, check, undo, check again and restore from recently checked", async ({
   await page.goto("/");
   const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" });
   const needed = page.getByRole("region", { name: /Da comprare/ });
-  const recent = page.getByRole("region", { name: "Spuntati di recente" });
+  const openRecent = page.getByRole("button", { name: "Spuntati di recente" });
+  const recent = page.getByRole("dialog", { name: "Spuntati di recente" });
 
   await quickAdd.fill("Latte di prova");
   await quickAdd.press("Enter");
@@ -12,15 +13,20 @@ test("add, check, undo, check again and restore from recently checked", async ({
 
   await needed.getByRole("checkbox", { name: "Spunta Latte di prova" }).click();
   await expect(needed.getByText("Latte di prova")).toBeHidden();
+  await openRecent.click();
   await expect(recent.getByText("Latte di prova")).toBeVisible();
+  await recent.getByRole("button", { name: "Chiudi" }).click();
 
   await page.getByRole("status").getByRole("button", { name: "Annulla" }).click();
   await expect(needed.getByText("Latte di prova")).toBeVisible();
+  await openRecent.click();
   await expect(recent.getByText("Latte di prova")).toBeHidden();
+  await recent.getByRole("button", { name: "Chiudi" }).click();
 
   await needed.getByRole("checkbox", { name: "Spunta Latte di prova" }).click();
   await expect(needed.getByText("Latte di prova")).toBeHidden();
 
+  await openRecent.click();
   await recent.getByRole("button", { name: "Rimetti Latte di prova com'era" }).click();
   await expect(needed.getByText("Latte di prova")).toBeVisible();
 
@@ -29,13 +35,61 @@ test("add, check, undo, check again and restore from recently checked", async ({
   await expect(page.getByRole("region", { name: /Da comprare/ }).getByText("Latte di prova")).toBeVisible();
 });
 
+test("mobile viewport 390x844 has no horizontal overflow and keeps quick-add visible", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+
+  const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" });
+  await expect(quickAdd).toBeVisible();
+  await quickAdd.fill("Pane mobile");
+  await quickAdd.press("Enter");
+  await expect(page.getByRole("region", { name: /Da comprare/ }).getByText("Pane mobile")).toBeVisible();
+
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+  expect(overflow).toBe(false);
+
+  const box = (await quickAdd.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(844);
+});
+
+test("mobile viewport 390x844 keeps full-width header rows and scrollable chips with multiple places", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+
+  await page.getByRole("link", { name: "Luoghi" }).click();
+  for (const name of ["Al", "Bottega Alfa", "Mercato Beta", "Negozio Gamma", "Emporio Delta"]) {
+    await page.getByRole("button", { name: "Aggiungi luogo" }).click();
+    const place = page.getByRole("dialog", { name: "Nuovo luogo" });
+    await place.getByLabel("Nome").fill(name);
+    await place.getByRole("button", { name: "Salva" }).click();
+  }
+  await page.getByRole("link", { name: "Indietro" }).click();
+
+  const headerTopBox = (await page.locator(".header-top").boundingBox())!;
+  expect(headerTopBox.width).toBe(390);
+
+  const chipsBox = (await page.getByRole("group", { name: "Modalità e luoghi" }).boundingBox())!;
+  expect(chipsBox.width).toBe(390);
+
+  const overflowHome = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+  expect(overflowHome).toBe(false);
+
+  await page.getByRole("group", { name: "Modalità e luoghi" }).getByRole("button", { name: "Al", exact: true }).click();
+  const bannerBox = (await page.getByTestId("store-context-banner").boundingBox())!;
+  expect(bannerBox.width).toBe(390);
+
+  const overflowStore = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+  expect(overflowStore).toBe(false);
+});
+
 test.describe("reminders order", () => {
   test.use({ geolocation: { latitude: 40.0, longitude: 5.0 }, permissions: ["geolocation"] });
 
   test("drag a reminder, undo it, and Store mode follows the same order without handles", async ({ page }) => {
     await page.goto("/");
-    const modeSwitch = page.getByLabel("Modalità");
-    await modeSwitch.selectOption("home");
+    const modeChips = page.getByRole("group", { name: "Modalità e luoghi" });
+    await modeChips.getByRole("button", { name: "Casa" }).click();
 
     await page.getByRole("link", { name: "Luoghi" }).click();
     await page.getByRole("button", { name: "Aggiungi luogo" }).click();
@@ -53,13 +107,13 @@ test.describe("reminders order", () => {
       await quickAdd.press("Enter");
       await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name }).click();
       const sheet = page.getByRole("dialog", { name: new RegExp(`Articolo ${name}`) });
-      await sheet.locator('select[name="state"]').selectOption("reminder");
+      await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Promemoria" }).click();
       await sheet.getByLabel("Luogo preferito").selectOption({ label: "Store R di prova" });
-      await sheet.getByRole("button", { name: "Salva" }).click();
+      await sheet.getByRole("button", { name: "Salva modifiche" }).click();
     }
 
     const reminders = page.getByRole("region", { name: /Promemoria/ });
-    const names = () => reminders.locator("li .name").allTextContents();
+    const names = () => reminders.locator("li .item-name").allTextContents();
     const initial = ["Ricordo A di prova", "Ricordo B di prova", "Ricordo C di prova"];
     await expect.poll(names).toEqual(initial);
 
@@ -88,9 +142,9 @@ test.describe("reminders order", () => {
     await expect.poll(names).toEqual(moved);
 
     await page.reload();
-    await expect(modeSwitch.locator("option:checked")).toHaveText("Store R di prova");
+    await expect(modeChips.getByRole("button", { name: "Store R di prova" })).toHaveAttribute("aria-pressed", "true");
     const storeReminders = page.getByRole("region", { name: /Promemoria/ });
-    await expect.poll(() => storeReminders.locator("li .name").allTextContents()).toEqual(moved);
+    await expect.poll(() => storeReminders.locator("li .item-name").allTextContents()).toEqual(moved);
     await expect(storeReminders.getByRole("button", { name: /^Trascina / })).toHaveCount(0);
   });
 });

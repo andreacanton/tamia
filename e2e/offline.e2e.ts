@@ -49,7 +49,7 @@ test("offline, the app reloads from the service worker, checks apply at once and
 
   await neededA.getByRole("checkbox", { name: "Spunta Pasta offline" }).click();
   await expect(neededA.getByText("Pasta offline")).toBeHidden();
-  await expect(a.page.getByTestId("offline-indicator")).toContainText("offline");
+  await expect(a.page.getByTestId("offline-indicator")).toContainText(/offline/i);
   await expect(neededB.getByText("Pasta offline")).toBeVisible();
 
   await a.context.setOffline(false);

@@ -1,0 +1,271 @@
+/** @jsxImportSource preact */
+import { describe, expect, test } from "bun:test";
+import type { VNode } from "preact";
+import type { HomeRow, Item, Place, StoreRow, WatchRow } from "@tamia/domain";
+import {
+  ElsewhereSection,
+  FloatingUndoToast,
+  NeededSection,
+  RemindersSection,
+  WatchlistSection,
+} from "../src/components/list-sections.tsx";
+
+function collectNodes(node: unknown, out: VNode<Record<string, unknown>>[] = []): VNode<Record<string, unknown>>[] {
+  if (!node || typeof node !== "object") return out;
+  if (Array.isArray(node)) {
+    for (const child of node) collectNodes(child, out);
+    return out;
+  }
+  const vnode = node as VNode<Record<string, unknown>>;
+  if (typeof vnode.type === "function") {
+    const rendered = (vnode.type as (props: Record<string, unknown>) => unknown)(vnode.props ?? {});
+    collectNodes(rendered, out);
+    return out;
+  }
+  if (typeof vnode.type === "string") {
+    out.push(vnode);
+  }
+  const children = (vnode.props as { children?: unknown } | undefined)?.children;
+  if (children !== undefined) collectNodes(children, out);
+  return out;
+}
+
+function textContent(node: unknown): string {
+  if (node == null || typeof node === "boolean") return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(textContent).join("");
+  if (typeof node === "object") {
+    const vnode = node as VNode<Record<string, unknown>>;
+    if (typeof vnode.type === "function") {
+      return textContent((vnode.type as (props: Record<string, unknown>) => unknown)(vnode.props ?? {}));
+    }
+    return textContent((vnode.props as { children?: unknown } | undefined)?.children);
+  }
+  return "";
+}
+
+function makeItem(overrides: Partial<Item> = {}): Item {
+  return {
+    id: "i1",
+    name: "Farina integrale",
+    brand: "Molino Verde",
+    note: "Tipo 2",
+    unit: "kg",
+    state: "needed",
+    placeId: "p1",
+    threshold: null,
+    boughtAt: null,
+    reminderOrder: null,
+    ...overrides,
+  };
+}
+
+const samplePlace: Place = {
+  id: "p1",
+  name: "Bottega Alfa",
+  kind: "store",
+  radius: 120,
+  position: null,
+};
+
+describe("NeededSection", () => {
+  test("renders Da comprare section with home place/price pill and check/open actions", () => {
+    let checkedId = "";
+    let openedId = "";
+    const rows: HomeRow[] = [
+      {
+        item: makeItem(),
+        place: samplePlace,
+        price: { cents: 245, observedOn: "2026-11-29", offer: false },
+      },
+    ];
+
+    const tree = NeededSection({
+      rows,
+      emptyMessage: "Niente da comprare.",
+      onCheck: (r) => {
+        checkedId = r.item.id;
+      },
+      onOpen: (id) => {
+        openedId = id;
+      },
+    });
+
+    const nodes = collectNodes(tree);
+    expect(textContent(tree)).toContain("Da comprare");
+    expect(textContent(tree)).toContain("1");
+    expect(textContent(tree)).toContain("Farina integrale");
+    expect(textContent(tree)).toContain("Molino Verde · Tipo 2");
+    expect(textContent(tree)).toContain("Bottega Alfa");
+    expect(textContent(tree)).toContain("2,45 €/kg");
+
+    const checkbox = nodes.find((n) => n.type === "input" && n.props.type === "checkbox");
+    expect(checkbox).toBeDefined();
+    (checkbox!.props.onChange as () => void)();
+    expect(checkedId).toBe("i1");
+
+    const openBtn = nodes.find((n) => n.type === "button" && textContent(n).includes("Farina integrale"));
+    expect(openBtn).toBeDefined();
+    (openBtn!.props.onClick as () => void)();
+    expect(openedId).toBe("i1");
+
+    const dragBtn = nodes.find((n) => n.type === "button" && String(n.props["aria-label"] ?? "").startsWith("Trascina"));
+    expect(dragBtn).toBeUndefined();
+  });
+
+  test("renders store mode missing price action and drag handle when drag props are provided", () => {
+    let priceClickedId = "";
+    const rows: StoreRow[] = [
+      {
+        item: makeItem({ id: "i2", name: "Riso Arborio", brand: null, note: undefined }),
+        price: null,
+        missingPrice: true,
+      },
+    ];
+
+    const tree = NeededSection({
+      rows,
+      emptyMessage: "Niente da comprare qui.",
+      storeMode: true,
+      onCheck: () => {},
+      onOpen: () => {},
+      onPriceClick: (item) => {
+        priceClickedId = item.id;
+      },
+      dragRowProps: () => ({}),
+      dragHandleProps: () => ({ class: "drag-handle" }),
+    });
+
+    const nodes = collectNodes(tree);
+    expect(textContent(tree)).toContain("Ordine percorso");
+
+    const priceBtn = nodes.find((n) => n.type === "button" && n.props["aria-label"] === "Prezzo mancante Riso Arborio");
+    expect(priceBtn).toBeDefined();
+    expect(textContent(priceBtn)).toContain("+ Prezzo");
+    (priceBtn!.props.onClick as () => void)();
+    expect(priceClickedId).toBe("i2");
+
+    const dragBtn = nodes.find((n) => n.type === "button" && n.props["aria-label"] === "Trascina Riso Arborio");
+    expect(dragBtn).toBeDefined();
+  });
+});
+
+describe("WatchlistSection", () => {
+  test("renders amber watchlist cards and highlights items below threshold", () => {
+    let checkedId = "";
+    const rows: WatchRow[] = [
+      {
+        item: makeItem({ id: "w1", name: "Olio extra", state: "watchlist", unit: "l", threshold: 800 }),
+        price: { cents: 690, observedOn: "2026-11-29", offer: true },
+        missingPrice: false,
+        belowThreshold: true,
+      },
+      {
+        item: makeItem({ id: "w2", name: "Caffè macinato", state: "watchlist", unit: "kg", threshold: 1200 }),
+        price: null,
+        missingPrice: true,
+        belowThreshold: false,
+      },
+    ];
+
+    const tree = WatchlistSection({
+      rows,
+      storeMode: true,
+      onCheck: (r) => {
+        checkedId = r.item.id;
+      },
+      onOpen: () => {},
+      onPriceClick: () => {},
+    });
+
+    const nodes = collectNodes(tree);
+    expect(textContent(tree)).toContain("Da tenere d'occhio");
+    expect(textContent(tree)).toContain("Solo se conviene");
+    expect(textContent(tree)).toContain("Sotto soglia!");
+    expect(textContent(tree)).toContain("max 8,00 €/l");
+    expect(textContent(tree)).toContain("6,90 €/l");
+    expect(textContent(tree)).toContain("+ Prezzo");
+
+    const cards = nodes.filter((n) => n.type === "li");
+    expect(String(cards[0]?.props.class)).toContain("item-card--watchlist");
+    expect(String(cards[0]?.props.class)).toContain("is-below");
+
+    const checkBtn = nodes.find((n) => n.type === "button" && n.props.role === "checkbox" && n.props["aria-label"] === "Spunta Olio extra");
+    expect(checkBtn).toBeDefined();
+    (checkBtn!.props.onClick as () => void)();
+    expect(checkedId).toBe("w1");
+  });
+});
+
+describe("RemindersSection", () => {
+  test("renders indigo reminders with drag handle in home mode and without handle in store mode", () => {
+    const rows: HomeRow[] = [
+      {
+        item: makeItem({ id: "r1", name: "Sacchetti compost", state: "reminder", brand: null, note: "Formato grande" }),
+        place: samplePlace,
+        price: null,
+      },
+    ];
+
+    const homeTree = RemindersSection({
+      rows,
+      onCheck: () => {},
+      onOpen: () => {},
+      dragRowProps: () => ({}),
+      dragHandleProps: () => ({ class: "drag-handle" }),
+    });
+    const homeNodes = collectNodes(homeTree);
+    expect(textContent(homeTree)).toContain("Promemoria");
+    expect(textContent(homeTree)).toContain("Bottega Alfa");
+    expect(textContent(homeTree)).toContain("Formato grande");
+    expect(homeNodes.some((n) => n.type === "button" && n.props["aria-label"] === "Trascina Sacchetti compost")).toBe(true);
+
+    const storeTree = RemindersSection({
+      rows: [{ item: rows[0]!.item, place: null, price: null }],
+      storeMode: true,
+      onCheck: () => {},
+      onOpen: () => {},
+    });
+    const storeNodes = collectNodes(storeTree);
+    expect(textContent(storeTree)).toContain("Filtrati per luogo");
+    expect(storeNodes.some((n) => n.type === "button" && String(n.props["aria-label"] ?? "").startsWith("Trascina"))).toBe(false);
+  });
+});
+
+describe("ElsewhereSection", () => {
+  test("returns null when empty and renders collapsible details when populated", () => {
+    expect(ElsewhereSection({ rows: [] })).toBeNull();
+
+    const tree = ElsewhereSection({
+      rows: [{ item: makeItem({ id: "e1", name: "Pane di segale" }), place: samplePlace }],
+    });
+    const nodes = collectNodes(tree);
+    expect(nodes.some((n) => n.type === "details" && String(n.props.class).includes("elsewhere"))).toBe(true);
+    expect(textContent(tree)).toContain("Per altri luoghi");
+    expect(textContent(tree)).toContain("Pane di segale");
+    expect(textContent(tree)).toContain("Bottega Alfa");
+  });
+});
+
+describe("FloatingUndoToast", () => {
+  test("renders floating status toast above quick-add bar and calls onUndo", () => {
+    expect(FloatingUndoToast({ toast: null, onUndo: () => {} })).toBeNull();
+
+    let undone = false;
+    const tree = FloatingUndoToast({
+      toast: { label: "Spuntato: Farina integrale", events: [], at: 1 },
+      onUndo: () => {
+        undone = true;
+      },
+    });
+    const nodes = collectNodes(tree);
+    const status = nodes.find((n) => n.props.role === "status");
+    expect(status).toBeDefined();
+    expect(textContent(status)).toContain("Spuntato: Farina integrale");
+
+    const undoBtn = nodes.find((n) => n.type === "button" && textContent(n).trim() === "Annulla");
+    expect(undoBtn).toBeDefined();
+    (undoBtn!.props.onClick as () => void)();
+    expect(undone).toBe(true);
+  });
+});

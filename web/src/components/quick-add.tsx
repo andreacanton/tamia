@@ -53,14 +53,23 @@ export function submitQuickAdd(store: Store, text: string): string | null {
   }
 }
 
-/** Reactivates a catalog item into "needed" and offers an undo toast. */
+/** Reactivates a catalog item into "needed" (with optional parsed quantity) and offers an undo toast. */
 export function reactivateQuickAddItem(
   store: Store,
   item: Item,
   offer: (label: string, events: DomainEvent[]) => void,
+  text?: string,
 ): string | null {
+  const quantity = text ? parseEntry(text).quantity : null;
+  if (quantity !== null) {
+    const problem = textError("La quantità", quantity);
+    if (problem) return problem;
+  }
   try {
-    const events = store.dispatch({ type: "setState", itemId: item.id, state: "needed" });
+    const events =
+      quantity !== null
+        ? store.dispatch({ type: "editItem", itemId: item.id, fields: { state: "needed", quantity } })
+        : store.dispatch({ type: "setState", itemId: item.id, state: "needed" });
     offer(`${item.name}: ${stateLabel("needed")}`, events);
     return null;
   } catch (err) {
@@ -182,7 +191,7 @@ export function QuickAdd({ store, domain, offer, onOpen }: QuickAddProps) {
 
   function selectMatch(item: Item) {
     if (item.state === "catalog") {
-      const err = reactivateQuickAddItem(store, item, offer);
+      const err = reactivateQuickAddItem(store, item, offer, text);
       if (err) {
         setError(err);
         return;

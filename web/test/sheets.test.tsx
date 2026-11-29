@@ -11,6 +11,7 @@ import {
   saveItemPriceOrAvailability,
 } from "../src/screens/item-sheet.tsx";
 import { previewPrice } from "../src/price-form.ts";
+import { MAX_TEXT } from "../src/limits.ts";
 
 const noopTransport: Transport = {
   push: async () => {},
@@ -223,6 +224,7 @@ describe("ItemSheet", () => {
       tab: "details",
       name: item.name,
       brand: item.brand ?? "",
+      quantity: item.quantity ?? "",
       unit: item.unit,
       state: item.state,
       threshold: "4,00",
@@ -252,6 +254,7 @@ describe("ItemSheet", () => {
       },
       onNameInput: () => {},
       onBrandInput: () => {},
+      onQuantityInput: () => {},
       onUnitChange: () => {},
       onThresholdInput: () => {},
       onPlaceIdChange: () => {},
@@ -325,6 +328,7 @@ describe("ItemSheet", () => {
       tab: "prices",
       name: item.name,
       brand: item.brand ?? "",
+      quantity: item.quantity ?? "",
       unit: item.unit,
       state: item.state,
       threshold: "4,00",
@@ -355,6 +359,7 @@ describe("ItemSheet", () => {
       onStateChange: () => {},
       onNameInput: () => {},
       onBrandInput: () => {},
+      onQuantityInput: () => {},
       onUnitChange: () => {},
       onThresholdInput: () => {},
       onPlaceIdChange: () => {},
@@ -422,6 +427,7 @@ describe("ItemSheet", () => {
       item,
       name: "Olio extra vergine",
       brand: "Colle",
+      quantity: " 2 ",
       unit: "l",
       state: "watchlist",
       threshold: "8,50",
@@ -432,6 +438,7 @@ describe("ItemSheet", () => {
     expect(detailRes.ok).toBe(true);
     const updated = store.getState().domain.items.get(item.id)!;
     expect(updated.name).toBe("Olio extra vergine");
+    expect(updated.quantity).toBe("2");
     expect(updated.state).toBe("watchlist");
     expect(updated.threshold).toBe(850);
 
@@ -439,5 +446,116 @@ describe("ItemSheet", () => {
     const archEvents = archiveItem(store, updated);
     expect(archEvents.length).toBeGreaterThan(0);
     expect(store.getState().domain.items.get(item.id)!.state).toBe("catalog");
+  });
+
+  test("renders Quantità input with MAX_TEXT limit and forwards input changes", () => {
+    const item = makeItem({ quantity: "500g" });
+    let nextQuantity = "";
+
+    const tree = ItemSheetView({
+      item,
+      places: [samplePlace],
+      tab: "details",
+      name: item.name,
+      brand: item.brand ?? "",
+      quantity: item.quantity ?? "",
+      unit: item.unit,
+      state: item.state,
+      threshold: "4,00",
+      placeId: item.placeId ?? "",
+      note: item.note,
+      detailError: null,
+      priceRows: [],
+      pricePlaceId: "p1",
+      priceAmount: "",
+      priceQuantity: "1",
+      priceQuantityUnit: "kg",
+      priceOffer: false,
+      pricePreview: { kind: "none" },
+      priceError: null,
+      unitChanged: false,
+      onTabChange: () => {},
+      onStateChange: () => {},
+      onNameInput: () => {},
+      onBrandInput: () => {},
+      onQuantityInput: (v) => {
+        nextQuantity = v;
+      },
+      onUnitChange: () => {},
+      onThresholdInput: () => {},
+      onPlaceIdChange: () => {},
+      onNoteInput: () => {},
+      onSaveDetails: () => {},
+      onArchive: () => {},
+      onClose: () => {},
+      onSelectPricePlace: () => {},
+      onRemovePricePlace: () => {},
+      onPriceAmountInput: () => {},
+      onPriceQuantityInput: () => {},
+      onPriceQuantityUnitChange: () => {},
+      onPriceOfferChange: () => {},
+      onSavePrice: () => {},
+    });
+
+    const nodes = collectNodes(tree);
+    const qtyInput = nodes.find((n) => n.type === "input" && n.props.name === "quantity");
+    expect(qtyInput).toBeDefined();
+    expect(qtyInput!.props.maxLength).toBe(MAX_TEXT);
+    expect(qtyInput!.props.value).toBe("500g");
+    (qtyInput!.props.onInput as (e: { currentTarget: { value: string } }) => void)({
+      currentTarget: { value: "2" },
+    });
+    expect(nextQuantity).toBe("2");
+  });
+
+  test("saveItemDetails trims non-empty quantity, saves blank as null, and rejects values over MAX_TEXT", async () => {
+    const store = createStore({ clientId: "c1", transport: noopTransport, persistence: createMemoryPersistence() });
+    await store.start();
+    const addEv = store.dispatch({ type: "add", text: "Pane di segale" })[0]!;
+    const itemId = addEv.entityId;
+
+    const trimmedRes = saveItemDetails(store, {
+      item: store.getState().domain.items.get(itemId)!,
+      name: "Pane di segale",
+      brand: "",
+      quantity: "  2 kg  ",
+      unit: "kg",
+      state: "needed",
+      threshold: "",
+      placeId: "",
+      note: "",
+      stalePlaces: [],
+    });
+    expect(trimmedRes.ok).toBe(true);
+    expect(store.getState().domain.items.get(itemId)!.quantity).toBe("2 kg");
+
+    const blankRes = saveItemDetails(store, {
+      item: store.getState().domain.items.get(itemId)!,
+      name: "Pane di segale",
+      brand: "",
+      quantity: "   ",
+      unit: "kg",
+      state: "needed",
+      threshold: "",
+      placeId: "",
+      note: "",
+      stalePlaces: [],
+    });
+    expect(blankRes.ok).toBe(true);
+    expect(store.getState().domain.items.get(itemId)!.quantity).toBeNull();
+
+    const tooLongRes = saveItemDetails(store, {
+      item: store.getState().domain.items.get(itemId)!,
+      name: "Pane di segale",
+      brand: "",
+      quantity: "a".repeat(MAX_TEXT + 1),
+      unit: "kg",
+      state: "needed",
+      threshold: "",
+      placeId: "",
+      note: "",
+      stalePlaces: [],
+    });
+    expect(tooLongRes.ok).toBe(false);
   });
 });

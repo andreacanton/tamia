@@ -41,6 +41,7 @@ export interface SaveDetailsInput {
   item: Item;
   name: string;
   brand: string;
+  quantity: string;
   unit: Unit;
   state: ItemState;
   threshold: string;
@@ -56,7 +57,7 @@ export type SaveDetailsResult =
 /** Validates and dispatches `editItem` (and clears stale prices if unit changed). */
 export function saveItemDetails(
   store: Store,
-  { item, name, brand, unit, state, threshold, placeId, note, stalePlaces }: SaveDetailsInput,
+  { item, name, brand, quantity, unit, state, threshold, placeId, note, stalePlaces }: SaveDetailsInput,
 ): SaveDetailsResult {
   const cents = inputToCents(threshold);
   if (cents === undefined) {
@@ -65,6 +66,7 @@ export function saveItemDetails(
   const problem =
     textError("Il nome", name) ??
     textError("La marca", brand) ??
+    textError("La quantità", quantity) ??
     textError("La nota", note) ??
     centsError("La soglia", cents);
   if (problem) return { ok: false, error: problem };
@@ -78,6 +80,7 @@ export function saveItemDetails(
       fields: {
         name,
         brand: brand.trim() === "" ? null : brand.trim(),
+        quantity: quantity.trim() === "" ? null : quantity.trim(),
         unit,
         state,
         threshold: cents,
@@ -135,6 +138,7 @@ export interface ItemSheetViewProps {
   tab: ItemDetailTab;
   name: string;
   brand: string;
+  quantity: string;
   unit: Unit;
   state: ItemState;
   threshold: string;
@@ -154,6 +158,7 @@ export interface ItemSheetViewProps {
   onStateChange(state: ItemState): void;
   onNameInput(value: string): void;
   onBrandInput(value: string): void;
+  onQuantityInput(value: string): void;
   onUnitChange(unit: Unit): void;
   onThresholdInput(value: string): void;
   onPlaceIdChange(placeId: string): void;
@@ -177,6 +182,7 @@ export function ItemSheetView({
   tab,
   name,
   brand,
+  quantity,
   unit,
   state,
   threshold,
@@ -196,6 +202,7 @@ export function ItemSheetView({
   onStateChange,
   onNameInput,
   onBrandInput,
+  onQuantityInput,
   onUnitChange,
   onThresholdInput,
   onPlaceIdChange,
@@ -336,12 +343,23 @@ export function ItemSheetView({
               </div>
 
               <label class="sheet-field">
-                <span class="sheet-field-label">Nota / Quantità</span>
+                <span class="sheet-field-label">Quantità</span>
+                <input
+                  name="quantity"
+                  placeholder="es. 2, 500g"
+                  maxLength={MAX_TEXT}
+                  value={quantity}
+                  onInput={(e) => onQuantityInput(e.currentTarget.value)}
+                />
+              </label>
+
+              <label class="sheet-field">
+                <span class="sheet-field-label">Nota</span>
                 <textarea
                   name="note"
                   rows={2}
                   maxLength={MAX_TEXT}
-                  placeholder="es. 2 kg..."
+                  placeholder="Facoltativa"
                   value={note}
                   onInput={(e) => onNoteInput(e.currentTarget.value)}
                 />
@@ -557,6 +575,7 @@ export function ItemSheet({ store, item, onClose, onStateChanged }: Props) {
   const [tab, setTab] = useState<ItemDetailTab>("details");
   const [name, setName] = useState(item.name);
   const [brand, setBrand] = useState(item.brand ?? "");
+  const [quantity, setQuantity] = useState(item.quantity ?? "");
   const [unit, setUnit] = useState<Unit>(item.unit);
   const [state, setState] = useState<ItemState>(item.state);
   const [threshold, setThreshold] = useState(centsToInput(item.threshold));
@@ -597,6 +616,7 @@ export function ItemSheet({ store, item, onClose, onStateChanged }: Props) {
       item,
       name,
       brand,
+      quantity,
       unit,
       state,
       threshold,
@@ -670,6 +690,7 @@ export function ItemSheet({ store, item, onClose, onStateChanged }: Props) {
       tab={tab}
       name={name}
       brand={brand}
+      quantity={quantity}
       unit={unit}
       state={state}
       threshold={threshold}
@@ -692,6 +713,10 @@ export function ItemSheet({ store, item, onClose, onStateChanged }: Props) {
         if (detailError) setDetailError(null);
       }}
       onBrandInput={setBrand}
+      onQuantityInput={(v) => {
+        setQuantity(v);
+        if (detailError) setDetailError(null);
+      }}
       onUnitChange={setUnit}
       onThresholdInput={(v) => {
         setThreshold(v);

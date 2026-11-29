@@ -96,6 +96,9 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
       onCheck={(r) => checkHere(r.item)}
       onOpen={openItem}
       onPriceClick={openPrice}
+      onQuantityChange={(item, quantity) =>
+        run(() => store.dispatch({ type: "editItem", itemId: item.id, fields: { quantity } }))
+      }
       dragRowProps={drag.rowProps}
       dragHandleProps={drag.handleProps}
     />

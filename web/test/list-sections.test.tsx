@@ -149,6 +149,105 @@ describe("NeededSection", () => {
     const dragBtn = nodes.find((n) => n.type === "button" && n.props["aria-label"] === "Trascina Riso Arborio");
     expect(dragBtn).toBeDefined();
   });
+
+  test("displays non-null item quantity in home and store mode", () => {
+    const homeTree = NeededSection({
+      rows: [{ item: makeItem({ id: "q1", name: "Latte fresco", quantity: "2" }), place: samplePlace, price: null }],
+      emptyMessage: "Niente da comprare.",
+      onCheck: () => {},
+      onOpen: () => {},
+    });
+    expect(textContent(homeTree)).toContain("2");
+
+    const storeTree = NeededSection({
+      rows: [{ item: makeItem({ id: "q2", name: "Pasta corta", quantity: "500g" }), price: null }],
+      emptyMessage: "Niente da comprare qui.",
+      storeMode: true,
+      onCheck: () => {},
+      onOpen: () => {},
+    });
+    expect(textContent(storeTree)).toContain("500g");
+  });
+
+  test("steps positive integer and null quantities and hides stepper for non-numeric quantities", () => {
+    const changes: Array<{ id: string; quantity: string | null }> = [];
+    const rows: HomeRow[] = [
+      { item: makeItem({ id: "s1", name: "Uova", quantity: null }), place: null, price: null },
+      { item: makeItem({ id: "s2", name: "Yogurt", quantity: "2" }), place: null, price: null },
+      { item: makeItem({ id: "s3", name: "Mele", quantity: "3" }), place: null, price: null },
+      { item: makeItem({ id: "s4", name: "Farro", quantity: "500g" }), place: null, price: null },
+      { item: makeItem({ id: "s5", name: "Sale", quantity: "0" }), place: null, price: null },
+    ];
+
+    const tree = NeededSection({
+      rows,
+      emptyMessage: "Niente da comprare.",
+      onCheck: () => {},
+      onOpen: () => {},
+      onQuantityChange: (item, quantity) => {
+        changes.push({ id: item.id, quantity });
+      },
+    });
+
+    const nodes = collectNodes(tree);
+    const findGroup = (name: string) =>
+      nodes.find((n) => n.type === "div" && n.props.role === "group" && n.props["aria-label"] === `Quantità ${name}`);
+    const findGroupBtn = (name: string, label: string) => {
+      const group = findGroup(name);
+      if (!group) return undefined;
+      return collectNodes(group).find((n) => n.type === "button" && n.props["aria-label"] === label);
+    };
+
+    const eggsDec = findGroupBtn("Uova", "Diminuisci quantità");
+    const eggsInc = findGroupBtn("Uova", "Aumenta quantità");
+    expect(eggsDec).toBeDefined();
+    expect(eggsDec!.props.disabled).toBe(true);
+    expect(eggsInc).toBeDefined();
+    (eggsInc!.props.onClick as () => void)();
+
+    const yogurtDec = findGroupBtn("Yogurt", "Diminuisci quantità");
+    expect(yogurtDec).toBeDefined();
+    expect(yogurtDec!.props.disabled).toBe(false);
+    (yogurtDec!.props.onClick as () => void)();
+
+    const applesDec = findGroupBtn("Mele", "Diminuisci quantità");
+    expect(applesDec).toBeDefined();
+    (applesDec!.props.onClick as () => void)();
+
+    expect(changes).toEqual([
+      { id: "s1", quantity: "2" },
+      { id: "s2", quantity: null },
+      { id: "s3", quantity: "2" },
+    ]);
+
+    expect(findGroup("Farro")).toBeUndefined();
+    expect(textContent(tree)).toContain("500g");
+
+    expect(findGroup("Sale")).toBeUndefined();
+    expect(textContent(tree)).toContain("0");
+  });
+
+  test("stepper button aria-labels omit the item name so button name queries match only the item", () => {
+    const rows: HomeRow[] = [
+      { item: makeItem({ id: "b1", name: "Olio di prova", quantity: null }), place: null, price: null },
+    ];
+    const tree = NeededSection({
+      rows,
+      emptyMessage: "Niente da comprare.",
+      onCheck: () => {},
+      onOpen: () => {},
+      onQuantityChange: () => {},
+    });
+
+    const buttons = collectNodes(tree).filter((n) => n.type === "button");
+    const matchingItemName = buttons.filter((n) => {
+      const label = String(n.props["aria-label"] ?? "");
+      const text = textContent(n);
+      return label.toLowerCase().includes("olio di prova") || text.toLowerCase().includes("olio di prova");
+    });
+    expect(matchingItemName).toHaveLength(1);
+    expect(matchingItemName[0]!.props.class).toBe("item-main name");
+  });
 });
 
 describe("WatchlistSection", () => {

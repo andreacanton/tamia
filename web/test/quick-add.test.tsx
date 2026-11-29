@@ -151,4 +151,53 @@ describe("submitQuickAdd and reactivateQuickAddItem", () => {
     expect(store.getState().domain.items.get(item.id)!.state).toBe("needed");
     expect(offeredLabel).toContain("Biscotti secchi");
   });
+
+  test("reactivates a catalog item with trailing quantity and includes it in undo", async () => {
+    const store = createStore({ clientId: "c1", transport: noopTransport, persistence: createMemoryPersistence() });
+    await store.start();
+
+    store.dispatch({ type: "add", text: "Farina integrale" });
+    const item = [...store.getState().domain.items.values()][0]!;
+    store.dispatch({ type: "setState", itemId: item.id, state: "catalog" });
+
+    let undoEvents: Parameters<typeof store.undo>[0] | null = null;
+    const err = reactivateQuickAddItem(
+      store,
+      store.getState().domain.items.get(item.id)!,
+      (_label, events) => {
+        undoEvents = events;
+      },
+      "Farina integrale 2",
+    );
+    expect(err).toBeNull();
+    const reactivated = store.getState().domain.items.get(item.id)!;
+    expect(reactivated.state).toBe("needed");
+    expect(reactivated.quantity).toBe("2");
+
+    expect(undoEvents).not.toBeNull();
+    store.undo(undoEvents!);
+    const undone = store.getState().domain.items.get(item.id)!;
+    expect(undone.state).toBe("catalog");
+    expect(undone.quantity).toBeNull();
+  });
+
+  test("rejects over-long trailing quantity without changing state and dispatches atomically", async () => {
+    const store = createStore({ clientId: "c1", transport: noopTransport, persistence: createMemoryPersistence() });
+    await store.start();
+
+    store.dispatch({ type: "add", text: "Farina integrale" });
+    const item = [...store.getState().domain.items.values()][0]!;
+    store.dispatch({ type: "setState", itemId: item.id, state: "catalog" });
+
+    const countBefore = store.getState().dispatchCount;
+    const tooLong = `Farina integrale ${"9".repeat(501)}`;
+    const err = reactivateQuickAddItem(store, store.getState().domain.items.get(item.id)!, () => {}, tooLong);
+    expect(err).not.toBeNull();
+    expect(store.getState().domain.items.get(item.id)!.state).toBe("catalog");
+    expect(store.getState().dispatchCount).toBe(countBefore);
+
+    const ok = reactivateQuickAddItem(store, store.getState().domain.items.get(item.id)!, () => {}, "Farina integrale 3");
+    expect(ok).toBeNull();
+    expect(store.getState().dispatchCount).toBe(countBefore + 1);
+  });
 });

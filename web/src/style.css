@@ -1048,6 +1048,68 @@ button.store-price-btn.is-missing-watch {
   border-radius: 9999px;
   background: var(--accent);
 }
+.qty-stepper {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9999px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+button.qty-btn {
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+button.qty-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+button.qty-btn:active:not(:disabled) {
+  transform: scale(0.92);
+}
+button.qty-btn:disabled {
+  color: var(--muted-subtle);
+  opacity: 0.45;
+  cursor: default;
+}
+.qty-value {
+  min-width: 18px;
+  padding: 0 3px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.qty-badge {
+  flex-shrink: 0;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 3px 8px;
+  border-radius: 9999px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
 
 .watch-pills {
   display: flex;

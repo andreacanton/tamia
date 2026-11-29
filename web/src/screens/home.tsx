@@ -60,6 +60,9 @@ export function Home({ store }: { store: Store }) {
           emptyMessage="Tutto preso! Usa la barra in basso per aggiungere articoli."
           onCheck={(r) => run(() => store.dispatch({ type: "check", itemId: r.item.id }), `Spuntato: ${r.item.name}`)}
           onOpen={setSheetItemId}
+          onQuantityChange={(item, quantity) =>
+            run(() => store.dispatch({ type: "editItem", itemId: item.id, fields: { quantity } }))
+          }
         />
 
         <WatchlistSection

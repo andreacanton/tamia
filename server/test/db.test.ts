@@ -31,16 +31,16 @@ describe("migrations", () => {
 describe("upsertUser", () => {
   test("creates a user named after the login, then reuses it", () => {
     const db = openDb(":memory:");
-    const first = upsertUser(db, "marta@example.com", null);
-    expect(first.name).toBe("marta@example.com");
-    const second = upsertUser(db, "marta@example.com", null);
+    const first = upsertUser(db, "alice@example.com", null);
+    expect(first.name).toBe("alice@example.com");
+    const second = upsertUser(db, "alice@example.com", null);
     expect(second.id).toBe(first.id);
     expect(db.query<{ n: number }, []>("SELECT count(*) AS n FROM user").get()!.n).toBe(1);
   });
 
   test("refreshes the name when one is given", () => {
     const db = openDb(":memory:");
-    upsertUser(db, "marta@example.com", null);
-    expect(upsertUser(db, "marta@example.com", "Marta").name).toBe("Marta");
+    upsertUser(db, "alice@example.com", null);
+    expect(upsertUser(db, "alice@example.com", "Alice").name).toBe("Alice");
   });
 });

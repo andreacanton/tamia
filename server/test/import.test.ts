@@ -126,18 +126,18 @@ describe("--apply", () => {
 
   test("refuses an unreviewed file with an unnamed entry", () => {
     run([FIXTURE, "--out", review]);
-    const { code, output } = run(["--apply", review, "--author", "marta@example.com"]);
+    const { code, output } = run(["--apply", review, "--author", "alice@example.com"]);
     expect(code).toBe(1);
     expect(output).toContain("entry 6");
   });
 
   test("creates items, places and prices", () => {
     reviewed();
-    const { code, output } = run(["--apply", review, "--author", "marta@example.com"]);
+    const { code, output } = run(["--apply", review, "--author", "alice@example.com"]);
     expect(code).toBe(0);
     expect(output).toBe("items: 7\nplaces: 3\nprices: 4\npricesSkipped: 0\nmoved: 0");
     const { events, state: s } = state();
-    expect(events.every((e) => e.clientId === "keep-import" && e.author === "marta@example.com")).toBe(true);
+    expect(events.every((e) => e.clientId === "keep-import" && e.author === "alice@example.com")).toBe(true);
     const oil = byName(s, "Olio Zeta");
     expect(oil).toMatchObject({ state: "catalog", unit: "kg" });
     const storeB = [...s.places.values()].find((p) => p.name === "Store B")!;
@@ -151,9 +151,9 @@ describe("--apply", () => {
 
   test("a second apply without --replace is refused", () => {
     reviewed();
-    run(["--apply", review, "--author", "marta@example.com"]);
+    run(["--apply", review, "--author", "alice@example.com"]);
     const before = state().events.length;
-    const { code, output } = run(["--apply", review, "--author", "marta@example.com"]);
+    const { code, output } = run(["--apply", review, "--author", "alice@example.com"]);
     expect(code).toBe(1);
     expect(output).toContain("--replace");
     expect(state().events.length).toBe(before);
@@ -161,12 +161,12 @@ describe("--apply", () => {
 
   test("--replace keeps previous items in the log, moved to catalog", () => {
     reviewed();
-    run(["--apply", review, "--author", "marta@example.com"]);
+    run(["--apply", review, "--author", "alice@example.com"]);
     const before = state().events.length;
     const file = JSON.parse(readFileSync(review, "utf8"));
     file.entries = [{ ...file.entries[2], name: "Pane Theta" }];
     writeFileSync(review, JSON.stringify(file));
-    const { code, output } = run(["--apply", review, "--author", "marta@example.com", "--replace"]);
+    const { code, output } = run(["--apply", review, "--author", "alice@example.com", "--replace"]);
     expect(code).toBe(0);
     expect(output).toContain("moved: 4");
     const { events, state: s } = state();
@@ -179,7 +179,7 @@ describe("--apply", () => {
 
   test("catalog items get exactly one state event and nothing shows in recently checked", () => {
     reviewed();
-    run(["--apply", review, "--author", "marta@example.com"]);
+    run(["--apply", review, "--author", "alice@example.com"]);
     const { events, state: s } = state();
     const oil = byName(s, "Olio Zeta");
     expect(oil.state).toBe("catalog");
@@ -190,16 +190,16 @@ describe("--apply", () => {
   test("a name with a trailing max N is imported, and an existing user keeps their name", () => {
     reviewed();
     const db = openDb(dbPath);
-    upsertUser(db, "marta@example.com", "Marta");
+    upsertUser(db, "alice@example.com", "Alice");
     db.close();
     const file = JSON.parse(readFileSync(review, "utf8"));
     file.entries = [{ ...file.entries[2], name: "Pane Theta max 2" }];
     writeFileSync(review, JSON.stringify(file));
-    const { code } = run(["--apply", review, "--author", "marta@example.com"]);
+    const { code } = run(["--apply", review, "--author", "alice@example.com"]);
     expect(code).toBe(0);
     expect(byName(state().state, "Pane Theta").state).toBe("needed");
     const db2 = openDb(dbPath);
-    expect(upsertUser(db2, "marta@example.com", null).name).toBe("Marta");
+    expect(upsertUser(db2, "alice@example.com", null).name).toBe("Alice");
     db2.close();
   });
 });

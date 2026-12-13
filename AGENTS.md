@@ -4,11 +4,11 @@ This file provides guidance to coding agents working with code in this repositor
 
 ## Status
 
-Released: v0.1.0 (the MVP from the brief linked in the README) runs on the Pi and holds the real list. New work is tracked as GitHub issues. The code is the source of truth for structure, schema and API. The README holds design decisions and their reasons, and operational procedures; update it when a decision changes, but do not mirror code details there.
+Released: v0.1.0 is live. New work is tracked as GitHub issues. The code is the source of truth for structure, schema and API. The README holds design decisions and their reasons, and operational procedures; update it when a decision changes, but do not mirror code details there.
 
 Workflow rules (branches, issues, pull requests, pipeline) are in `CONTRIBUTING.md`: one branch per GitHub issue (small, self-contained changes may skip the issue but still get their own branch and PR), never commit to `main` directly.
 
-Tamia is a self-hosted shared grocery list for two people (Marta and Andrea). Checking an item never deletes it: it only changes its state. It is a sibling of Ciclope (`andrea/ciclope`), with the same stack and infrastructure; when in doubt about a convention, look at how Ciclope does it.
+Tamia is a self-hosted shared grocery list for a small household. Checking an item never deletes it: it only changes its state.
 
 ## Commands
 
@@ -23,7 +23,7 @@ bun run db:migrate     # apply pending migrations to DATABASE_PATH
 bun run import <export.json>   # Keep import, first pass: writes data/keep-review.json, prints counts only
 bun run import --apply data/keep-review.json --author <login> [--replace]   # second pass, needs DATABASE_PATH
 bun run test:e2e       # Playwright end-to-end test (builds web, temp DB, free port)
-scripts/update.sh      # on the Pi: pull latest GHCR image and recreate container if image ID changed
+scripts/update.sh      # unattended update: pull latest GHCR image and recreate container if image ID changed
 docker compose pull && docker compose up -d   # pull the GHCR image and run it (host network)
 ```
 
@@ -38,9 +38,9 @@ The server needs `DATABASE_PATH` (required); `PORT` defaults to 3200 and `DEV_US
 - **Event log is the only stored state**: every field change is an `event` row; items, places, prices and routes are derived by `domain` (`project`), never stored in their own tables. Event shapes and validation are in `domain/src/model.ts`. Undo, "recently checked" and sync are built on the log. Conflicts are per-field last-write-wins by the client timestamp, ties broken by `client_id`. Amounts are integer euro cents per unit.
 - **Client store**: screens read views and dispatch intents to one store module (`web/src/store/`); persistence and transport are swappable behind it (memory/HTTP, IndexedDB/SSE).
 - **Prices**: one row per item × place, latest unit price only (€/kg, €/l or €/piece), no history.
-- **Identity is delegated to Tailscale**, exactly as in Ciclope: no passwords or login screens, users auto-created from the identity headers, server bound to `127.0.0.1` only, `DEV_USER` in development only, cross-site writes refused.
+- **Identity is delegated to Tailscale**: no passwords or login screens, users auto-created from the identity headers, server bound to `127.0.0.1` only, `DEV_USER` in development only, cross-site writes refused.
 - **Privacy constraints**: no telemetry or external calls. The DB is a SQLite file under `data/`.
 - **Real data stays out of git**: the Keep note export lives in `data/` (gitignored). Issues, commits and tests use invented items and store names, never the real note's content. Scripts reading the export print counts only.
-- **Deployment target**: the same Raspberry Pi as Ciclope, behind `tailscale serve --https=8444` (the server listens on `127.0.0.1:3200`), so the PWA origin stays separate from Ciclope's 8443.
+- **Deployment**: Docker with host networking, server listening on `127.0.0.1:3200`, exposed on its own HTTPS origin via `tailscale serve`.
 
 New open design choices are `type/decision` issues: do not decide them in code before the issue is closed and the README updated.

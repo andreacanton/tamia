@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { createApp } from "../src/app.ts";
 import { openDb } from "../src/db/index.ts";
 
-const MARTA = { "Tailscale-User-Login": "marta@example.com", "Tailscale-User-Name": "Marta" };
+const ALICE = { "Tailscale-User-Login": "alice@example.com", "Tailscale-User-Name": "Alice" };
 
 function distDir(): string {
   const dir = mkdtempSync(join(tmpdir(), "tamia-dist-"));
@@ -26,10 +26,10 @@ beforeEach(() => {
 describe("GET /api/me", () => {
   test("returns the Tailscale user and creates it only once", async () => {
     const app = createApp({ db });
-    const first = await app.request("/api/me", { headers: MARTA });
+    const first = await app.request("/api/me", { headers: ALICE });
     expect(first.status).toBe(200);
-    expect(await first.json()).toMatchObject({ login: "marta@example.com", name: "Marta" });
-    expect((await app.request("/api/me", { headers: MARTA })).status).toBe(200);
+    expect(await first.json()).toMatchObject({ login: "alice@example.com", name: "Alice" });
+    expect((await app.request("/api/me", { headers: ALICE })).status).toBe(200);
     expect(userCount()).toBe(1);
   });
 
@@ -50,7 +50,7 @@ describe("cross-site check", () => {
   test("a write marked cross-site is refused", async () => {
     const res = await createApp({ db }).request("/api/me", {
       method: "POST",
-      headers: { ...MARTA, "Sec-Fetch-Site": "cross-site" },
+      headers: { ...ALICE, "Sec-Fetch-Site": "cross-site" },
     });
     expect(res.status).toBe(403);
   });
@@ -58,13 +58,13 @@ describe("cross-site check", () => {
   test("a same-origin write passes the check", async () => {
     const res = await createApp({ db }).request("/api/me", {
       method: "POST",
-      headers: { ...MARTA, "Sec-Fetch-Site": "same-origin" },
+      headers: { ...ALICE, "Sec-Fetch-Site": "same-origin" },
     });
     expect(res.status).toBe(404);
   });
 
   test("a cross-site read is not blocked", async () => {
-    const res = await createApp({ db }).request("/api/me", { headers: { ...MARTA, "Sec-Fetch-Site": "cross-site" } });
+    const res = await createApp({ db }).request("/api/me", { headers: { ...ALICE, "Sec-Fetch-Site": "cross-site" } });
     expect(res.status).toBe(200);
   });
 });
@@ -85,7 +85,7 @@ describe("static client", () => {
   });
 
   test("unknown /api paths answer JSON 404", async () => {
-    const res = await createApp({ db, staticRoot }).request("/api/unknown", { headers: MARTA });
+    const res = await createApp({ db, staticRoot }).request("/api/unknown", { headers: ALICE });
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: "not found" });
   });
@@ -93,6 +93,6 @@ describe("static client", () => {
   test("a missing dist does not break the API", async () => {
     const app = createApp({ db, staticRoot: join(tmpdir(), "tamia-no-such-dist") });
     expect((await app.request("/")).status).toBe(404);
-    expect((await app.request("/api/me", { headers: MARTA })).status).toBe(200);
+    expect((await app.request("/api/me", { headers: ALICE })).status).toBe(200);
   });
 });

@@ -12,8 +12,8 @@ const stub = (fn: () => Promise<Response>) => {
 
 describe("api.me", () => {
   test("returns the parsed identity", async () => {
-    stub(async () => Response.json({ login: "marta@example.com", name: "Marta" }));
-    expect(await api.me()).toEqual({ login: "marta@example.com", name: "Marta" });
+    stub(async () => Response.json({ login: "alice@example.com", name: "Alice" }));
+    expect(await api.me()).toEqual({ login: "alice@example.com", name: "Alice" });
   });
 
   test("throws ApiError with the status on an error response", async () => {

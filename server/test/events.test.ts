@@ -6,8 +6,8 @@ import { openDb } from "../src/db/index.ts";
 import { loadMigrations, migrate } from "../src/db/migrate.ts";
 import { createHub } from "../src/hub.ts";
 
-const MARTA = { "Tailscale-User-Login": "marta@example.com" };
-const ANDREA = { "Tailscale-User-Login": "andrea@example.com" };
+const ALICE = { "Tailscale-User-Login": "alice@example.com" };
+const BOB = { "Tailscale-User-Login": "bob@example.com" };
 
 let db: Database;
 let app: ReturnType<typeof createApp>;
@@ -28,7 +28,7 @@ const ev = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const post = (events: unknown[], headers: Record<string, string> = MARTA, extra: Record<string, unknown> = {}) =>
+const post = (events: unknown[], headers: Record<string, string> = ALICE, extra: Record<string, unknown> = {}) =>
   app.request("/api/events", {
     method: "POST",
     headers: { ...headers, "Content-Type": "application/json" },
@@ -44,7 +44,7 @@ describe("migration 002", () => {
   test("a version 1 database keeps its users", () => {
     const old = new Sqlite(":memory:", { strict: true });
     migrate(old, loadMigrations().slice(0, 1));
-    old.run("INSERT INTO user (tailscale_login, name) VALUES ('marta@example.com', 'Marta')");
+    old.run("INSERT INTO user (tailscale_login, name) VALUES ('alice@example.com', 'Alice')");
     expect(migrate(old)).toBe(1);
     expect(old.query<{ user_version: number }, []>("PRAGMA user_version").get()!.user_version).toBe(2);
     expect(old.query<{ n: number }, []>("SELECT count(*) AS n FROM user").get()!.n).toBe(1);
@@ -81,22 +81,22 @@ describe("POST /api/events", () => {
   });
 
   test("the author comes from the identity, not from the body", async () => {
-    await post([ev({ author: "andrea@example.com" })], MARTA);
-    await post([ev()], ANDREA);
-    const res = await app.request("/api/events", { headers: MARTA });
+    await post([ev({ author: "bob@example.com" })], ALICE);
+    await post([ev()], BOB);
+    const res = await app.request("/api/events", { headers: ALICE });
     const { events } = (await res.json()) as { events: { author: string }[] };
-    expect(events.map((e) => e.author)).toEqual(["marta@example.com", "andrea@example.com"]);
+    expect(events.map((e) => e.author)).toEqual(["alice@example.com", "bob@example.com"]);
   });
 
   test("a cross-site post is refused", async () => {
-    const res = await post([ev()], { ...MARTA, "Sec-Fetch-Site": "cross-site" });
+    const res = await post([ev()], { ...ALICE, "Sec-Fetch-Site": "cross-site" });
     expect(res.status).toBe(403);
     expect(count()).toBe(0);
   });
 
   test("prev survives a round trip, including null", async () => {
     await post([ev({ field: "brand", value: "Fresco", prev: null }), ev({ field: "note", value: "x" })]);
-    const { events } = (await (await app.request("/api/events", { headers: MARTA })).json()) as {
+    const { events } = (await (await app.request("/api/events", { headers: ALICE })).json()) as {
       events: Record<string, unknown>[];
     };
     expect(events[0]).toMatchObject({ value: "Fresco", prev: null, seq: 1 });
@@ -108,7 +108,7 @@ describe("GET /api/events", () => {
   test("returns events after a seq, in order, and pages with more", async () => {
     await post(Array.from({ length: 5 }, () => ev()));
     const get = async (q: string) =>
-      (await (await app.request(`/api/events?${q}`, { headers: MARTA })).json()) as {
+      (await (await app.request(`/api/events?${q}`, { headers: ALICE })).json()) as {
         events: { seq: number }[];
         seq: number;
         more: boolean;
@@ -152,21 +152,21 @@ describe("GET /api/stream", () => {
 
   test("sends the backlog, then events posted by another user", async () => {
     await post([ev({ id: "old" })]);
-    const res = await app.request("/api/stream", { headers: ANDREA });
+    const res = await app.request("/api/stream", { headers: BOB });
     expect(res.headers.get("content-type")).toContain("text/event-stream");
     const reading = frames(res, 2);
-    await post([ev({ id: "new" })], MARTA);
+    await post([ev({ id: "new" })], ALICE);
     const got = await reading;
     expect(got.map((f) => [f.event, f.id])).toEqual([
       ["events", "1"],
       ["events", "2"],
     ]);
-    expect(JSON.parse(got[1]!.data!)).toMatchObject([{ id: "new", seq: 2, author: "marta@example.com" }]);
+    expect(JSON.parse(got[1]!.data!)).toMatchObject([{ id: "new", seq: 2, author: "alice@example.com" }]);
   });
 
   test("Last-Event-ID resumes without gaps", async () => {
     await post([ev(), ev(), ev()]);
-    const res = await app.request("/api/stream", { headers: { ...MARTA, "Last-Event-ID": "1" } });
+    const res = await app.request("/api/stream", { headers: { ...ALICE, "Last-Event-ID": "1" } });
     const [frame] = await frames(res, 1);
     expect(frame!.id).toBe("3");
     expect((JSON.parse(frame!.data!) as { seq: number }[]).map((e) => e.seq)).toEqual([2, 3]);
@@ -174,7 +174,7 @@ describe("GET /api/stream", () => {
 
   test("?after= works like Last-Event-ID", async () => {
     await post([ev(), ev()]);
-    const res = await app.request("/api/stream?after=1", { headers: MARTA });
+    const res = await app.request("/api/stream?after=1", { headers: ALICE });
     const [frame] = await frames(res, 1);
     expect(frame!.id).toBe("2");
   });

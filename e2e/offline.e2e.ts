@@ -6,7 +6,7 @@ async function userPage(browser: Browser, baseURL: string, login: string) {
 }
 
 test("a check made in one context appears in the other within 3 s", async ({ browser, baseURL }) => {
-  const a = await userPage(browser, baseURL!, "marta@example.com");
+  const a = await userPage(browser, baseURL!, "alice@example.com");
   const b = await userPage(browser, baseURL!, "luca@example.com");
   await a.page.goto("/");
   await b.page.goto("/");
@@ -24,7 +24,7 @@ test("a check made in one context appears in the other within 3 s", async ({ bro
 });
 
 test("offline, the app reloads from the service worker, checks apply at once and sync when back online", async ({ browser, baseURL }) => {
-  const a = await userPage(browser, baseURL!, "marta@example.com");
+  const a = await userPage(browser, baseURL!, "alice@example.com");
   const b = await userPage(browser, baseURL!, "luca@example.com");
   await a.page.goto("/");
   await b.page.goto("/");

@@ -23,15 +23,15 @@ describe("loadConfig", () => {
   });
 
   test("DEV_USER is accepted in development", () => {
-    expect(loadConfig({ ...base, DEV_USER: "marta@example.com" }).devUser).toBe("marta@example.com");
+    expect(loadConfig({ ...base, DEV_USER: "alice@example.com" }).devUser).toBe("alice@example.com");
   });
 
   test("DEV_USER that is not a valid login is refused", () => {
-    expect(() => loadConfig({ ...base, DEV_USER: "Marta Rossi" })).toThrow(/DEV_USER/);
+    expect(() => loadConfig({ ...base, DEV_USER: "Alice Rossi" })).toThrow(/DEV_USER/);
   });
 
   test("DEV_USER is refused in production", () => {
-    const env = { ...base, DEV_USER: "marta@example.com", NODE_ENV: "production" };
+    const env = { ...base, DEV_USER: "alice@example.com", NODE_ENV: "production" };
     expect(() => loadConfig(env)).toThrow(/DEV_USER/);
     expect(loadConfig({ ...base, NODE_ENV: "production" }).devUser).toBeUndefined();
   });

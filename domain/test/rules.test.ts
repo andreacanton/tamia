@@ -5,6 +5,7 @@ import {
   MAX_CENTS,
   MAX_TEXT,
   applyEvents,
+  bestPrice,
   comparePlaces,
   homeView,
   linkedPlaces,
@@ -729,6 +730,46 @@ describe("reminder order", () => {
 });
 
 describe("views", () => {
+  test("bestPrice returns the lowest price across places and ignores preferred place", () => {
+    let state = seed(
+      { type: "addPlace", name: "Store A", kind: "store" },
+      { type: "addPlace", name: "Store B", kind: "store" },
+      { type: "addPlace", name: "Store C", kind: "store" },
+      { type: "add", text: "Farina max 5 €/kg" },
+    );
+    const [a, b, c, item] = [
+      placeId(state, "Store A"),
+      placeId(state, "Store B"),
+      placeId(state, "Store C"),
+      itemId(state, "Farina"),
+    ] as [string, string, string, string];
+    const price = (placeId: string, amountCents: number, observedOn = "2026-01-01", offer = false) =>
+      ({ type: "setPrice", itemId: item, placeId, amountCents, quantity: 1, quantityUnit: "kg", offer, observedOn }) as const;
+
+    expect(bestPrice(state, item)).toBeNull();
+    state = run(state, { type: "setAvailable", itemId: item, placeId: a, available: true }).state;
+    expect(bestPrice(state, item)).toBeNull();
+
+    state = run(state, price(a, 240, "2026-01-01", false)).state;
+    state = run(state, price(b, 210, "2026-01-02", true)).state;
+    expect(bestPrice(state, item)).toEqual({
+      place: state.places.get(b)!,
+      price: { cents: 210, observedOn: "2026-01-02", offer: true },
+    });
+
+    // Ties break deterministically by state.places iteration order (Store B before Store C).
+    state = run(state, price(c, 210, "2026-01-03", false)).state;
+    expect(bestPrice(state, item)).toEqual({
+      place: state.places.get(b)!,
+      price: { cents: 210, observedOn: "2026-01-02", offer: true },
+    });
+
+    // Setting a preferred place does not affect bestPrice, while suggestedPlace still prefers it.
+    state = run(state, { type: "editItem", itemId: item, fields: { placeId: a } }).state;
+    expect(bestPrice(state, item)!.place.id).toBe(b);
+    expect(suggestedPlace(state, item)!.id).toBe(a);
+  });
+
   test("suggestedPlace picks the lowest price unless a place is preferred", () => {
     let state = seed({ type: "addPlace", name: "Store A", kind: "store" }, { type: "addPlace", name: "Store B", kind: "store" }, { type: "add", text: "Farina max 5 €/kg" });
     const [a, b, item] = [placeId(state, "Store A"), placeId(state, "Store B"), itemId(state, "Farina")] as [string, string, string];

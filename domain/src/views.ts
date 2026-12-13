@@ -14,22 +14,31 @@ export function linkedPlaces(state: DomainState, itemId: string): Place[] {
     .sort(compareByName);
 }
 
+export interface BestPrice {
+  place: Place;
+  price: PriceValue;
+}
+
+/** Lowest recorded unit price for an item across all places, or null if none. */
+export function bestPrice(state: DomainState, itemId: string): BestPrice | null {
+  let best: BestPrice | null = null;
+  for (const place of state.places.values()) {
+    const price = state.prices.get(priceKey(itemId, place.id));
+    if (price && (!best || price.cents < best.price.cents)) {
+      best = { place, price };
+    }
+  }
+  return best;
+}
+
 /** Preferred place if set, else the place with the lowest price, else the first available place by name, else null. */
 export function suggestedPlace(state: DomainState, itemId: string): Place | null {
   const item = state.items.get(itemId);
   if (!item) return null;
   const preferred = item.placeId ? state.places.get(item.placeId) : undefined;
   if (preferred) return preferred;
-  let best: Place | null = null;
-  let bestCents = Infinity;
-  for (const place of state.places.values()) {
-    const price = state.prices.get(priceKey(itemId, place.id));
-    if (price && price.cents < bestCents) {
-      best = place;
-      bestCents = price.cents;
-    }
-  }
-  if (best) return best;
+  const best = bestPrice(state, itemId);
+  if (best) return best.place;
   return linkedPlaces(state, itemId).find((p) => state.available.has(priceKey(itemId, p.id))) ?? null;
 }
 

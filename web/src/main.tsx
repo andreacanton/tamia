@@ -2,7 +2,6 @@
 import { comparePlaces, recentlyChecked } from "@tamia/domain";
 import { render } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
-import { api, type Me } from "./api.ts";
 import { AppHeader } from "./components/app-header.tsx";
 import { ChevronLeftIcon } from "./components/icons.tsx";
 import { RECENT_LIMIT, RecentlyCheckedSheet } from "./components/recently-checked-sheet.tsx";
@@ -21,6 +20,11 @@ import {
   type Store,
 } from "./store/index.ts";
 import "./style.css";
+
+interface Me {
+  login: string;
+  name: string | null;
+}
 
 const store = createStore({
   clientId: loadClientId(),
@@ -82,7 +86,12 @@ function App() {
 
   useEffect(() => registerServiceWorker((apply) => setUpdate(() => apply)), []);
   useEffect(() => {
-    api.me().then(setMe, () => undefined);
+    fetch("/api/me")
+      .then((res) => (res.ok ? (res.json() as Promise<Me>) : null))
+      .then((data) => {
+        if (data) setMe(data);
+      })
+      .catch(() => undefined);
   }, []);
 
   return (

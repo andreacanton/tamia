@@ -2,8 +2,8 @@
 Description=Check for a Tamia update every 10 minutes
 
 [Timer]
-# A run with nothing new only does a git fetch; a oneshot service never overlaps
-# with itself, so a slow build delays the next run.
+# A run with nothing new only checks the registry manifest; a oneshot service never
+# overlaps with itself, so a slow pull delays the next run.
 OnCalendar=*:0/10
 # Run at the next boot if the Pi was off at the scheduled time.
 Persistent=true

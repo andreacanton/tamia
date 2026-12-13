@@ -194,7 +194,7 @@ The Pi runs Tamia only in Docker, and the image already contains the import code
 3. Edit `~/tamia/data/keep-review.json` on the host, as in step 2 above.
 4. `docker compose exec tamia bun server/src/import/index.ts --apply /data/keep-review.json --author <tailscale-login>`
 
-The running server notices the new events within about 5 seconds and wakes the open clients. Do not run `bun install` in the Pi clone: it makes the clone dirty and `scripts/update.sh` refuses to update a dirty clone. Delete the export and review files from `data/` when done.
+The running server notices the new events within about 5 seconds and wakes the open clients. Delete the export and review files from `data/` when done.
 
 The script never prints note contents. The real export never enters git (see `CONTRIBUTING.md`). A one-off step outside the app is considered only if too many lines stay unparsed on the real export.
 
@@ -226,20 +226,20 @@ Bun, SQLite, PWA, accessed over Tailscale.
 
 ## Status
 
-Pre-MVP. The design is settled. The server and PWA skeleton exists (Bun + Hono + SQLite, Vite + Preact, the pure `domain/` module), with the CI pipeline and the automatic deploy on the Pi; the features themselves are not built yet. Work is tracked as Forgejo issues.
+Pre-MVP. The design is settled. The server and PWA skeleton exists (Bun + Hono + SQLite, Vite + Preact, the pure `domain/` module), with the CI pipeline and the automatic deploy on the Pi; the features themselves are not built yet. Work is tracked as GitHub issues.
 
 ## Running on the Pi
 
-Tamia runs in Docker on the same Raspberry Pi as Ciclope. The image is built on the Pi from the clone (no registry, no secrets). First-time steps:
+Tamia runs in Docker on the same Raspberry Pi as Ciclope. `docker-compose.yml` uses `image: ${TAMIA_IMAGE:-ghcr.io/andreacanton/tamia:latest}`: the image is built in GitHub Actions and published to GHCR as a public image, so no credentials and no on-device Docker build are needed on the Pi. First-time steps:
 
-1. Clone the repository to `~/tamia`.
+1. Clone the repository (`https://github.com/andreacanton/tamia`) to `~/tamia`.
 2. Create `.env` from `.env.example`: set `PORT=3200`, and do **not** set `DEV_USER` (the container refuses to start with it). Optionally set `DATA_DIR` for the host folder of the database (default `./data`); it must be writable by uid 1000, the container's `bun` user.
-3. Build and start: `docker compose up -d --build`. The container uses host networking and publishes no port; the server listens on `127.0.0.1:3200` only.
+3. Pull and start: `docker compose pull && docker compose up -d`. The container uses host networking and publishes no port; the server listens on `127.0.0.1:3200` only.
 4. Expose it on its own origin: `tailscale serve --bg --https=8444 http://127.0.0.1:3200`, then check with `tailscale serve status`.
 
 ## Updating
 
-The CI pipeline (`.forgejo/workflows/ci.yml`) tests every commit. After a merge to `main`, the Pi updates itself: a systemd user timer runs `scripts/update.sh` every 10 minutes. The script fast-forwards the clone to `origin/main` and, only if the commit differs from the one recorded in `$DATA_DIR/.update-applied`, runs `docker compose up -d --build`, waits for the container to be healthy and records the commit. A failed run leaves the record unchanged, so the next run retries. The clone must stay clean.
+The CI pipeline (`.github/workflows/ci.yml`) tests every commit and, on push to `main`, builds and pushes `ghcr.io/andreacanton/tamia:latest` and `ghcr.io/andreacanton/tamia:sha-<short>`. On the Pi, a systemd user timer runs `scripts/update.sh` every 10 minutes: it runs `docker compose pull` and, only when the image ID differs from the one recorded in `$DATA_DIR/.update-applied`, recreates the container, waits for it to be healthy and records the healthy image ID. A failed run leaves the record unchanged, so the next run retries.
 
 Install the timer once:
 
@@ -254,4 +254,4 @@ loginctl enable-linger "$USER"   # keeps user timers running without a login ses
 
 Logs: `journalctl --user -u tamia-update`. Next run: `systemctl --user list-timers tamia-update.timer`.
 
-Rollback: stop the timer (`systemctl --user stop tamia-update.timer`), check out an older commit in `~/tamia` (`git checkout <commit>`), run `docker compose up -d --build`. To resume, `git checkout main` and start the timer again.
+Rollback: pin `TAMIA_IMAGE=ghcr.io/andreacanton/tamia:sha-<short>` in `.env` and run `docker compose pull && docker compose up -d`. When ready to track `latest` again, remove the `TAMIA_IMAGE` override from `.env` and run `docker compose pull && docker compose up -d` (or wait for the next timer run).

@@ -1,18 +1,17 @@
 #!/usr/bin/env bash
-# Unattended update of a Tamia deployment: fast-forward the git clone to origin/main
-# and, only if the commit differs from the last one applied, build the image on this
-# machine and recreate the container. Meant for a systemd user timer; prints commits,
-# paths and outcomes only (never database content).
+# Unattended update of a Tamia deployment: pull the pre-built image from GHCR and,
+# only if the image ID differs from the last one applied (or from the running
+# container), recreate the container. Meant for a systemd user timer; prints image
+# IDs, paths and outcomes only (never database content).
 #
 # Environment (optional, usually from .env.update):
 #   DATA_DIR        host data folder                 (default: DATA_DIR in .env, else ./data)
 #   HEALTH_TRIES    health checks, 5 s apart         (default: 24, past several 30 s probes)
-# What counts as "up to date" is the commit recorded in $DATA_DIR/.update-applied after
-# the last healthy update, so a run that failed halfway is retried on the next one.
-# The clone must be clean: a local edit to a tracked file makes the fast-forward fail.
+#   TAMIA_IMAGE     image reference to pull          (default: TAMIA_IMAGE in .env, else ghcr.io/andreacanton/tamia:latest)
+# What counts as "up to date" is the image ID recorded in $DATA_DIR/.update-applied
+# after the last healthy update matching both the pulled image and the running
+# container, so a run that failed halfway is retried on the next one.
 set -euo pipefail
-# No strict umask here: git checks out the files the image is built from, and they must
-# stay readable by the container's user.
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$script_dir/.."
@@ -26,19 +25,29 @@ if [[ -z "${DATA_DIR:-}" && -f .env ]]; then
 fi
 DATA_DIR="${DATA_DIR:-./data}"
 
-applied_file="$DATA_DIR/.update-applied"
-git fetch --quiet origin
-git merge --ff-only --quiet origin/main
-commit="$(git rev-parse HEAD)"
-commit_applied="$(cat "$applied_file" 2>/dev/null || true)"
+if [[ -z "${TAMIA_IMAGE:-}" && -f .env ]]; then
+  TAMIA_IMAGE="$(sed -n 's/^TAMIA_IMAGE=//p' .env | tail -n 1)"
+fi
+image="${TAMIA_IMAGE:-ghcr.io/andreacanton/tamia:latest}"
 
-if [[ "$commit_applied" == "$commit" ]]; then
-  echo "up to date: commit $commit"
+applied_file="$DATA_DIR/.update-applied"
+docker compose pull --quiet >/dev/null
+image_id="$(docker image inspect --format '{{.Id}}' "$image")"
+
+cid="$(docker compose ps -q tamia)"
+running_id=""
+if [[ -n "$cid" ]]; then
+  running_id="$(docker inspect --format '{{.Image}}' "$cid" 2>/dev/null || true)"
+fi
+applied_id="$(cat "$applied_file" 2>/dev/null || true)"
+
+if [[ "$applied_id" == "$image_id" && "$running_id" == "$image_id" ]]; then
+  echo "up to date: image $image_id"
   exit 0
 fi
 
-echo "updating: commit ${commit_applied:-none} -> $commit"
-docker compose up -d --build >/dev/null
+echo "updating: image ${applied_id:-none} -> $image_id"
+docker compose up -d --no-build >/dev/null
 
 cid="$(docker compose ps -q tamia)"
 health=""
@@ -46,8 +55,8 @@ for ((i = 1; i <= HEALTH_TRIES; i++)); do
   health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$cid")"
   if [[ "$health" == "healthy" ]]; then
     mkdir -p "$DATA_DIR"
-    echo "$commit" > "$applied_file"
-    echo "update done: container healthy (commit $commit)"
+    echo "$image_id" > "$applied_file"
+    echo "update done: container healthy (image $image_id)"
     exit 0
   fi
   ((i < HEALTH_TRIES)) && sleep 5

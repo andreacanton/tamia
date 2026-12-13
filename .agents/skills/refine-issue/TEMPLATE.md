@@ -1,6 +1,6 @@
 # Issue structure
 
-Extends the templates in `.forgejo/issue_template/`. Sections marked *(optional)* are omitted when empty; the others are always present.
+Extends the templates in `.github/ISSUE_TEMPLATE/`. Sections marked *(optional)* are omitted when empty; the others are always present.
 
 ```markdown
 ## Goal

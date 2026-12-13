@@ -29,7 +29,7 @@ event ids are monotonic, use them to break ties on at
 
 - **State:** `[ ]` open, `[x]` done (the commit sha at the end of the line), `[!]` blocked (a short reason at the end of the line).
 - **Task line:** `id title | files | criteria | agent`. Use `general` for tasks that run commands or write files; `explore` only for read-only work. Do not set a model unless the user asks for one.
-- **Pull request and assignment:** `pr: <number>` is the draft opened right after the plan is approved and before the first task; at the same time assign the issue to the current user (`fj auth status`). At wrap-up update the body with `fj pr edit` and make it ready with `fj pr ready`.
+- **Pull request and assignment:** `pr: <number>` is the draft opened right after the plan is approved and before the first task; at the same time assign the issue to the current user (`gh issue edit <n> --add-assignee @me`). At wrap-up update the body with `gh pr edit` and make it ready with `gh pr ready`.
 - **The current phase** is the first section that still has `[ ]` lines: tasks, then simplification, then review. When everything is closed, move to wrap-up.
 - **Review findings:** `R<n> severity file:line description`. Only **high** severity findings have a checkbox and get fixed; medium and low ones stay as plain lines and go into the final summary.
 - **Notes:** one line per discovered fact that later tasks need. Not a diary.

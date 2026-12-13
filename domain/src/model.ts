@@ -118,11 +118,12 @@ export type DomainEvent = {
   seq?: number;
 } & { [E in Entity]: EventOf<E> }[Entity];
 
-const MAX_TEXT = 500;
+export const MAX_TEXT = 500;
+export const MAX_CENTS = 100_000_000;
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isText = (v: unknown, min = 0): v is string => typeof v === "string" && v.length >= min && v.length <= MAX_TEXT;
 const isId = (v: unknown): v is string => typeof v === "string" && v.length >= 1 && v.length <= 100;
-const isCents = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 100_000_000;
+const isCents = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_CENTS;
 const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const oneOf = <T extends string>(list: readonly T[]) => (v: unknown): v is T => list.includes(v as T);
 const nullable = (check: (v: unknown) => boolean) => (v: unknown) => v === null || check(v);

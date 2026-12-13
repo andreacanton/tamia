@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import {
   DomainError,
   DomainState,
+  MAX_CENTS,
+  MAX_TEXT,
   applyEvents,
   comparePlaces,
   homeView,
@@ -19,6 +21,7 @@ import {
   thresholdFor,
   quantityUnitsFor,
   unitPrice,
+  validateEvent,
   type DomainEvent,
   type Intent,
 } from "../src/index.ts";
@@ -379,6 +382,137 @@ describe("plan", () => {
       { id: "p5", name: "angolo", favorite: true },
     ];
     expect([...places].sort(comparePlaces).map((p) => p.name)).toEqual(["angolo", "Èlite", "mercato", "bottega", "Emporio"]);
+  });
+
+  test("enforces text and euro-cent limits across intents and emits only valid events at boundaries", () => {
+    expect(MAX_TEXT).toBe(500);
+    expect(MAX_CENTS).toBe(100_000_000);
+
+    const expectAllValid = (events: DomainEvent[]) => {
+      expect(events.length).toBeGreaterThan(0);
+      for (const e of events) expect("event" in validateEvent(e)).toBe(true);
+    };
+
+    const expectRejectsWithoutEmitting = (state: DomainState, intent: Intent) => {
+      let ids = 0;
+      expect(() =>
+        plan(state, intent, {
+          now: 5000,
+          clientId: "phone-a",
+          newId: () => `never-${++ids}`,
+        }),
+      ).toThrow(DomainError);
+      expect(ids).toBe(0);
+    };
+
+    const maxName = "a".repeat(MAX_TEXT);
+    const overName = "a".repeat(MAX_TEXT + 1);
+    const maxQty = "1" + "0".repeat(MAX_TEXT - 1);
+    const overQty = "1" + "0".repeat(MAX_TEXT);
+
+    // add: boundary-valid name, threshold and quantity
+    const added = run(DomainState.empty, { type: "add", text: `${maxName} ${maxQty} max ${MAX_CENTS / 100} €/kg` }, 10);
+    expectAllValid(added.events);
+    const id = itemId(added.state, maxName);
+
+    // add: over-limit name, threshold and quantity
+    expectRejectsWithoutEmitting(DomainState.empty, { type: "add", text: overName });
+    expectRejectsWithoutEmitting(DomainState.empty, { type: "add", text: `Farina max ${MAX_CENTS / 100 + 1} €/kg` });
+    expectRejectsWithoutEmitting(DomainState.empty, { type: "add", text: "Farina max 1000000.01 €/kg" });
+    expectRejectsWithoutEmitting(DomainState.empty, { type: "add", text: `Farina ${overQty}` });
+
+    // add: appended note on existing item with mismatched threshold unit
+    const suffix = "; max 12 €/l";
+    const exactNote = "n".repeat(MAX_TEXT - suffix.length);
+    const withExactNote = run(added.state, { type: "editItem", itemId: id, fields: { note: exactNote } }, 20).state;
+    const appendedExact = run(withExactNote, { type: "add", text: `${maxName} max 12 €/l` }, 30);
+    expectAllValid(appendedExact.events);
+    expect(appendedExact.state.items.get(id)!.note.length).toBe(MAX_TEXT);
+
+    const withLongNote = run(added.state, { type: "editItem", itemId: id, fields: { note: exactNote + "x" } }, 25).state;
+    expectRejectsWithoutEmitting(withLongNote, { type: "add", text: `${maxName} max 12 €/l` });
+
+    // editItem: boundary-valid text and threshold fields
+    const edited = run(
+      added.state,
+      {
+        type: "editItem",
+        itemId: id,
+        fields: {
+          name: `  ${"b".repeat(MAX_TEXT)}  `,
+          brand: "c".repeat(MAX_TEXT),
+          note: "d".repeat(MAX_TEXT),
+          quantity: `  ${"e".repeat(MAX_TEXT)}  `,
+          threshold: 0,
+        },
+      },
+      40,
+    );
+    expectAllValid(edited.events);
+    const editedMaxThreshold = run(edited.state, { type: "editItem", itemId: id, fields: { threshold: MAX_CENTS, note: "" } }, 50);
+    expectAllValid(editedMaxThreshold.events);
+
+    // editItem: over-limit and invalid values reject before emitting any event
+    expectRejectsWithoutEmitting(edited.state, { type: "editItem", itemId: id, fields: { name: overName } });
+    expectRejectsWithoutEmitting(edited.state, { type: "editItem", itemId: id, fields: { brand: "c".repeat(MAX_TEXT + 1) } });
+    expectRejectsWithoutEmitting(edited.state, { type: "editItem", itemId: id, fields: { brand: "" } });
+    expectRejectsWithoutEmitting(edited.state, { type: "editItem", itemId: id, fields: { note: "d".repeat(MAX_TEXT + 1) } });
+    expectRejectsWithoutEmitting(edited.state, { type: "editItem", itemId: id, fields: { quantity: "e".repeat(MAX_TEXT + 1) } });
+    expectRejectsWithoutEmitting(edited.state, { type: "editItem", itemId: id, fields: { threshold: MAX_CENTS + 1 } });
+    expectRejectsWithoutEmitting(edited.state, { type: "editItem", itemId: id, fields: { threshold: -1 } });
+    expectRejectsWithoutEmitting(edited.state, { type: "editItem", itemId: id, fields: { threshold: 12.5 } });
+    expectRejectsWithoutEmitting(edited.state, { type: "editItem", itemId: id, fields: { name: "Valido", note: "d".repeat(MAX_TEXT + 1) } });
+
+    // editItem: moving to catalog ignores quantity even if over-limit
+    const toCatalog = run(edited.state, { type: "editItem", itemId: id, fields: { state: "catalog", quantity: "e".repeat(MAX_TEXT + 1) } }, 60);
+    expectAllValid(toCatalog.events);
+    expect(toCatalog.state.items.get(id)!.quantity).toBeNull();
+
+    // addPlace & editPlace: boundary-valid and over-limit names
+    const addedPlace = run(added.state, { type: "addPlace", name: `  ${"p".repeat(MAX_TEXT)}  `, kind: "store" }, 70);
+    expectAllValid(addedPlace.events);
+    const pid = placeId(addedPlace.state, "p".repeat(MAX_TEXT));
+    expectRejectsWithoutEmitting(added.state, { type: "addPlace", name: "p".repeat(MAX_TEXT + 1), kind: "store" });
+
+    const editedPlace = run(addedPlace.state, { type: "editPlace", placeId: pid, fields: { name: "q".repeat(MAX_TEXT) } }, 80);
+    expectAllValid(editedPlace.events);
+    expectRejectsWithoutEmitting(addedPlace.state, { type: "editPlace", placeId: pid, fields: { name: "q".repeat(MAX_TEXT + 1) } });
+
+    // setPrice: boundary-valid (0 and MAX_CENTS) and over-limit (direct and via unit conversion)
+    const zeroPrice = run(
+      addedPlace.state,
+      { type: "setPrice", itemId: id, placeId: pid, amountCents: 0, quantity: 1, quantityUnit: "kg", offer: false, observedOn: "2026-02-01" },
+      90,
+    );
+    expectAllValid(zeroPrice.events);
+
+    const maxPrice = run(
+      zeroPrice.state,
+      { type: "setPrice", itemId: id, placeId: pid, amountCents: MAX_CENTS, quantity: 1, quantityUnit: "kg", offer: false, observedOn: "2026-02-01" },
+      100,
+    );
+    expectAllValid(maxPrice.events);
+
+    expectRejectsWithoutEmitting(addedPlace.state, {
+      type: "setPrice",
+      itemId: id,
+      placeId: pid,
+      amountCents: MAX_CENTS + 1,
+      quantity: 1,
+      quantityUnit: "kg",
+      offer: false,
+      observedOn: "2026-02-01",
+    });
+    expectRejectsWithoutEmitting(addedPlace.state, {
+      type: "setPrice",
+      itemId: id,
+      placeId: pid,
+      amountCents: 100_000,
+      quantity: 0.5,
+      quantityUnit: "g",
+      offer: false,
+      observedOn: "2026-02-01",
+    });
   });
 });
 

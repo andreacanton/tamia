@@ -7,6 +7,10 @@ test("add, check, undo, check again and restore from recently checked", async ({
   const openRecent = page.getByRole("button", { name: "Spuntati di recente" });
   const recent = page.getByRole("dialog", { name: "Spuntati di recente" });
 
+  await openRecent.click();
+  await expect(recent.getByText("Nessun articolo spuntato di recente.")).toBeVisible();
+  await recent.getByRole("button", { name: "Chiudi" }).click();
+
   await quickAdd.fill("Latte di prova");
   await quickAdd.press("Enter");
   await expect(needed.getByText("Latte di prova")).toBeVisible();
@@ -21,6 +25,7 @@ test("add, check, undo, check again and restore from recently checked", async ({
   await expect(needed.getByText("Latte di prova")).toBeVisible();
   await openRecent.click();
   await expect(recent.getByText("Latte di prova")).toBeHidden();
+  await expect(recent.getByText("Nessun articolo spuntato di recente.")).toBeVisible();
   await recent.getByRole("button", { name: "Chiudi" }).click();
 
   await needed.getByRole("checkbox", { name: "Spunta Latte di prova" }).click();
@@ -33,6 +38,50 @@ test("add, check, undo, check again and restore from recently checked", async ({
   // The state survives a reload: it is on the server, not only in this page.
   await page.reload();
   await expect(page.getByRole("region", { name: /Da comprare/ }).getByText("Latte di prova")).toBeVisible();
+});
+
+test("item sheet details: edit quantity persists and Archivia moves item to catalog with undo", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await page.goto("/");
+  const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" });
+  const needed = page.getByRole("region", { name: /Da comprare/ });
+
+  await quickAdd.fill("Yogurt di prova");
+  await quickAdd.press("Enter");
+  await needed.getByRole("button", { name: "Yogurt di prova" }).click();
+  const sheet = page.getByRole("dialog", { name: /Articolo Yogurt di prova/ });
+  await sheet.getByLabel("Quantità").fill("4 vasetti");
+  await sheet.getByRole("button", { name: "Salva modifiche" }).click();
+  await expect(sheet).toBeHidden();
+
+  await page.reload();
+  await needed.getByRole("button", { name: "Yogurt di prova" }).click();
+  await expect(sheet.getByLabel("Quantità")).toHaveValue("4 vasetti");
+
+  // Archivia moves the item to catalog and offers an undo toast.
+  await sheet.getByRole("button", { name: "Archivia" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(needed.getByText("Yogurt di prova")).toBeHidden();
+  const toast = page.getByRole("status");
+  await expect(toast).toContainText("Yogurt di prova");
+  await toast.getByRole("button", { name: "Annulla" }).click();
+  await expect(needed.getByText("Yogurt di prova")).toBeVisible();
+
+  // When an open item moves to catalog, Archivia becomes disabled.
+  await needed.getByRole("button", { name: "Yogurt di prova" }).click();
+  await expect(sheet.getByRole("button", { name: "Archivia" })).toBeEnabled();
+  const otherContext = await browser.newContext({
+    baseURL,
+    extraHTTPHeaders: { "Tailscale-User-Login": "luca@example.com" },
+  });
+  const otherPage = await otherContext.newPage();
+  await otherPage.goto("/");
+  await otherPage.getByRole("region", { name: /Da comprare/ }).getByRole("checkbox", { name: "Spunta Yogurt di prova" }).click();
+  await expect(sheet.getByRole("button", { name: "Archivia" })).toBeDisabled({ timeout: 3000 });
+  await otherContext.close();
 });
 
 test("mobile viewport 390x844 has no horizontal overflow and keeps quick-add visible", async ({ page }) => {

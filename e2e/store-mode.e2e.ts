@@ -42,6 +42,46 @@ test("a place added without price shows as such and puts the item in that store'
   await expect(needed.getByRole("listitem").filter({ hasText: "Sale di prova" })).toContainText("+ Prezzo");
 });
 
+test("quick price sheet shows threshold hint, live normalized preview, and validation error", async ({ page }) => {
+  await page.goto("/");
+  await modeChips(page).getByRole("button", { name: "Casa" }).click();
+  await addPlace(page, "Store Q di prova", 46.5, 10.5);
+  await addItem(page, "Riso di prova");
+  await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name: "Riso di prova" }).click();
+  const sheet = page.getByRole("dialog", { name: /Articolo Riso di prova/ });
+  await sheet.locator('select[name="unit"]').selectOption("kg");
+  await sheet.getByLabel("Soglia (€/unità)").fill("5,50");
+  await sheet.getByRole("button", { name: "Salva modifiche" }).click();
+
+  await modeChips(page).getByRole("button", { name: "Store Q di prova" }).click();
+  const needed = page.getByRole("region", { name: /Da comprare/ });
+  await needed.getByRole("button", { name: "Prezzo mancante Riso di prova" }).click();
+
+  const quickPrice = page.getByRole("dialog", { name: "Prezzo rapido Riso di prova" });
+  const preview = quickPrice.getByTestId("quick-price-preview");
+  const save = quickPrice.getByRole("button", { name: "Salva prezzo" });
+
+  await expect(quickPrice).toContainText("Soglia: max 5,50 €/kg");
+  await expect(preview).toHaveText("--");
+  await expect(save).toBeDisabled();
+
+  await quickPrice.getByLabel("Prezzo (€)").fill("abc");
+  await expect(quickPrice.getByRole("alert")).toBeVisible();
+  await expect(preview).toHaveText("--");
+  await expect(save).toBeDisabled();
+
+  await quickPrice.getByLabel("Prezzo (€)").fill("2,45");
+  await quickPrice.getByLabel("Quantità").fill("500");
+  await quickPrice.locator('select[name="qp-unit"]').selectOption("g");
+  await expect(preview).toHaveText("4,90 €/kg");
+  await expect(quickPrice.getByRole("alert")).toHaveCount(0);
+  await expect(save).toBeEnabled();
+
+  await save.click();
+  await expect(quickPrice).toBeHidden();
+  await expect(needed.getByRole("listitem").filter({ hasText: "Riso di prova" })).toContainText("4,90 €/kg");
+});
+
 test.describe("inside the radius", () => {
   test.use({ geolocation: { latitude: PLACE.lat, longitude: PLACE.lon }, permissions: ["geolocation"] });
 

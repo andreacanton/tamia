@@ -8,19 +8,7 @@ import { bestPriceForItem } from "./quick-add.tsx";
 
 export const RECENT_LIMIT = 30;
 
-export interface RecentEntry {
-  event: DomainEvent;
-  itemName: string;
-  meta: string;
-}
-
-export interface RecentlyCheckedViewProps {
-  entries: readonly RecentEntry[];
-  onClose(): void;
-  onRestore(entry: RecentEntry): void;
-}
-
-export interface RecentlyCheckedSheetProps {
+interface RecentlyCheckedSheetProps {
   store: Store;
   open: boolean;
   onClose(): void;
@@ -48,8 +36,23 @@ function formatCheckedAt(timestamp: number): string {
   return `${day} ${time}`;
 }
 
-/** Presentational bottom sheet for recently checked items. */
-export function RecentlyCheckedView({ entries, onClose, onRestore }: RecentlyCheckedViewProps) {
+/** Bottom sheet listing recently checked items with one-tap restore. */
+export function RecentlyCheckedSheet({ store, open, onClose, onRestored }: RecentlyCheckedSheetProps) {
+  const { domain, log } = useStore(store);
+  const recent = useMemo(() => recentlyChecked(log, RECENT_LIMIT), [log]);
+
+  if (!open) return null;
+
+  const entries: Array<{ event: DomainEvent; itemName: string; meta: string }> = [];
+  for (const event of recent) {
+    const item = domain.items.get(event.entityId);
+    if (!item) continue;
+    const best = bestPriceForItem(domain, item.id);
+    const parts = [formatCheckedAt(event.at), event.author];
+    if (best) parts.push(`${best.placeName} ${formatUnitPrice(best.cents, item.unit)}`);
+    entries.push({ event, itemName: item.name, meta: parts.join(" · ") });
+  }
+
   return (
     <div class="sheet-backdrop" onClick={onClose}>
       <section
@@ -86,7 +89,11 @@ export function RecentlyCheckedView({ entries, onClose, onRestore }: RecentlyChe
                     type="button"
                     class="restore-btn"
                     aria-label={`Rimetti ${entry.itemName} com'era`}
-                    onClick={() => onRestore(entry)}
+                    onClick={() => {
+                      const events = restoreCheckedItem(store, entry.event.entityId, entry.event);
+                      onRestored?.(entry.itemName, events);
+                      onClose();
+                    }}
                   >
                     Ripristina
                   </button>
@@ -97,35 +104,5 @@ export function RecentlyCheckedView({ entries, onClose, onRestore }: RecentlyChe
         </div>
       </section>
     </div>
-  );
-}
-
-/** Bottom sheet listing recently checked items with one-tap restore. */
-export function RecentlyCheckedSheet({ store, open, onClose, onRestored }: RecentlyCheckedSheetProps) {
-  const { domain, log } = useStore(store);
-  const recent = useMemo(() => recentlyChecked(log, RECENT_LIMIT), [log]);
-
-  if (!open) return null;
-
-  const entries: RecentEntry[] = [];
-  for (const event of recent) {
-    const item = domain.items.get(event.entityId);
-    if (!item) continue;
-    const best = bestPriceForItem(domain, item.id);
-    const parts = [formatCheckedAt(event.at), event.author];
-    if (best) parts.push(`${best.placeName} ${formatUnitPrice(best.cents, item.unit)}`);
-    entries.push({ event, itemName: item.name, meta: parts.join(" · ") });
-  }
-
-  return (
-    <RecentlyCheckedView
-      entries={entries}
-      onClose={onClose}
-      onRestore={(entry) => {
-        const events = restoreCheckedItem(store, entry.event.entityId, entry.event);
-        onRestored?.(entry.itemName, events);
-        onClose();
-      }}
-    />
   );
 }

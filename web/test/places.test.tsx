@@ -1,61 +1,14 @@
 /** @jsxImportSource preact */
 import { describe, expect, test } from "bun:test";
-import type { VNode } from "preact";
+import { collectNodes, textContent } from "./vnode.ts";
 import { MAX_TEXT, type Place } from "@tamia/domain";
 import { createMemoryPersistence, createStore, type Transport } from "../src/store/index.ts";
-import { MapPicker } from "../src/components/map-picker.tsx";
-import {
-  alphabeticalPlaces,
-  PlacesView,
-  PlaceSheetView,
-  savePlace,
-  togglePlaceFavorite,
-  type PlaceSheetViewProps,
-} from "../src/screens/places.tsx";
+import { alphabeticalPlaces, PlacesView, savePlace, togglePlaceFavorite } from "../src/screens/places.tsx";
 
 const noopTransport: Transport = {
   push: async () => {},
   pull: async () => ({ events: [], seq: 0, more: false }),
 };
-
-function collectNodes(node: unknown, out: VNode<Record<string, unknown>>[] = []): VNode<Record<string, unknown>>[] {
-  if (!node || typeof node !== "object") return out;
-  if (Array.isArray(node)) {
-    for (const child of node) collectNodes(child, out);
-    return out;
-  }
-  const vnode = node as VNode<Record<string, unknown>>;
-  if (typeof vnode.type === "function") {
-    if ((vnode.type as unknown) === MapPicker) {
-      out.push(vnode);
-      return out;
-    }
-    const rendered = (vnode.type as (props: Record<string, unknown>) => unknown)(vnode.props ?? {});
-    collectNodes(rendered, out);
-    return out;
-  }
-  if (typeof vnode.type === "string") {
-    out.push(vnode);
-  }
-  const children = (vnode.props as { children?: unknown } | undefined)?.children;
-  if (children !== undefined) collectNodes(children, out);
-  return out;
-}
-
-function textContent(node: unknown): string {
-  if (node == null || typeof node === "boolean") return "";
-  if (typeof node === "string" || typeof node === "number") return String(node);
-  if (Array.isArray(node)) return node.map(textContent).join("");
-  if (typeof node === "object") {
-    const vnode = node as VNode<Record<string, unknown>>;
-    if (typeof vnode.type === "function") {
-      if ((vnode.type as unknown) === MapPicker) return "";
-      return textContent((vnode.type as (props: Record<string, unknown>) => unknown)(vnode.props ?? {}));
-    }
-    return textContent((vnode.props as { children?: unknown } | undefined)?.children);
-  }
-  return "";
-}
 
 const gpsPlace: Place = {
   id: "p1",
@@ -168,87 +121,6 @@ describe("alphabeticalPlaces", () => {
       { ...gpsPlace, id: "p4", name: "Emporio Delta" },
     ]);
     expect(places.map((p) => p.id)).toEqual(["p4", "p9"]);
-  });
-});
-
-describe("PlaceSheetView", () => {
-  function sheetProps(): PlaceSheetViewProps {
-    return {
-      place: gpsPlace,
-      name: gpsPlace.name,
-      kind: gpsPlace.kind,
-      radius: String(gpsPlace.radius),
-      favorite: gpsPlace.favorite,
-      lat: "45.4512",
-      lon: "10.8753",
-      error: null,
-      locating: false,
-      picking: false,
-      onName: () => {},
-      onKind: () => {},
-      onRadius: () => {},
-      onLat: () => {},
-      onLon: () => {},
-      onFavorite: () => {},
-      onUsePosition: () => {},
-      onStartPicking: () => {},
-      onPickMap: () => {},
-      onCancelMap: () => {},
-      onSubmit: () => {},
-      onClose: () => {},
-    };
-  }
-
-  test("renders bottom sheet fields, geolocation actions, and switches to MapPicker when picking", () => {
-    let picked = false;
-    const baseProps = sheetProps();
-    baseProps.onStartPicking = () => {
-      picked = true;
-    };
-
-    const closedMapTree = PlaceSheetView(baseProps);
-    const closedNodes = collectNodes(closedMapTree);
-    const dialog = closedNodes.find((n) => n.props.role === "dialog");
-    expect(dialog).toBeDefined();
-    expect(String(dialog!.props.class ?? "")).toContain("bottom-sheet");
-    expect(textContent(closedMapTree)).toContain("Modifica · Bottega Alfa");
-    expect(closedNodes.some((n) => (n.type as unknown) === MapPicker)).toBe(false);
-
-    const mapBtn = closedNodes.find((n) => n.type === "button" && textContent(n).includes("Scegli sulla mappa"));
-    expect(mapBtn).toBeDefined();
-    (mapBtn!.props.onClick as () => void)();
-    expect(picked).toBe(true);
-
-    const openMapTree = PlaceSheetView({ ...baseProps, picking: true });
-    const openNodes = collectNodes(openMapTree);
-    const picker = openNodes.find((n) => (n.type as unknown) === MapPicker);
-    expect(picker).toBeDefined();
-    expect(picker!.props.radius).toBe(120);
-  });
-
-  test("renders the favorite star toggle next to the name and reports toggles", () => {
-    const toggles: boolean[] = [];
-    const tree = PlaceSheetView({
-      ...sheetProps(),
-      favorite: false,
-      onFavorite: (value) => toggles.push(value),
-    });
-
-    const starBtn = collectNodes(tree).find(
-      (n) => n.type === "button" && String(n.props.class ?? "").includes("place-favorite-btn"),
-    );
-    expect(starBtn).toBeDefined();
-    expect(starBtn!.props["aria-pressed"]).toBe(false);
-    expect(starBtn!.props["aria-label"]).toBe("Segna come preferito");
-
-    (starBtn!.props.onClick as () => void)();
-    expect(toggles).toEqual([true]);
-
-    const active = collectNodes(PlaceSheetView({ ...sheetProps(), favorite: true, onFavorite: () => {} })).find(
-      (n) => n.type === "button" && String(n.props.class ?? "").includes("place-favorite-btn"),
-    );
-    expect(active!.props["aria-pressed"]).toBe(true);
-    expect(active!.props["aria-label"]).toBe("Rimuovi dai preferiti");
   });
 });
 

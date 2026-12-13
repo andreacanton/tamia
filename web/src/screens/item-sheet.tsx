@@ -2,6 +2,7 @@
 import {
   DomainError,
   ITEM_STATES,
+  MAX_TEXT,
   UNITS,
   compareByName,
   linkedPlaces,
@@ -19,7 +20,6 @@ import { useMemo, useState } from "preact/hooks";
 import { CloseIcon } from "../components/icons.tsx";
 import { submitQuickPrice } from "../components/quick-price-sheet.tsx";
 import { centsToInput, formatDay, formatUnitPrice, inputToCents, quantityUnitLabel, unitLabel } from "../format.ts";
-import { MAX_TEXT, centsError, textError } from "../limits.ts";
 import { previewPrice, type PricePreview } from "../price-form.ts";
 import { useStore, type Store } from "../store/index.ts";
 
@@ -64,17 +64,7 @@ export function saveItemDetails(
   if (cents === undefined) {
     return { ok: false, error: "La soglia deve essere un importo, ad esempio 9,00." };
   }
-  const problem =
-    textError("Il nome", name) ??
-    textError("La marca", brand) ??
-    textError("La quantità", quantity) ??
-    textError("La nota", note) ??
-    centsError("La soglia", cents);
-  if (problem) return { ok: false, error: problem };
   try {
-    for (const p of stalePlaces) {
-      store.dispatch({ type: "clearPrice", itemId: item.id, placeId: p.id });
-    }
     const events = store.dispatch({
       type: "editItem",
       itemId: item.id,
@@ -89,6 +79,9 @@ export function saveItemDetails(
         note,
       },
     });
+    for (const p of stalePlaces) {
+      store.dispatch({ type: "clearPrice", itemId: item.id, placeId: p.id });
+    }
     return { ok: true, events, stateChanged: state !== item.state };
   } catch (err) {
     return { ok: false, error: err instanceof DomainError ? err.message : "Salvataggio non riuscito." };

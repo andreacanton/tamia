@@ -1,6 +1,5 @@
 /** @jsxImportSource preact */
-import { MAX_TEXT, textError } from "../limits.ts";
-import { DEFAULT_RADIUS_M, DomainError, PLACE_KINDS, compareByName, type Place, type PlaceKind, type Position } from "@tamia/domain";
+import { DEFAULT_RADIUS_M, DomainError, MAX_TEXT, PLACE_KINDS, compareByName, type Place, type PlaceKind, type Position } from "@tamia/domain";
 import { useMemo, useState } from "preact/hooks";
 import { useStore, type Store } from "../store/index.ts";
 import { CloseIcon, CrosshairIcon, MapIcon, PinIcon, PlusIcon, StarIcon } from "../components/icons.tsx";
@@ -42,8 +41,6 @@ export function savePlace(store: Store, input: PlaceFormInput): { ok: true } | {
     }
     position = pos;
   }
-  const tooLong = textError("Il nome", input.name);
-  if (tooLong) return { ok: false, error: tooLong };
   const r = Number(input.radius.trim());
   if (!Number.isInteger(r)) {
     return { ok: false, error: "Il raggio deve essere un numero intero di metri." };

@@ -2,12 +2,13 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { priceKey, project, recentlyChecked } from "@tamia/domain";
+import { MAX_CENTS, MAX_TEXT, priceKey, project, recentlyChecked } from "@tamia/domain";
 import { eventsAfter } from "../src/db/events.ts";
 import { upsertUser } from "../src/db/users.ts";
 import { openDb } from "../src/db/index.ts";
 import { runImport } from "../src/import/cli.ts";
 import { parseLine } from "../src/import/parse-line.ts";
+import { validateReview } from "../src/import/review.ts";
 
 describe("parseLine", () => {
   test("name only", () => {
@@ -67,6 +68,81 @@ describe("parseLine", () => {
 
   test("garbage is unparsed and kept in the note", () => {
     expect(parseLine("???")).toMatchObject({ name: "", note: "???", status: "unparsed" });
+  });
+});
+
+describe("validateReview", () => {
+  const baseEntry = () => ({
+    text: "Pane",
+    name: "Pane",
+    brand: null as string | null,
+    unit: "kg",
+    state: "needed",
+    threshold: null as number | null,
+    prices: [] as { store: string | null; cents: number; offer: boolean }[],
+    place: null as string | null,
+    note: "",
+    status: "parsed",
+  });
+  const wrap = (entry: ReturnType<typeof baseEntry>) => ({
+    version: 1,
+    observedOn: "2026-01-01",
+    entries: [entry],
+  });
+
+  test("accepts text fields at MAX_TEXT and euro cents at MAX_CENTS", () => {
+    const atLimit = "a".repeat(MAX_TEXT);
+    const res = validateReview(
+      wrap({
+        ...baseEntry(),
+        name: atLimit,
+        brand: atLimit,
+        note: atLimit,
+        place: atLimit,
+        threshold: MAX_CENTS,
+        prices: [{ store: atLimit, cents: MAX_CENTS, offer: false }],
+      }),
+    );
+    expect("review" in res).toBe(true);
+  });
+
+  test("rejects text fields longer than MAX_TEXT", () => {
+    const overLimit = "a".repeat(MAX_TEXT + 1);
+    const res = validateReview(
+      wrap({
+        ...baseEntry(),
+        name: overLimit,
+        brand: overLimit,
+        note: overLimit,
+        place: overLimit,
+        prices: [{ store: overLimit, cents: 100, offer: false }],
+      }),
+    );
+    expect(res).toEqual({
+      errors: [
+        "entry 0: invalid name (empty: fix or remove the entry)",
+        "entry 0: invalid brand",
+        "entry 0: invalid note",
+        "entry 0: invalid place",
+        "entry 0: invalid price 0 store",
+      ],
+    });
+  });
+
+  test("rejects threshold and price cents above MAX_CENTS", () => {
+    const res = validateReview(
+      wrap({
+        ...baseEntry(),
+        threshold: MAX_CENTS + 1,
+        prices: [{ store: "Store A", cents: MAX_CENTS + 1, offer: false }],
+      }),
+    );
+    expect(res).toEqual({
+      errors: [
+        "entry 0: invalid threshold",
+        "entry 0: invalid price 0 cents",
+      ],
+    });
   });
 });
 

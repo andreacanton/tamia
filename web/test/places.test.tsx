@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
 import { describe, expect, test } from "bun:test";
 import type { VNode } from "preact";
-import type { Place } from "@tamia/domain";
+import { MAX_TEXT, type Place } from "@tamia/domain";
 import { createMemoryPersistence, createStore, type Transport } from "../src/store/index.ts";
 import { MapPicker } from "../src/components/map-picker.tsx";
 import {
@@ -329,5 +329,15 @@ describe("savePlace", () => {
     expect(updated.radius).toBe(200);
     expect(updated.favorite).toBe(false);
     expect(updated.position).toBeNull();
+
+    const tooLong = savePlace(store, {
+      name: "N".repeat(MAX_TEXT + 1),
+      kind: "store",
+      radius: "100",
+      favorite: false,
+      lat: "",
+      lon: "",
+    });
+    expect(tooLong.ok).toBe(false);
   });
 });

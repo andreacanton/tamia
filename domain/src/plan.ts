@@ -2,6 +2,8 @@ import { parseEntry, thresholdFor } from "./entry.ts";
 import { DomainError } from "./errors.ts";
 import {
   DEFAULT_RADIUS_M,
+  MAX_CENTS,
+  MAX_TEXT,
   UNITS,
   priceKey,
   routeKey,
@@ -94,9 +96,22 @@ function placeOf(state: DomainState, placeId: string): Place {
   return place;
 }
 
-const cleanName = (name: unknown, message: string): string => {
-  if (typeof name !== "string" || name.trim() === "") throw new DomainError(message);
-  return name.trim().replace(/\s+/g, " ");
+function checkMaxText(value: string, subject: string, adj: "lungo" | "lunga" = "lungo"): string {
+  if (value.length > MAX_TEXT) throw new DomainError(`${subject} è troppo ${adj} (massimo ${MAX_TEXT} caratteri).`);
+  return value;
+}
+
+function checkCents(value: unknown, subject: string, adj: "alto" | "alta" = "alto"): number {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
+    throw new DomainError(`${subject} non è ${adj === "alta" ? "valida" : "valido"}.`);
+  }
+  if (value > MAX_CENTS) throw new DomainError(`${subject} è troppo ${adj} (massimo ${MAX_CENTS / 100} €).`);
+  return value;
+}
+
+const cleanName = (name: unknown, emptyMessage: string, subject: string): string => {
+  if (typeof name !== "string" || name.trim() === "") throw new DomainError(emptyMessage);
+  return checkMaxText(name.trim().replace(/\s+/g, " "), subject);
 };
 
 function checkEvents(state: DomainState, ctx: PlanContext, itemId: string): Emitter {
@@ -109,22 +124,26 @@ function checkEvents(state: DomainState, ctx: PlanContext, itemId: string): Emit
 
 function add(state: DomainState, ctx: PlanContext, text: string): DomainEvent[] {
   const parsed = parseEntry(text);
-  const name = cleanName(parsed.name, "Scrivi il nome dell'articolo.");
+  const name = cleanName(parsed.name, "Scrivi il nome dell'articolo.", "Il nome dell'articolo");
+  if (parsed.quantity !== null) checkMaxText(parsed.quantity, "La quantità", "lunga");
+  if (parsed.threshold !== null) checkCents(parsed.threshold.cents, "La soglia", "alta");
   const key = normalizeText(name);
   const existing = [...state.items.values()].find((i) => normalizeText(i.name) === key);
-  const out = new Emitter(state, ctx);
   if (existing) {
+    const nextThreshold = parsed.threshold ? thresholdFor(existing, parsed.threshold) : null;
+    if (nextThreshold) checkMaxText(nextThreshold.note, "La nota", "lunga");
+    const out = new Emitter(state, ctx);
     out.setIfChanged("item", existing.id, "state", "needed", existing.state);
-    if (parsed.threshold) {
-      const { threshold, note } = thresholdFor(existing, parsed.threshold);
-      if (threshold !== null) out.setIfChanged("item", existing.id, "threshold", threshold, existing.threshold);
-      out.setIfChanged("item", existing.id, "note", note, existing.note);
+    if (nextThreshold) {
+      if (nextThreshold.threshold !== null) out.setIfChanged("item", existing.id, "threshold", nextThreshold.threshold, existing.threshold);
+      out.setIfChanged("item", existing.id, "note", nextThreshold.note, existing.note);
     }
     if (parsed.quantity !== null) out.setIfChanged("item", existing.id, "quantity", parsed.quantity, existing.quantity);
     return out.events;
   }
   const id = ctx.newId();
   const unit = parsed.threshold?.unit ?? "piece";
+  const out = new Emitter(state, ctx);
   out.set("item", id, "name", name);
   out.set("item", id, "brand", null);
   out.set("item", id, "unit", unit);
@@ -137,21 +156,35 @@ function add(state: DomainState, ctx: PlanContext, text: string): DomainEvent[] 
 
 function editItem(state: DomainState, ctx: PlanContext, itemId: string, fields: Partial<ItemFields>): DomainEvent[] {
   const item = itemOf(state, itemId);
-  const out = new Emitter(state, ctx);
   const movingToCatalog = fields.state === "catalog" && item.state !== "catalog";
+  const changes: [string, unknown][] = [];
   for (const [field, raw] of Object.entries(fields)) {
     if (raw === undefined) continue;
     let value: unknown = raw;
-    if (field === "name") value = cleanName(raw, "Il nome dell'articolo non può essere vuoto.");
+    if (field === "name") value = cleanName(raw, "Il nome dell'articolo non può essere vuoto.", "Il nome dell'articolo");
+    if (field === "brand" && raw !== null) {
+      if (typeof raw !== "string" || raw.length < 1) throw new DomainError("La marca non è valida.");
+      value = checkMaxText(raw, "La marca", "lunga");
+    }
+    if (field === "note") {
+      if (typeof raw !== "string") throw new DomainError("La nota non è valida.");
+      value = checkMaxText(raw, "La nota", "lunga");
+    }
     if (field === "unit" && !UNITS.includes(raw as never)) throw new DomainError("Unità non valida.");
     if (field === "placeId" && raw !== null) placeOf(state, raw as string);
+    if (field === "threshold" && raw !== null) value = checkCents(raw, "La soglia", "alta");
     if (field === "quantity") {
       if (raw !== null && typeof raw !== "string") throw new DomainError("Quantità non valida.");
       if (movingToCatalog) continue;
-      value = raw === null ? null : raw.trim() || null;
+      const trimmed = raw === null ? null : raw.trim() || null;
+      value = trimmed === null ? null : checkMaxText(trimmed, "La quantità", "lunga");
     }
+    changes.push([field, value]);
+  }
+  const out = new Emitter(state, ctx);
+  for (const [field, value] of changes) {
     if (field === "state") {
-      setItemState(out, item, raw as ItemState);
+      setItemState(out, item, value as ItemState);
       continue;
     }
     out.setIfChanged("item", itemId, field, value, item[field as keyof ItemFields]);
@@ -287,7 +320,7 @@ function undo(state: DomainState, ctx: PlanContext, events: DomainEvent[]): Doma
 }
 
 function addPlace(state: DomainState, ctx: PlanContext, i: Extract<Intent, { type: "addPlace" }>): DomainEvent[] {
-  const name = cleanName(i.name, "Scrivi il nome del posto.");
+  const name = cleanName(i.name, "Scrivi il nome del posto.", "Il nome del posto");
   const radius = i.radius ?? DEFAULT_RADIUS_M;
   checkRadius(radius);
   const id = ctx.newId();
@@ -306,15 +339,17 @@ function checkRadius(radius: number) {
 
 function editPlace(state: DomainState, ctx: PlanContext, placeId: string, fields: Partial<PlaceFields>): DomainEvent[] {
   const place = placeOf(state, placeId);
-  const out = new Emitter(state, ctx);
+  const changes: [string, unknown][] = [];
   for (const [field, raw] of Object.entries(fields)) {
     if (raw === undefined) continue;
     let value: unknown = raw;
-    if (field === "name") value = cleanName(raw, "Il nome del posto non può essere vuoto.");
+    if (field === "name") value = cleanName(raw, "Il nome del posto non può essere vuoto.", "Il nome del posto");
     if (field === "radius") checkRadius(raw as number);
     if (field === "position" && raw) value = { lat: (raw as Position).lat, lon: (raw as Position).lon };
-    out.setIfChanged("place", placeId, field, value, place[field as keyof PlaceFields]);
+    changes.push([field, value]);
   }
+  const out = new Emitter(state, ctx);
+  for (const [field, value] of changes) out.setIfChanged("place", placeId, field, value, place[field as keyof PlaceFields]);
   return out.events;
 }
 
@@ -323,6 +358,7 @@ function setPrice(state: DomainState, ctx: PlanContext, i: Extract<Intent, { typ
   placeOf(state, i.placeId);
   const cents = unitPrice(i.amountCents, i.quantity, i.quantityUnit, item.unit);
   if (cents === null) throw new DomainError("L'unità indicata non è compatibile con quella dell'articolo.");
+  checkCents(cents, "Il prezzo");
   const key = priceKey(i.itemId, i.placeId);
   const out = new Emitter(state, ctx);
   out.setIfChanged("price", key, "price", { cents, observedOn: i.observedOn, offer: i.offer }, state.prices.get(key) ?? null);

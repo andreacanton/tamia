@@ -1,4 +1,4 @@
-import { ITEM_STATES, UNITS, type ItemState, type Unit } from "@tamia/domain";
+import { ITEM_STATES, MAX_CENTS, MAX_TEXT, UNITS, type ItemState, type Unit } from "@tamia/domain";
 import { parseLine, type LineStatus, type ParsedPrice } from "./parse-line.ts";
 
 export interface ReviewEntry {
@@ -81,8 +81,7 @@ export function reviewCounts(review: Review) {
   };
 }
 
-const MAX_TEXT = 500;
-const isCents = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 100_000_000;
+const isCents = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_CENTS;
 const isText = (v: unknown, min = 0) => typeof v === "string" && v.length >= min && v.length <= MAX_TEXT;
 
 /** Validates a reviewed file. Errors name the entry index and the field, never the content. */

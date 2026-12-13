@@ -1,7 +1,15 @@
 import { expect, test } from "bun:test";
-import { DomainState, applyEvents, validateEvent } from "../src/index.ts";
+import { DomainState, ITEM_STATES, applyEvents, validateEvent, type ItemState } from "../src/index.ts";
 
 const base = { id: "e1", entityId: "i1", at: 1_700_000_000_000, clientId: "phone-a" };
+
+test("exports the four item states in order and accepts each in state events", () => {
+  const states: ItemState[] = [...ITEM_STATES];
+  expect(states).toEqual(["needed", "watchlist", "reminder", "catalog"]);
+  for (const state of states) {
+    expect("event" in validateEvent({ ...base, entity: "item", field: "state", value: state })).toBe(true);
+  }
+});
 
 test("accepts a valid item field change and drops server-only fields", () => {
   const r = validateEvent({ ...base, entity: "item", field: "state", value: "needed", prev: "catalog", author: "x", seq: 9 });

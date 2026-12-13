@@ -69,7 +69,7 @@ Why a field and not text: a stored number can be compared and edited, while text
 
 Still four states: these rules only decide where a check leads.
 
-"Place" is broader than a supermarket: any place tied to a purchase or a reminder (a tailor, a pharmacy). An item is tied to places in three ways: a preferred place, a price recorded there, or an explicit "available here" mark, which links it to a place without needing a price. A needed item shows at every linked place; an item with no linked place is needed everywhere. A place where it is only linked, not preferred, shows it as an alternative, and the suggested place falls back to an available place when there is no preferred one or price. A reminder still shows only at its preferred place. There are no product categories: the route and the place already organise the list, and categories would be one more thing to maintain.
+"Place" is broader than a supermarket: any place tied to a purchase or a reminder (a tailor, a pharmacy). An item is tied to places in three ways: a preferred place, a price recorded there, or an explicit "available here" mark, which links it to a place without needing a price. A needed item shows at every linked place; an item with no linked place is needed everywhere. A place where it is only linked, not preferred, shows it as an alternative, and the suggested place falls back to an available place when there is no preferred one or price. A reminder still shows only at its preferred place. A place can be marked as favorite: favorites keep their chips in the Home header before the others, in alphabetical order within favorites and within the others, with "Casa" still first; no other list changes order. There are no product categories: the route and the place already organise the list, and categories would be one more thing to maintain.
 
 ## Prices
 
@@ -85,7 +85,7 @@ Still four states: these rules only decide where a check leads.
 | Entity | Fields | Key |
 |---|---|---|
 | `item` | Name, brand, unit, state, threshold, preferred place, note, quantity (optional free text), last bought (watchlist), reminder order (manual position among reminders) | Item id |
-| `place` | Name, kind (store or other), position (optional) and radius | Place id |
+| `place` | Name, kind (store or other), position (optional), radius and favorite flag | Place id |
 | `price` | The latest unit price of an item at a place, with observation day and offer flag | Item × place |
 | `availability` | Whether an item is available at a place, independent of any price (a boolean, true or false) | Item × place |
 | `route` | Learned position of an item in a place's route | Item × place |

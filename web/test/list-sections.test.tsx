@@ -67,6 +67,7 @@ const samplePlace: Place = {
   kind: "store",
   radius: 120,
   position: null,
+  favorite: false,
 };
 
 describe("NeededSection", () => {

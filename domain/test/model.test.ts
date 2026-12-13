@@ -41,6 +41,15 @@ test("accepts a boolean availability and refuses other values", () => {
   expect("error" in validateEvent({ ...ev, value: "yes" })).toBe(true);
 });
 
+test("accepts a boolean place favorite and refuses other values", () => {
+  const ev = { ...base, entity: "place", field: "favorite" };
+  expect("event" in validateEvent({ ...ev, value: true })).toBe(true);
+  expect("event" in validateEvent({ ...ev, value: false, prev: true })).toBe(true);
+  expect("error" in validateEvent({ ...ev, value: "yes" })).toBe(true);
+  expect("error" in validateEvent({ ...ev, value: 1 })).toBe(true);
+  expect("error" in validateEvent({ ...ev, value: true, prev: "no" })).toBe(true);
+});
+
 test("accepts a null or finite reminder order and refuses other values", () => {
   const ev = { ...base, entity: "item", field: "reminderOrder" };
   expect("event" in validateEvent({ ...ev, value: null })).toBe(true);

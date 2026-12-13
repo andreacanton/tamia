@@ -1,9 +1,9 @@
 /** @jsxImportSource preact */
 import { MAX_TEXT, textError } from "../limits.ts";
-import { DEFAULT_RADIUS_M, DomainError, PLACE_KINDS, type Place, type PlaceKind, type Position } from "@tamia/domain";
+import { DEFAULT_RADIUS_M, DomainError, PLACE_KINDS, compareByName, type Place, type PlaceKind, type Position } from "@tamia/domain";
 import { useMemo, useState } from "preact/hooks";
 import { useStore, type Store } from "../store/index.ts";
-import { CloseIcon, CrosshairIcon, MapIcon, PinIcon, PlusIcon } from "../components/icons.tsx";
+import { CloseIcon, CrosshairIcon, MapIcon, PinIcon, PlusIcon, StarIcon } from "../components/icons.tsx";
 import { MapPicker } from "../components/map-picker.tsx";
 
 const KIND_LABELS: Record<PlaceKind, string> = { store: "Negozio", other: "Altro" };
@@ -27,6 +27,7 @@ export interface PlaceFormInput {
   name: string;
   kind: PlaceKind;
   radius: string;
+  favorite: boolean;
   lat: string;
   lon: string;
 }
@@ -52,10 +53,17 @@ export function savePlace(store: Store, input: PlaceFormInput): { ok: true } | {
       store.dispatch({
         type: "editPlace",
         placeId: input.place.id,
-        fields: { name: input.name, kind: input.kind, radius: r, position },
+        fields: { name: input.name, kind: input.kind, radius: r, position, favorite: input.favorite },
       });
     } else {
-      store.dispatch({ type: "addPlace", name: input.name, kind: input.kind, radius: r, position });
+      store.dispatch({
+        type: "addPlace",
+        name: input.name,
+        kind: input.kind,
+        radius: r,
+        position,
+        favorite: input.favorite,
+      });
     }
     return { ok: true };
   } catch (err) {
@@ -63,14 +71,25 @@ export function savePlace(store: Store, input: PlaceFormInput): { ok: true } | {
   }
 }
 
+/** Toggles a place's favorite flag directly in the store. */
+export function togglePlaceFavorite(store: Store, placeId: string, favorite: boolean): void {
+  store.dispatch({ type: "editPlace", placeId, fields: { favorite } });
+}
+
 export interface PlacesViewProps {
   places: Place[];
   onAdd(): void;
   onEdit(placeId: string): void;
+  onToggleFavorite(placeId: string, favorite: boolean): void;
+}
+
+/** Places in Italian alphabetical order, favorites included: the Luoghi list never reorders. */
+export function alphabeticalPlaces(places: Iterable<Place>): Place[] {
+  return [...places].sort(compareByName);
 }
 
 /** Presentational view for the "Luoghi" screen. */
-export function PlacesView({ places, onAdd, onEdit }: PlacesViewProps) {
+export function PlacesView({ places, onAdd, onEdit, onToggleFavorite }: PlacesViewProps) {
   const gpsCount = places.filter((p) => p.position !== null).length;
   const placesWord = places.length === 1 ? "luogo" : "luoghi";
 
@@ -99,29 +118,40 @@ export function PlacesView({ places, onAdd, onEdit }: PlacesViewProps) {
             const hasGps = p.position !== null;
             return (
               <li key={p.id}>
-                <button type="button" class="place-card" onClick={() => onEdit(p.id)}>
-                  <div class="place-card-left">
-                    <span class={hasGps ? "place-card-icon is-gps" : "place-card-icon"} aria-hidden="true">
-                      <PinIcon size={18} />
-                    </span>
-                    <div class="place-card-info">
-                      <span class="place-card-name">{p.name}</span>
-                      <span class={p.kind === "other" ? "place-kind-badge is-other" : "place-kind-badge"}>
-                        {KIND_LABELS[p.kind]}
+                <div class="place-card">
+                  <button
+                    type="button"
+                    class={p.favorite ? "place-favorite-btn is-favorite" : "place-favorite-btn"}
+                    aria-pressed={p.favorite}
+                    aria-label={p.favorite ? "Rimuovi dai preferiti" : "Segna come preferito"}
+                    onClick={() => onToggleFavorite(p.id, !p.favorite)}
+                  >
+                    <StarIcon size={18} filled={p.favorite} />
+                  </button>
+                  <button type="button" class="place-card-main" onClick={() => onEdit(p.id)}>
+                    <div class="place-card-left">
+                      <span class={hasGps ? "place-card-icon is-gps" : "place-card-icon"} aria-hidden="true">
+                        <PinIcon size={18} />
                       </span>
+                      <div class="place-card-info">
+                        <span class="place-card-name">{p.name}</span>
+                        <span class={p.kind === "other" ? "place-kind-badge is-other" : "place-kind-badge"}>
+                          {KIND_LABELS[p.kind]}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                  <div class="place-card-status">
-                    {hasGps ? (
-                      <span class="place-gps-badge">
-                        <span class="place-gps-dot" aria-hidden="true" />
-                        GPS · {p.radius} m
-                      </span>
-                    ) : (
-                      <span class="place-manual-badge">Manuale</span>
-                    )}
-                  </div>
-                </button>
+                    <div class="place-card-status">
+                      {hasGps ? (
+                        <span class="place-gps-badge">
+                          <span class="place-gps-dot" aria-hidden="true" />
+                          GPS · {p.radius} m
+                        </span>
+                      ) : (
+                        <span class="place-manual-badge">Manuale</span>
+                      )}
+                    </div>
+                  </button>
+                </div>
               </li>
             );
           })}
@@ -134,14 +164,19 @@ export function PlacesView({ places, onAdd, onEdit }: PlacesViewProps) {
 /** "Luoghi": list of places, with a sheet to add or edit one. */
 export function Places({ store }: { store: Store }) {
   const { domain } = useStore(store);
-  const places = useMemo(() => [...domain.places.values()].sort((a, b) => a.name.localeCompare(b.name, "it")), [domain]);
+  const places = useMemo(() => alphabeticalPlaces(domain.places.values()), [domain]);
   // `null` closed, "new" adding, otherwise the id of the place being edited.
   const [editing, setEditing] = useState<string | "new" | null>(null);
   const place = editing && editing !== "new" ? domain.places.get(editing) : undefined;
 
   return (
     <>
-      <PlacesView places={places} onAdd={() => setEditing("new")} onEdit={(id) => setEditing(id)} />
+      <PlacesView
+        places={places}
+        onAdd={() => setEditing("new")}
+        onEdit={(id) => setEditing(id)}
+        onToggleFavorite={(id, favorite) => togglePlaceFavorite(store, id, favorite)}
+      />
       {editing === "new" || place ? (
         <PlaceSheet key={editing} store={store} place={place} onClose={() => setEditing(null)} />
       ) : null}
@@ -154,6 +189,7 @@ export interface PlaceSheetViewProps {
   name: string;
   kind: PlaceKind;
   radius: string;
+  favorite: boolean;
   lat: string;
   lon: string;
   error: string | null;
@@ -162,6 +198,7 @@ export interface PlaceSheetViewProps {
   onName(value: string): void;
   onKind(value: PlaceKind): void;
   onRadius(value: string): void;
+  onFavorite(value: boolean): void;
   onLat(value: string): void;
   onLon(value: string): void;
   onUsePosition(): void;
@@ -178,6 +215,7 @@ export function PlaceSheetView({
   name,
   kind,
   radius,
+  favorite,
   lat,
   lon,
   error,
@@ -186,6 +224,7 @@ export function PlaceSheetView({
   onName,
   onKind,
   onRadius,
+  onFavorite,
   onLat,
   onLon,
   onUsePosition,
@@ -219,16 +258,31 @@ export function PlaceSheetView({
         </div>
 
         <div class="sheet-body thin-scroll place-sheet-body">
-          <label class="sheet-field">
-            <span class="sheet-field-label">Nome luogo</span>
-            <input
-              name="name"
-              maxLength={MAX_TEXT}
-              placeholder="es. Conad, Farmacia..."
-              value={name}
-              onInput={(e) => onName(e.currentTarget.value)}
-            />
-          </label>
+          <div class="sheet-field">
+            <label class="sheet-field-label" for="place-name-input">
+              Nome luogo
+            </label>
+            <div class="place-name-row">
+              <input
+                id="place-name-input"
+                name="name"
+                maxLength={MAX_TEXT}
+                placeholder="es. Conad, Farmacia..."
+                value={name}
+                onInput={(e) => onName(e.currentTarget.value)}
+              />
+              <button
+                type="button"
+                class={favorite ? "place-favorite-btn is-favorite" : "place-favorite-btn"}
+                aria-pressed={favorite}
+                aria-label={favorite ? "Rimuovi dai preferiti" : "Segna come preferito"}
+                title={favorite ? "Rimuovi dai preferiti" : "Segna come preferito"}
+                onClick={() => onFavorite(!favorite)}
+              >
+                <StarIcon size={20} filled={favorite} />
+              </button>
+            </div>
+          </div>
 
           <div class="sheet-grid-2">
             <label class="sheet-field">
@@ -299,6 +353,7 @@ export function PlaceSheetView({
           </div>
 
           <p class="place-gps-hint">Senza posizione il luogo non viene mai rilevato: si sceglie a mano.</p>
+
           {error ? (
             <p role="alert" class="error">
               {error}
@@ -323,11 +378,21 @@ function PlaceSheet({ store, place, onClose }: { store: Store; place?: Place; on
   const [name, setName] = useState(place?.name ?? "");
   const [kind, setKind] = useState<PlaceKind>(place?.kind ?? "store");
   const [radius, setRadius] = useState(String(place?.radius ?? DEFAULT_RADIUS_M));
+  const [favorite, setFavorite] = useState(place?.favorite ?? false);
+  const currentFavorite = place ? place.favorite : favorite;
   const [lat, setLat] = useState(place?.position ? String(place.position.lat) : "");
   const [lon, setLon] = useState(place?.position ? String(place.position.lon) : "");
   const [error, setError] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
   const [picking, setPicking] = useState(false);
+
+  function handleFavorite(value: boolean) {
+    if (place) {
+      togglePlaceFavorite(store, place.id, value);
+    } else {
+      setFavorite(value);
+    }
+  }
 
   function useMyPosition() {
     if (!navigator.geolocation) return setError("La posizione non è disponibile su questo dispositivo.");
@@ -349,7 +414,7 @@ function PlaceSheet({ store, place, onClose }: { store: Store; place?: Place; on
 
   function save(e: Event) {
     e.preventDefault();
-    const res = savePlace(store, { place, name, kind, radius, lat, lon });
+    const res = savePlace(store, { place, name, kind, radius, favorite: currentFavorite, lat, lon });
     if (!res.ok) {
       setError(res.error);
       return;
@@ -363,6 +428,7 @@ function PlaceSheet({ store, place, onClose }: { store: Store; place?: Place; on
       name={name}
       kind={kind}
       radius={radius}
+      favorite={currentFavorite}
       lat={lat}
       lon={lon}
       error={error}
@@ -371,6 +437,7 @@ function PlaceSheet({ store, place, onClose }: { store: Store; place?: Place; on
       onName={setName}
       onKind={setKind}
       onRadius={setRadius}
+      onFavorite={handleFavorite}
       onLat={setLat}
       onLon={setLon}
       onUsePosition={useMyPosition}

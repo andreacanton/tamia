@@ -1,5 +1,5 @@
 /** @jsxImportSource preact */
-import { recentlyChecked } from "@tamia/domain";
+import { comparePlaces, recentlyChecked } from "@tamia/domain";
 import { render } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { api, type Me } from "./api.ts";
@@ -77,7 +77,7 @@ function App() {
   const [update, setUpdate] = useState<(() => void) | null>(null);
   const [recentOpen, setRecentOpen] = useState(false);
 
-  const places = useMemo(() => [...domain.places.values()].sort((a, b) => a.name.localeCompare(b.name, "it")), [domain]);
+  const places = useMemo(() => [...domain.places.values()].sort(comparePlaces), [domain]);
   const recentCount = useMemo(() => recentlyChecked(log, RECENT_LIMIT).length, [log]);
 
   useEffect(() => registerServiceWorker((apply) => setUpdate(() => apply)), []);

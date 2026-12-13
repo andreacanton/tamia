@@ -52,8 +52,8 @@ describe("syncPillState", () => {
 });
 
 describe("storeBannerText", () => {
-  const storePlace: Place = { id: "p1", name: "Supermercato Nord", kind: "store", radius: 120, position: null };
-  const otherPlace: Place = { id: "p2", name: "Farmacia Centro", kind: "other", radius: 100, position: null };
+  const storePlace: Place = { id: "p1", name: "Supermercato Nord", kind: "store", radius: 120, position: null, favorite: false };
+  const otherPlace: Place = { id: "p2", name: "Farmacia Centro", kind: "other", radius: 100, position: null, favorite: false };
 
   test("formats store and non-store place context banner copy", () => {
     expect(storeBannerText(storePlace, false)).toBe("Modalità Negozio · Supermercato Nord · Ordine percorso");
@@ -64,8 +64,8 @@ describe("storeBannerText", () => {
 
 describe("AppHeader", () => {
   const places: Place[] = [
-    { id: "p1", name: "Bottega Alfa", kind: "store", radius: 100, position: null },
-    { id: "p2", name: "Mercato Beta", kind: "store", radius: 150, position: null },
+    { id: "p1", name: "Bottega Alfa", kind: "store", radius: 100, position: null, favorite: false },
+    { id: "p2", name: "Mercato Beta", kind: "store", radius: 150, position: null, favorite: false },
   ];
 
   test("renders brand, sync pill, history badge, Luoghi link, mode chips, and hides banner in home mode", () => {

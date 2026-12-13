@@ -1860,12 +1860,14 @@ main.app-main {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
-.sheet label.sheet-field {
+.sheet .sheet-field {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
+.sheet label.sheet-field-label,
 .sheet-field-label {
+  display: block;
   font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
@@ -2219,21 +2221,62 @@ main.app-main {
   width: 100%;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px;
+  gap: 4px;
+  padding: 0 0 0 6px;
   border-radius: 16px;
   background: var(--card);
   border: 1px solid var(--line);
-  text-align: left;
-  color: inherit;
-  transition: background-color 0.15s ease, transform 0.1s ease;
+  transition: background-color 0.15s ease;
 }
 .place-card:hover {
   background: var(--surface);
 }
-.place-card:active {
+.place-card-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 14px 14px 4px;
+  background: transparent;
+  border: none;
+  border-radius: 0 16px 16px 0;
+  text-align: left;
+  color: inherit;
+  transition: transform 0.1s ease;
+}
+.place-card-main:active {
   transform: scale(0.99);
+}
+.place-favorite-btn {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted-subtle);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: color 0.15s ease, background-color 0.15s ease, transform 0.1s ease;
+}
+.place-favorite-btn:hover {
+  background: var(--surface);
+  color: var(--amber);
+}
+.place-favorite-btn:active {
+  transform: scale(0.92);
+}
+.place-favorite-btn.is-favorite {
+  color: var(--amber);
+}
+.place-favorite-btn.is-favorite:hover {
+  background: var(--amber-soft);
 }
 .place-card-left {
   display: flex;
@@ -2287,6 +2330,9 @@ main.app-main {
 }
 .place-card-status {
   flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .place-gps-badge {
   display: inline-flex;
@@ -2369,4 +2415,25 @@ main.app-main {
   font-size: 11px;
   color: var(--muted);
   line-height: 1.45;
+}
+.place-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.place-name-row input {
+  flex: 1;
+  min-width: 0;
+}
+.place-name-row .place-favorite-btn {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+.place-name-row .place-favorite-btn.is-favorite {
+  border-color: var(--amber-border);
+  background: var(--amber-soft);
 }

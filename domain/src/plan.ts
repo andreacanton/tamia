@@ -33,7 +33,7 @@ export type Intent =
   | { type: "move"; placeId: string; itemId: string; to: number }
   | { type: "moveReminder"; itemId: string; to: number }
   | { type: "undo"; events: DomainEvent[] }
-  | { type: "addPlace"; name: string; kind: PlaceKind; position?: Position | null; radius?: number }
+  | { type: "addPlace"; name: string; kind: PlaceKind; position?: Position | null; radius?: number; favorite?: boolean }
   | { type: "editPlace"; placeId: string; fields: Partial<PlaceFields> }
   | {
       type: "setPrice";
@@ -296,6 +296,7 @@ function addPlace(state: DomainState, ctx: PlanContext, i: Extract<Intent, { typ
   out.set("place", id, "kind", i.kind);
   out.set("place", id, "position", i.position ? { lat: i.position.lat, lon: i.position.lon } : null);
   out.set("place", id, "radius", radius);
+  out.set("place", id, "favorite", i.favorite ?? false);
   return out.events;
 }
 

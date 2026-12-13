@@ -55,6 +55,8 @@ export interface PlaceFields {
   position: Position | null;
   /** Detection radius in metres. */
   radius: number;
+  /** True when the place is pinned at the top of the Home chips. */
+  favorite: boolean;
 }
 
 /** Keyed by `priceKey(itemId, placeId)`. Null clears the price. */
@@ -149,6 +151,7 @@ const FIELD_CHECKS: { [E in Entity]: { [F in keyof EntityFields[E]]: (v: unknown
     kind: oneOf(PLACE_KINDS),
     position: nullable(isPosition),
     radius: (v) => Number.isInteger(v) && (v as number) >= 10 && (v as number) <= 5000,
+    favorite: (v) => typeof v === "boolean",
   },
   price: { price: nullable(isPrice) },
   route: { weight: (v) => v === null || Number.isFinite(v) },

@@ -3,6 +3,7 @@ import {
   DomainError,
   ITEM_STATES,
   UNITS,
+  compareByName,
   linkedPlaces,
   priceKey,
   quantityUnitsFor,
@@ -567,10 +568,7 @@ interface Props {
 /** Connected 4-state, 2-tab Item Detail bottom sheet. */
 export function ItemSheet({ store, item, onClose, onStateChanged }: Props) {
   const { domain } = useStore(store);
-  const places = useMemo(
-    () => [...domain.places.values()].sort((a, b) => a.name.localeCompare(b.name, "it")),
-    [domain],
-  );
+  const places = useMemo(() => [...domain.places.values()].sort(compareByName), [domain]);
 
   const [tab, setTab] = useState<ItemDetailTab>("details");
   const [name, setName] = useState(item.name);

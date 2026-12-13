@@ -3,6 +3,7 @@ import {
   DomainError,
   DomainState,
   applyEvents,
+  comparePlaces,
   homeView,
   linkedPlaces,
   nearestPlace,
@@ -349,6 +350,35 @@ describe("plan", () => {
   test("addPlace defaults the radius", () => {
     const state = seed({ type: "addPlace", name: "Store A", kind: "store" });
     expect([...state.places.values()][0]).toMatchObject({ radius: 100, position: null });
+  });
+
+  test("addPlace writes the favorite flag and defaults it to false", () => {
+    const favorite = run(DomainState.empty, { type: "addPlace", name: "Store A", kind: "store", favorite: true }, 1);
+    expect(favorite.events.find((e) => e.entity === "place" && e.field === "favorite")).toMatchObject({ value: true });
+    expect([...favorite.state.places.values()][0]!.favorite).toBe(true);
+    const plain = run(DomainState.empty, { type: "addPlace", name: "Store B", kind: "store" }, 1);
+    expect(plain.events.find((e) => e.entity === "place" && e.field === "favorite")).toMatchObject({ value: false });
+    expect([...plain.state.places.values()][0]!.favorite).toBe(false);
+  });
+
+  test("editPlace toggles favorite with the previous value and writes nothing when unchanged", () => {
+    const state = seed({ type: "addPlace", name: "Store A", kind: "store", favorite: true });
+    const id = placeId(state, "Store A");
+    const off = run(state, { type: "editPlace", placeId: id, fields: { favorite: false } });
+    expect(off.events).toEqual([expect.objectContaining({ entity: "place", entityId: id, field: "favorite", value: false, prev: true })]);
+    expect(off.state.places.get(id)!.favorite).toBe(false);
+    expect(run(state, { type: "editPlace", placeId: id, fields: { favorite: true } }).events).toEqual([]);
+  });
+
+  test("comparePlaces puts favorites first and keeps Italian order inside each group", () => {
+    const places = [
+      { id: "p1", name: "mercato", favorite: true },
+      { id: "p2", name: "bottega", favorite: false },
+      { id: "p3", name: "Èlite", favorite: true },
+      { id: "p4", name: "Emporio", favorite: false },
+      { id: "p5", name: "angolo", favorite: true },
+    ];
+    expect([...places].sort(comparePlaces).map((p) => p.name)).toEqual(["angolo", "Èlite", "mercato", "bottega", "Emporio"]);
   });
 });
 

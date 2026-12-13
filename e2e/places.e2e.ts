@@ -130,6 +130,50 @@ test("price form: unit change removes prices after confirmation", async ({ page 
   await expect(sheet.getByText("Nessun prezzo o negozio collegato.")).toBeVisible();
 });
 
+test("Home chips: a favorite place comes first while Luoghi stays alphabetical", async ({ page }) => {
+  await page.goto("/");
+  // Added in reverse alphabetical order, so the header order cannot come from insertion.
+  await addPlace(page, "Zeta di prova");
+  await addPlace(page, "Alfa di prova");
+
+  // The other tests leave their places in the same catalog: only these two are checked.
+  await page.getByRole("link", { name: "Luoghi" }).click();
+  const placeNames = page
+    .getByRole("listitem")
+    .filter({ hasText: /^(Alfa|Zeta) di prova/ })
+    .locator(".place-card-name");
+  await expect(placeNames).toHaveText(["Alfa di prova", "Zeta di prova"]);
+
+  // Toggle favorite directly from the star in the list (autosave), while Luoghi stays alphabetical.
+  const zetaRow = page.getByRole("listitem").filter({ hasText: "Zeta di prova" });
+  const zetaStar = zetaRow.getByRole("button", { name: "Segna come preferito" });
+  await zetaStar.click();
+  await expect(zetaRow.getByRole("button", { name: "Rimuovi dai preferiti" })).toHaveAttribute("aria-pressed", "true");
+  await expect(placeNames).toHaveText(["Alfa di prova", "Zeta di prova"]);
+
+  // In the edit sheet, the star next to the name reflects the state and autosaves even if closed without Salva.
+  await page.getByRole("button", { name: "Zeta di prova" }).click();
+  const sheet = page.getByRole("dialog", { name: "Luogo Zeta di prova" });
+  const sheetStar = sheet.getByRole("button", { name: "Rimuovi dai preferiti" });
+  await expect(sheetStar).toHaveAttribute("aria-pressed", "true");
+  await sheetStar.click();
+  await expect(sheet.getByRole("button", { name: "Segna come preferito" })).toHaveAttribute("aria-pressed", "false");
+  await sheet.getByRole("button", { name: "Segna come preferito" }).click();
+  await expect(sheet.getByRole("button", { name: "Rimuovi dai preferiti" })).toHaveAttribute("aria-pressed", "true");
+  await sheet.getByRole("button", { name: "Chiudi", exact: true }).first().click();
+
+  await expect(zetaRow.getByRole("button", { name: "Rimuovi dai preferiti" })).toHaveAttribute("aria-pressed", "true");
+  await expect(placeNames).toHaveText(["Alfa di prova", "Zeta di prova"]);
+
+  // On Home the favorite chip comes before the other one, though it is last alphabetically.
+  await page.getByRole("link", { name: "Indietro" }).click();
+  const chips = page
+    .getByRole("group", { name: "Modalità e luoghi" })
+    .getByRole("button")
+    .filter({ hasText: /^(Casa|Alfa di prova|Zeta di prova)$/ });
+  await expect(chips).toHaveText(["Casa", "Zeta di prova", "Alfa di prova"]);
+});
+
 // A 1×1 transparent PNG standing in for every map tile: the tests never reach the real tile server.
 const TILE = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",

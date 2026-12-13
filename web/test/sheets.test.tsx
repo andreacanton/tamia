@@ -58,6 +58,7 @@ const samplePlace: Place = {
   kind: "store",
   radius: 120,
   position: null,
+  favorite: false,
 };
 
 const secondPlace: Place = {
@@ -66,6 +67,7 @@ const secondPlace: Place = {
   kind: "store",
   radius: 100,
   position: null,
+  favorite: false,
 };
 
 function makeItem(overrides: Partial<Item> = {}): Item {

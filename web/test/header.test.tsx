@@ -1,6 +1,6 @@
 /** @jsxImportSource preact */
 import { describe, expect, test } from "bun:test";
-import type { VNode } from "preact";
+import { collectNodes, textContent } from "./vnode.ts";
 import { createMemoryPersistence, createStore, type Transport } from "../src/store/index.ts";
 import { AppHeader, storeBannerText, syncPillState } from "../src/components/app-header.tsx";
 import { restoreCheckedItem } from "../src/components/recently-checked-sheet.tsx";
@@ -10,37 +10,6 @@ const noopTransport: Transport = {
   push: async () => {},
   pull: async () => ({ events: [], seq: 0, more: false }),
 };
-
-function collectNodes(node: unknown, out: VNode<Record<string, unknown>>[] = []): VNode<Record<string, unknown>>[] {
-  if (!node || typeof node !== "object") return out;
-  if (Array.isArray(node)) {
-    for (const child of node) collectNodes(child, out);
-    return out;
-  }
-  const vnode = node as VNode<Record<string, unknown>>;
-  if (typeof vnode.type === "function") {
-    const rendered = (vnode.type as (props: Record<string, unknown>) => unknown)(vnode.props ?? {});
-    collectNodes(rendered, out);
-    return out;
-  }
-  if (typeof vnode.type === "string") {
-    out.push(vnode);
-  }
-  const children = (vnode.props as { children?: unknown } | undefined)?.children;
-  if (children !== undefined) collectNodes(children, out);
-  return out;
-}
-
-function textContent(node: unknown): string {
-  if (node == null || typeof node === "boolean") return "";
-  if (typeof node === "string" || typeof node === "number") return String(node);
-  if (Array.isArray(node)) return node.map(textContent).join("");
-  if (typeof node === "object") {
-    const vnode = node as VNode<Record<string, unknown>>;
-    return textContent((vnode.props as { children?: unknown } | undefined)?.children);
-  }
-  return "";
-}
 
 describe("syncPillState", () => {
   test("maps idle, syncing, offline, and error states", () => {

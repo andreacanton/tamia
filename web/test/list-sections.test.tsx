@@ -1,6 +1,6 @@
 /** @jsxImportSource preact */
 import { describe, expect, test } from "bun:test";
-import type { VNode } from "preact";
+import { collectNodes, textContent } from "./vnode.ts";
 import type { HomeRow, Item, Place, StoreRow, WatchRow } from "@tamia/domain";
 import {
   ElsewhereSection,
@@ -9,40 +9,6 @@ import {
   RemindersSection,
   WatchlistSection,
 } from "../src/components/list-sections.tsx";
-
-function collectNodes(node: unknown, out: VNode<Record<string, unknown>>[] = []): VNode<Record<string, unknown>>[] {
-  if (!node || typeof node !== "object") return out;
-  if (Array.isArray(node)) {
-    for (const child of node) collectNodes(child, out);
-    return out;
-  }
-  const vnode = node as VNode<Record<string, unknown>>;
-  if (typeof vnode.type === "function") {
-    const rendered = (vnode.type as (props: Record<string, unknown>) => unknown)(vnode.props ?? {});
-    collectNodes(rendered, out);
-    return out;
-  }
-  if (typeof vnode.type === "string") {
-    out.push(vnode);
-  }
-  const children = (vnode.props as { children?: unknown } | undefined)?.children;
-  if (children !== undefined) collectNodes(children, out);
-  return out;
-}
-
-function textContent(node: unknown): string {
-  if (node == null || typeof node === "boolean") return "";
-  if (typeof node === "string" || typeof node === "number") return String(node);
-  if (Array.isArray(node)) return node.map(textContent).join("");
-  if (typeof node === "object") {
-    const vnode = node as VNode<Record<string, unknown>>;
-    if (typeof vnode.type === "function") {
-      return textContent((vnode.type as (props: Record<string, unknown>) => unknown)(vnode.props ?? {}));
-    }
-    return textContent((vnode.props as { children?: unknown } | undefined)?.children);
-  }
-  return "";
-}
 
 function makeItem(overrides: Partial<Item> = {}): Item {
   return {

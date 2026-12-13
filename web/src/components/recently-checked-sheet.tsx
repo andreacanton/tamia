@@ -1,5 +1,5 @@
 /** @jsxImportSource preact */
-import { bestPrice, recentlyChecked, type DomainEvent, type ItemState } from "@tamia/domain";
+import { bestPrice, recentlyChecked, type DomainEvent } from "@tamia/domain";
 import { useMemo } from "preact/hooks";
 import { formatUnitPrice } from "../format.ts";
 import { useStore, type Store } from "../store/index.ts";
@@ -14,12 +14,9 @@ interface RecentlyCheckedSheetProps {
   onRestored?(itemName: string, events: DomainEvent[]): void;
 }
 
-/** Dispatches the intent that puts a recently checked item back into its previous state. */
-export function restoreCheckedItem(store: Store, itemId: string, event: DomainEvent): DomainEvent[] {
-  if (event.field === "state") {
-    return store.dispatch({ type: "setState", itemId, state: (event.prev as ItemState | undefined) ?? "needed" });
-  }
-  return store.dispatch({ type: "editItem", itemId, fields: { boughtAt: (event.prev as number | undefined) ?? null } });
+/** Undoes a recently checked event to put the item back into its previous state. */
+export function restoreCheckedItem(store: Store, event: DomainEvent): DomainEvent[] {
+  return store.undo([event]);
 }
 
 function formatCheckedAt(timestamp: number): string {
@@ -89,7 +86,7 @@ export function RecentlyCheckedSheet({ store, open, onClose, onRestored }: Recen
                     class="restore-btn"
                     aria-label={`Rimetti ${entry.itemName} com'era`}
                     onClick={() => {
-                      const events = restoreCheckedItem(store, entry.event.entityId, entry.event);
+                      const events = restoreCheckedItem(store, entry.event);
                       onRestored?.(entry.itemName, events);
                       onClose();
                     }}

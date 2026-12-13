@@ -28,7 +28,7 @@ import {
 } from "../src/index.ts";
 
 let counter = 0;
-const ctxAt = (now: number, clientId = "phone-a") => ({ now, clientId, newId: () => `id-${++counter}` });
+const ctxAt = (now: number, clientId = "phone-a") => ({ now, clientId, newId: () => `id-${String(++counter).padStart(6, "0")}` });
 
 /** Plans an intent and applies it, returning the new state and the events. */
 function run(state: DomainState, intent: Intent, now = 1000, clientId = "phone-a") {
@@ -336,6 +336,72 @@ describe("plan", () => {
     const undone = run(added.state, { type: "undo", events: added.events }, 2000);
     expect(undone.state.items.size).toBe(1);
     expect([...undone.state.items.values()][0]!.state).toBe("catalog");
+  });
+
+  test("undo of a single recentlyChecked event restores needed, reminder, and watchlist items", () => {
+    let state = DomainState.empty;
+    const log: DomainEvent[] = [];
+    const step = (intent: Intent, now: number) => {
+      const r = run(state, intent, now);
+      state = r.state;
+      log.push(...r.events);
+      return r;
+    };
+
+    step({ type: "add", text: "Pane 2" }, 100);
+    step({ type: "add", text: "Portare scarpe" }, 110);
+    step({ type: "add", text: "Ritirare giacca" }, 120);
+    step({ type: "add", text: "Olio" }, 130);
+    const [pane, scarpe, giacca, olio] = ["Pane", "Portare scarpe", "Ritirare giacca", "Olio"].map((n) => itemId(state, n)) as [
+      string,
+      string,
+      string,
+      string,
+    ];
+    step({ type: "setState", itemId: scarpe, state: "reminder" }, 140);
+    step({ type: "setState", itemId: giacca, state: "reminder" }, 150);
+    step({ type: "moveReminder", itemId: giacca, to: 0 }, 160);
+    const savedOrder = state.items.get(giacca)!.reminderOrder;
+    expect(savedOrder).not.toBeNull();
+    step({ type: "setState", itemId: olio, state: "watchlist" }, 170);
+
+    // 1. Checked needed item: undoing only the single state event restores state to needed and leaves cleared quantity as null.
+    step({ type: "check", itemId: pane }, 200);
+    expect(state.items.get(pane)).toMatchObject({ state: "catalog", quantity: null });
+    const paneRecent = recentlyChecked(log, 10).find((e) => e.entityId === pane)!;
+    expect(paneRecent.field).toBe("state");
+    step({ type: "undo", events: [paneRecent] }, 210);
+    expect(state.items.get(pane)).toMatchObject({ state: "needed", quantity: null });
+    expect(recentlyChecked(log, 10).some((e) => e.entityId === pane)).toBe(false);
+
+    // 2. Checked reminder item: undoing the single state event restores state to reminder and preserves reminderOrder.
+    step({ type: "check", itemId: giacca }, 300);
+    expect(state.items.get(giacca)!.state).toBe("catalog");
+    const giaccaRecent = recentlyChecked(log, 10).find((e) => e.entityId === giacca)!;
+    expect(giaccaRecent.field).toBe("state");
+    step({ type: "undo", events: [giaccaRecent] }, 310);
+    expect(state.items.get(giacca)).toMatchObject({ state: "reminder", reminderOrder: savedOrder });
+    expect(homeView(state).reminders.map((r) => r.item.name)).toEqual(["Ritirare giacca", "Portare scarpe"]);
+
+    // 3. First-time checked watchlist item: boughtAt has prev === undefined; undo sets boughtAt to null and removes it from recentlyChecked.
+    step({ type: "check", itemId: olio }, 400);
+    expect(state.items.get(olio)).toMatchObject({ state: "watchlist", boughtAt: 400 });
+    const firstWatchRecent = recentlyChecked(log, 10).find((e) => e.entityId === olio)!;
+    expect(firstWatchRecent.field).toBe("boughtAt");
+    expect(firstWatchRecent.prev).toBeUndefined();
+    step({ type: "undo", events: [firstWatchRecent] }, 410);
+    expect(state.items.get(olio)).toMatchObject({ state: "watchlist", boughtAt: null });
+    expect(recentlyChecked(log, 10).some((e) => e.entityId === olio)).toBe(false);
+
+    // 4. Repeat-checked watchlist item: boughtAt has prev set to the earlier timestamp; undo restores that earlier timestamp.
+    step({ type: "check", itemId: olio }, 500);
+    step({ type: "check", itemId: olio }, 600);
+    expect(state.items.get(olio)!.boughtAt).toBe(600);
+    const repeatWatchRecent = recentlyChecked(log, 10).find((e) => e.entityId === olio)!;
+    expect(repeatWatchRecent.field).toBe("boughtAt");
+    expect(repeatWatchRecent.prev).toBe(500);
+    step({ type: "undo", events: [repeatWatchRecent] }, 610);
+    expect(state.items.get(olio)).toMatchObject({ state: "watchlist", boughtAt: 500 });
   });
 
   test("setPrice normalises the unit price and rejects incompatible units", () => {

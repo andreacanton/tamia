@@ -10,12 +10,12 @@ import {
   type DomainEvent,
   type Entity,
   type ItemFields,
+  type ItemState,
   type PlaceFields,
   type PlaceKind,
   type Position,
 } from "./model.ts";
 import { unitPrice, type QuantityUnit } from "./price.ts";
-import type { ItemState } from "./item-state.ts";
 import type { DomainState, Item, Place } from "./project.ts";
 import { normalizeText } from "./text.ts";
 import { homeView, storeView } from "./views.ts";

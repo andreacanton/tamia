@@ -1,11 +1,12 @@
-import { ITEM_STATES, type ItemState } from "./item-state.ts";
-
 /**
  * The event log is the only stored state of Tamia. Every change to an item, a place,
  * a price or a route position is one event that sets one field. Items, places, prices
  * and routes are derived from the log by the domain module, the same way on the server
  * and on the phones.
  */
+
+export const ITEM_STATES = ["needed", "watchlist", "reminder", "catalog"] as const;
+export type ItemState = (typeof ITEM_STATES)[number];
 
 export const UNITS = ["kg", "l", "piece"] as const;
 /** Unit an item is priced in: €/kg, €/l or €/piece. */

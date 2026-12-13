@@ -1,5 +1,15 @@
 /** @jsxImportSource preact */
-import { DomainError, MAX_TEXT, type DomainEvent, type DomainState, parseEntry, priceKey, search, type Item } from "@tamia/domain";
+import {
+  bestPrice,
+  DomainError,
+  MAX_TEXT,
+  parseEntry,
+  search,
+  type BestPrice,
+  type DomainEvent,
+  type DomainState,
+  type Item,
+} from "@tamia/domain";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { formatUnitPrice } from "../format.ts";
 import { stateLabel } from "../labels.ts";
@@ -12,19 +22,7 @@ const message = (err: unknown) => (err instanceof DomainError ? err.message : "O
 
 export interface QuickAddMatch {
   item: Item;
-  bestPrice: { placeName: string; cents: number } | null;
-}
-
-/** Finds the lowest recorded unit price for an item across all places. */
-export function bestPriceForItem(domain: DomainState, itemId: string): { placeName: string; cents: number } | null {
-  let best: { placeName: string; cents: number } | null = null;
-  for (const place of domain.places.values()) {
-    const price = domain.prices.get(priceKey(itemId, place.id));
-    if (price && (!best || price.cents < best.cents)) {
-      best = { placeName: place.name, cents: price.cents };
-    }
-  }
-  return best;
+  bestPrice: BestPrice | null;
 }
 
 /** Searches items matching the query name, prioritizing archived catalog entries. */
@@ -35,7 +33,7 @@ export function quickAddMatches(domain: DomainState, text: string): QuickAddMatc
   const ordered = [...raw].sort((a, b) => (a.state === "catalog" ? 0 : 1) - (b.state === "catalog" ? 0 : 1));
   return ordered.map((item) => ({
     item,
-    bestPrice: bestPriceForItem(domain, item.id),
+    bestPrice: bestPrice(domain, item.id),
   }));
 }
 
@@ -91,7 +89,7 @@ export function QuickAddPopover({ text, matches, showAll, onShowAll, onSelect, o
         <>
           <div class="popover-section-label">Nel catalogo</div>
           <ul class="popover-list" aria-label="Risultati">
-            {shown.map(({ item, bestPrice }) => {
+            {shown.map(({ item, bestPrice: best }) => {
               const isCatalog = item.state === "catalog";
               return (
                 <li key={item.id}>
@@ -102,8 +100,8 @@ export function QuickAddPopover({ text, matches, showAll, onShowAll, onSelect, o
                         {item.brand ? <span class="popover-item-brand"> {item.brand}</span> : null}
                       </p>
                       <p class="popover-item-meta">
-                        {bestPrice
-                          ? `${bestPrice.placeName} · ${formatUnitPrice(bestPrice.cents, item.unit)}`
+                        {best
+                          ? `${best.place.name} · ${formatUnitPrice(best.price.cents, item.unit)}`
                           : "Nessun prezzo salvato"}
                       </p>
                     </div>

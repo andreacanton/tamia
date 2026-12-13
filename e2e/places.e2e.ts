@@ -89,6 +89,40 @@ test("place and price form: a piece item has no unit choice and counts pieces", 
   await expect(sheet.getByRole("listitem").filter({ hasText: "Store P di prova" })).toContainText("0,50 €/pz");
 });
 
+test("item sheet prices tab: offer badge and removing linked places or prices", async ({ page }) => {
+  await page.goto("/");
+  await addPlace(page, "Store O di prova");
+  await addPlace(page, "Store D di prova");
+  const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" });
+  await quickAdd.fill("Biscotti di prova");
+  await quickAdd.press("Enter");
+
+  const needed = page.getByRole("region", { name: /Da comprare/ });
+  await needed.getByRole("button", { name: "Biscotti di prova" }).click();
+  const sheet = page.getByRole("dialog", { name: /Articolo Biscotti di prova/ });
+  await sheet.getByRole("tab", { name: /Prezzi per negozio/ }).click();
+
+  // Saving an offer price shows the offerta badge on the row.
+  await priceForm(page).locator('select[name="price-place"]').selectOption({ label: "Store O di prova" });
+  await priceForm(page).getByLabel("Scaffale (€)").fill("2,00");
+  await priceForm(page).getByLabel("Prezzo in offerta").check();
+  await priceForm(page).getByRole("button", { name: "Salva prezzo" }).click();
+  const offerRow = sheet.getByRole("listitem").filter({ hasText: "Store O di prova" });
+  await expect(offerRow).toContainText("2,00 €/pz");
+  await expect(offerRow).toContainText("offerta");
+
+  // Adding an availability-only place links it without a price.
+  await priceForm(page).locator('select[name="price-place"]').selectOption({ label: "Store D di prova" });
+  await priceForm(page).getByRole("button", { name: "Salva prezzo" }).click();
+  await expect(sheet.getByRole("listitem").filter({ hasText: "Store D di prova" })).toContainText("senza prezzo");
+
+  // Rimuovi removes both a priced place and an availability-only place from the list.
+  await sheet.getByRole("button", { name: "Rimuovi Store O di prova" }).click();
+  await expect(sheet.getByRole("listitem").filter({ hasText: "Store O di prova" })).toHaveCount(0);
+  await sheet.getByRole("button", { name: "Rimuovi Store D di prova" }).click();
+  await expect(sheet.getByText("Nessun prezzo o negozio collegato.")).toBeVisible();
+});
+
 test("price form: unit change removes prices after confirmation", async ({ page }) => {
   await page.goto("/");
   await addPlace(page, "Store C di prova");

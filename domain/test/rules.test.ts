@@ -818,6 +818,42 @@ describe("views", () => {
     expect(storeView(state, b).needed[0]).toMatchObject({ missingPrice: true });
   });
 
+  test("storeView sorts belowThreshold watchlist items first, keeping name order within each group", () => {
+    let state = seed(
+      { type: "addPlace", name: "Store A", kind: "store" },
+      { type: "add", text: "Farina max 3 €/kg" },
+      { type: "add", text: "Tonno max 15 €/kg" },
+      { type: "add", text: "Burro max 5 €/kg" },
+      { type: "add", text: "Olio max 9 €/l" },
+      { type: "add", text: "Aceto max 4 €/l" },
+    );
+    const a = placeId(state, "Store A");
+    const [farina, tonno, burro, olio, aceto] = ["Farina", "Tonno", "Burro", "Olio", "Aceto"].map((n) => itemId(state, n)) as [
+      string,
+      string,
+      string,
+      string,
+      string,
+    ];
+    for (const id of [farina, tonno, burro, olio, aceto]) state = run(state, { type: "setState", itemId: id, state: "watchlist" }).state;
+    const price = (itemId: string, amountCents: number, quantityUnit: "kg" | "l") =>
+      ({ type: "setPrice", itemId, placeId: a, amountCents, quantity: 1, quantityUnit, offer: false, observedOn: "2026-01-01" }) as const;
+    // Tonno: strictly below threshold; Olio: at threshold; Aceto & Farina: above threshold; Burro: missing price.
+    state = run(state, price(tonno, 1200, "kg")).state;
+    state = run(state, price(olio, 900, "l")).state;
+    state = run(state, price(aceto, 450, "l")).state;
+    state = run(state, price(farina, 350, "kg")).state;
+
+    const watchlist = storeView(state, a).watchlist;
+    expect(watchlist.map((r) => [r.item.name, r.belowThreshold])).toEqual([
+      ["Olio", true],
+      ["Tonno", true],
+      ["Aceto", false],
+      ["Burro", false],
+      ["Farina", false],
+    ]);
+  });
+
   describe("places without a price", () => {
     const price = (itemId: string, placeId: string) =>
       ({ type: "setPrice", itemId, placeId, amountCents: 300, quantity: 1, quantityUnit: "kg", offer: false, observedOn: "2026-01-01" }) as const;

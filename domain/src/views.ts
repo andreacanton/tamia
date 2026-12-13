@@ -122,10 +122,12 @@ export function storeView(state: DomainState, placeId: string): StoreView {
     elsewhere: needed
       .filter((i) => !isHere(i))
       .map((item) => ({ item, place: suggestedPlace(state, item.id) })),
-    watchlist: itemsIn(state, "watchlist").map((item) => {
-      const row = priced(item);
-      return { ...row, belowThreshold: row.price !== null && item.threshold !== null && row.price.cents <= item.threshold };
-    }),
+    watchlist: itemsIn(state, "watchlist")
+      .map((item) => {
+        const row = priced(item);
+        return { ...row, belowThreshold: row.price !== null && item.threshold !== null && row.price.cents <= item.threshold };
+      })
+      .sort((a, b) => Number(b.belowThreshold) - Number(a.belowThreshold) || compareByName(a.item, b.item)),
     reminders: reminders(state)
       .filter((i) => i.placeId === placeId)
       .map((item) => ({ item })),

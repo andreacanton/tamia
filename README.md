@@ -1,20 +1,7 @@
 # Tamia
 
 A shared grocery list for two that never loses an item.
-
 In Greek, *tamíē* is the keeper of the storeroom — Eurycleia's role in the Odyssey.
-
-This README is the source of truth for design decisions and their reasons. The original plan is the [MVP brief](https://claude.ai/artifact/PSYhvUgpDwWipPkKk4yxJs).
-
-## Why
-
-In Google Keep, checking an item buries it among hundreds of crossed-out entries. One note does three jobs at once:
-
-1. **Active list** of what to buy.
-2. **Price catalog**: crossed-out items with price and store.
-3. **Holder of non-food reminders**, such as "take the skirt to the tailor".
-
-Keep has only two states, and that causes mistakes. Marta leaves items to monitor (olive oil, only if cheap) active. Andrea, shopping alone, buys them by mistake. Recovering an item checked by mistake is slow. Items also do not follow the store route.
 
 ## Goals
 
@@ -23,13 +10,6 @@ Keep has only two states, and that causes mistakes. Marta leaves items to monito
 3. **Prices at hand**: the latest unit price per item and store, entered in front of the price tag.
 4. **Real time, offline-first**: one person can add items while the other is already in the store, and a weak signal does not block anyone.
 5. **Data ownership**: no third-party services. Everything lives in a SQLite file on the home server.
-
-## Users
-
-| Who | Role | Success means |
-|---|---|---|
-| Marta | Manages the list: writes items, prices and thresholds | Prices and stores well organised, no lost items |
-| Andrea | Also shops alone, reads what others wrote | Understanding unambiguously what to buy, based on where he is |
 
 Two scenarios:
 
@@ -47,16 +27,12 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 | Reminder | Not a purchase: something to do or remember | Only at its associated place |
 | Catalog | Not needed now, can be reactivated | Hidden; recoverable via search or "recently checked" |
 
-Why four states: Keep's two states cannot tell "buy it" from "buy it only if cheap". The watchlist is the missing state, and it is what stops wrong purchases.
-
 ### Thresholds
 
 1. **A dedicated threshold field per item is the single source of truth**, in the same unit as the item (€/kg, €/l, €/piece). It is editable by hand.
 2. **"max X" is recognised on quick add and in the Keep import**, and stored into the field.
 3. **If "max X" uses a different unit from the item's** (e.g. €/kg on a per-piece item), it does not become a threshold and goes into the item's note.
 4. **In Store mode a watchlist item is highlighted** when the latest unit price at *that* store is at or below the threshold. If that store has no price yet, the item shows as "missing price" like any other.
-
-Why a field and not text: a stored number can be compared and edited, while text parsed at read time is ambiguous and cannot be corrected.
 
 ### Checking and undo
 
@@ -161,8 +137,6 @@ GPS is read only on open: find the nearest place within its radius and open Stor
 3. Manual reorder in Store mode is a drag of the row by its handle (or the arrow keys on the handle) and is one `move` intent that takes the target position in the list: it overrides the learned weight by setting it strictly between its new neighbours, and gives weights to a few neighbours too only when they are tied or unweighted.
 4. Only checks of "Da comprare" items teach the route; watchlist and reminder checks do not.
 
-Why learn it: nobody wants to maintain the route by hand, and stores get rearranged.
-
 ### Keep import
 
 A one-off step to bring the existing note in. It parses the recurring pattern `Name [brand] price unit (store)` with a regex parser, with no LLM: the no-external-calls rule holds, and unparsed lines can be fixed in review. It is a two-step CLI script, like Ciclope's `bun run import`:
@@ -224,13 +198,9 @@ Each one is tracked as a `type/decision` issue and must be settled here before t
 
 Bun, SQLite, PWA, accessed over Tailscale.
 
-## Status
-
-Pre-MVP. The design is settled. The server and PWA skeleton exists (Bun + Hono + SQLite, Vite + Preact, the pure `domain/` module), with the CI pipeline and the automatic deploy on the Pi; the features themselves are not built yet. Work is tracked as GitHub issues.
-
 ## Running on the Pi
 
-Tamia runs in Docker on the same Raspberry Pi as Ciclope. `docker-compose.yml` uses `image: ${TAMIA_IMAGE:-ghcr.io/andreacanton/tamia:latest}`: the image is built in GitHub Actions and published to GHCR as a public image, so no credentials and no on-device Docker build are needed on the Pi. First-time steps:
+Tamia runs in Docker on the same Raspberry Pi. `docker-compose.yml` uses `image: ${TAMIA_IMAGE:-ghcr.io/andreacanton/tamia:latest}`: the image is built in GitHub Actions and published to GHCR as a public image, so no credentials and no on-device Docker build are needed on the Pi. First-time steps:
 
 1. Clone the repository (`https://github.com/andreacanton/tamia`) to `~/tamia`.
 2. Create `.env` from `.env.example`: set `PORT=3200`, and do **not** set `DEV_USER` (the container refuses to start with it). Optionally set `DATA_DIR` for the host folder of the database (default `./data`); it must be writable by uid 1000, the container's `bun` user.

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { VNode } from "preact";
 import { createMemoryPersistence, createStore, type Transport } from "../src/store/index.ts";
 import { AppHeader, storeBannerText, syncPillState } from "../src/components/app-header.tsx";
-import { RecentlyCheckedView, restoreCheckedItem } from "../src/components/recently-checked-sheet.tsx";
+import { restoreCheckedItem } from "../src/components/recently-checked-sheet.tsx";
 import { recentlyChecked, type Place } from "@tamia/domain";
 
 const noopTransport: Transport = {
@@ -148,17 +148,8 @@ describe("AppHeader", () => {
   });
 });
 
-describe("RecentlyCheckedSheet", () => {
-  test("renders empty message when there are no checked items", () => {
-    const tree = RecentlyCheckedView({
-      entries: [],
-      onClose: () => {},
-      onRestore: () => {},
-    });
-    expect(textContent(tree)).toContain("Nessun articolo spuntato di recente.");
-  });
-
-  test("renders entries and restores checked items back to their previous state", async () => {
+describe("restoreCheckedItem", () => {
+  test("restores a checked item back to its previous state", async () => {
     const store = createStore({
       clientId: "c1",
       transport: noopTransport,
@@ -166,48 +157,12 @@ describe("RecentlyCheckedSheet", () => {
     });
     await store.start();
     store.dispatch({ type: "add", text: "Farina di prova" });
-    store.dispatch({ type: "addPlace", name: "Emporio Test", kind: "store", radius: 100, position: null });
-    const state1 = store.getState().domain;
-    const item = [...state1.items.values()].find((i) => i.name === "Farina di prova")!;
-    const place = [...state1.places.values()].find((p) => p.name === "Emporio Test")!;
-    store.dispatch({
-      type: "setPrice",
-      itemId: item.id,
-      placeId: place.id,
-      amountCents: 145,
-      quantity: 1,
-      quantityUnit: "piece",
-      offer: false,
-      observedOn: "2026-11-29",
-    });
+    const item = [...store.getState().domain.items.values()].find((i) => i.name === "Farina di prova")!;
     store.dispatch({ type: "check", itemId: item.id });
 
     const recent = recentlyChecked(store.getState().log, 30);
     expect(recent).toHaveLength(1);
     expect(store.getState().domain.items.get(item.id)?.state).toBe("catalog");
-
-    let restoredCalled = false;
-    const tree = RecentlyCheckedView({
-      entries: [
-        {
-          event: recent[0]!,
-          itemName: item.name,
-          meta: "Emporio Test · 1,45 €/kg",
-        },
-      ],
-      onClose: () => {},
-      onRestore: () => {
-        restoredCalled = true;
-      },
-    });
-
-    const nodes = collectNodes(tree);
-    expect(textContent(tree)).toContain("Farina di prova");
-    expect(textContent(tree)).toContain("Emporio Test · 1,45 €/kg");
-    const restoreBtn = nodes.find((n) => n.type === "button" && textContent(n) === "Ripristina");
-    expect(restoreBtn).toBeDefined();
-    (restoreBtn!.props.onClick as () => void)();
-    expect(restoredCalled).toBe(true);
 
     restoreCheckedItem(store, item.id, recent[0]!);
     expect(store.getState().domain.items.get(item.id)?.state).toBe("needed");

@@ -1,9 +1,8 @@
 /** @jsxImportSource preact */
-import { DomainError, type DomainEvent, type DomainState, parseEntry, priceKey, search, type Item } from "@tamia/domain";
+import { DomainError, MAX_TEXT, type DomainEvent, type DomainState, parseEntry, priceKey, search, type Item } from "@tamia/domain";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { formatUnitPrice } from "../format.ts";
 import { stateLabel } from "../labels.ts";
-import { MAX_TEXT, centsError, textError } from "../limits.ts";
 import type { Store } from "../store/index.ts";
 import { CloseIcon, PlusIcon, SearchIcon } from "./icons.tsx";
 
@@ -43,8 +42,6 @@ export function quickAddMatches(domain: DomainState, text: string): QuickAddMatc
 /** Validates and dispatches a quick-add entry (including optional "max X" threshold). */
 export function submitQuickAdd(store: Store, text: string): string | null {
   if (text.trim() === "") return null;
-  const problem = textError("Il testo", text) ?? centsError("Il prezzo massimo", parseEntry(text).threshold?.cents);
-  if (problem) return problem;
   try {
     store.dispatch({ type: "add", text });
     return null;
@@ -61,10 +58,6 @@ export function reactivateQuickAddItem(
   text?: string,
 ): string | null {
   const quantity = text ? parseEntry(text).quantity : null;
-  if (quantity !== null) {
-    const problem = textError("La quantità", quantity);
-    if (problem) return problem;
-  }
   try {
     const events =
       quantity !== null

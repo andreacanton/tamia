@@ -1,6 +1,7 @@
 /** @jsxImportSource preact */
 import { describe, expect, test } from "bun:test";
 import type { VNode } from "preact";
+import { MAX_CENTS, MAX_TEXT } from "@tamia/domain";
 import { createMemoryPersistence, createStore, type Transport } from "../src/store/index.ts";
 import {
   QuickAddPopover,
@@ -199,5 +200,14 @@ describe("submitQuickAdd and reactivateQuickAddItem", () => {
     const ok = reactivateQuickAddItem(store, store.getState().domain.items.get(item.id)!, () => {}, "Farina integrale 3");
     expect(ok).toBeNull();
     expect(store.getState().dispatchCount).toBe(countBefore + 1);
+  });
+
+  test("submitQuickAdd surfaces domain errors for over-long names and over-max thresholds", async () => {
+    const store = createStore({ clientId: "c1", transport: noopTransport, persistence: createMemoryPersistence() });
+    await store.start();
+
+    expect(submitQuickAdd(store, "a".repeat(MAX_TEXT + 1))).not.toBeNull();
+    expect(submitQuickAdd(store, `Riso max ${MAX_CENTS / 100 + 1}`)).not.toBeNull();
+    expect(store.getState().domain.items.size).toBe(0);
   });
 });

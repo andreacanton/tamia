@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
 import { describe, expect, test } from "bun:test";
 import type { VNode } from "preact";
-import { priceKey, type Item, type Place } from "@tamia/domain";
+import { MAX_CENTS, MAX_TEXT, priceKey, type Item, type Place } from "@tamia/domain";
 import { createMemoryPersistence, createStore, type Transport } from "../src/store/index.ts";
 import { QuickPriceSheetView, submitQuickPrice } from "../src/components/quick-price-sheet.tsx";
 import {
@@ -11,7 +11,6 @@ import {
   saveItemPriceOrAvailability,
 } from "../src/screens/item-sheet.tsx";
 import { previewPrice } from "../src/price-form.ts";
-import { MAX_TEXT } from "../src/limits.ts";
 
 const noopTransport: Transport = {
   push: async () => {},
@@ -209,6 +208,17 @@ describe("QuickPriceSheet", () => {
     expect(saved).toBeDefined();
     expect(saved!.cents).toBe(490);
     expect(saved!.offer).toBe(true);
+
+    const tooHigh = submitQuickPrice(store, {
+      item,
+      placeId,
+      amount: String(MAX_CENTS / 100 + 1),
+      quantity: "1",
+      quantityUnit: "kg",
+      offer: false,
+    });
+    expect(tooHigh.ok).toBe(false);
+    expect(store.getState().domain.prices.get(priceKey(item.id, placeId))!.cents).toBe(490);
   });
 });
 
@@ -559,5 +569,58 @@ describe("ItemSheet", () => {
       stalePlaces: [],
     });
     expect(tooLongRes.ok).toBe(false);
+  });
+
+  test("saveItemDetails keeps stale prices intact when editItem fails validation, and clears them when it succeeds", async () => {
+    const store = createStore({ clientId: "c1", transport: noopTransport, persistence: createMemoryPersistence() });
+    await store.start();
+    const addEv = store.dispatch({ type: "add", text: "Latte fresco" })[0]!;
+    const placeEv = store.dispatch({ type: "addPlace", name: "Bottega Alfa", kind: "store", radius: 100 })[0]!;
+    const itemId = addEv.entityId;
+    const placeId = placeEv.entityId;
+    store.dispatch({ type: "editItem", itemId, fields: { unit: "l" } });
+    store.dispatch({
+      type: "setPrice",
+      itemId,
+      placeId,
+      amountCents: 180,
+      quantity: 1,
+      quantityUnit: "l",
+      offer: false,
+      observedOn: "2026-11-29",
+    });
+
+    const place = store.getState().domain.places.get(placeId)!;
+    const failed = saveItemDetails(store, {
+      item: store.getState().domain.items.get(itemId)!,
+      name: "Latte fresco",
+      brand: "",
+      quantity: "",
+      unit: "kg",
+      state: "needed",
+      threshold: "",
+      placeId: "",
+      note: "n".repeat(MAX_TEXT + 1),
+      stalePlaces: [place],
+    });
+    expect(failed.ok).toBe(false);
+    expect(store.getState().domain.items.get(itemId)!.unit).toBe("l");
+    expect(store.getState().domain.prices.get(priceKey(itemId, placeId))?.cents).toBe(180);
+
+    const succeeded = saveItemDetails(store, {
+      item: store.getState().domain.items.get(itemId)!,
+      name: "Latte fresco",
+      brand: "",
+      quantity: "",
+      unit: "kg",
+      state: "needed",
+      threshold: "",
+      placeId: "",
+      note: "",
+      stalePlaces: [place],
+    });
+    expect(succeeded.ok).toBe(true);
+    expect(store.getState().domain.items.get(itemId)!.unit).toBe("kg");
+    expect(store.getState().domain.prices.get(priceKey(itemId, placeId))).toBeUndefined();
   });
 });

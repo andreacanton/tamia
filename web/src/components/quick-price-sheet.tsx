@@ -2,7 +2,6 @@
 import { DomainError, quantityUnitsFor, type DomainEvent, type Item, type Place, type QuantityUnit } from "@tamia/domain";
 import { useState } from "preact/hooks";
 import { formatThreshold, formatUnitPrice, localDay, quantityUnitLabel } from "../format.ts";
-import { centsError } from "../limits.ts";
 import { previewPrice, type PricePreview } from "../price-form.ts";
 import type { Store } from "../store/index.ts";
 import { CloseIcon } from "./icons.tsx";
@@ -32,8 +31,6 @@ export function submitQuickPrice(
       error: preview.kind === "error" ? preview.message : "Scrivi prezzo e quantità.",
     };
   }
-  const tooHigh = centsError("Il prezzo", preview.amountCents) ?? centsError("Il prezzo unitario", preview.unitCents);
-  if (tooHigh) return { ok: false, error: tooHigh };
   try {
     const events = store.dispatch({
       type: "setPrice",

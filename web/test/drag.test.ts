@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { landingIndex } from "../src/drag.ts";
+import { landingIndex } from "../src/components/row-drag.ts";
 
 // Four rows of height 40 stacked from 0: midpoints 20, 60, 100, 140.
 const mids = [20, 60, 100, 140];

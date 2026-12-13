@@ -101,8 +101,10 @@ function checkMaxText(value: string, subject: string, adj: "lungo" | "lunga" = "
   return value;
 }
 
-function checkCents(value: unknown, subject: string, adj: "alto" | "alta" = "alto", invalidMessage = `${subject} non è valido.`): number {
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) throw new DomainError(invalidMessage);
+function checkCents(value: unknown, subject: string, adj: "alto" | "alta" = "alto"): number {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
+    throw new DomainError(`${subject} non è ${adj === "alta" ? "valida" : "valido"}.`);
+  }
   if (value > MAX_CENTS) throw new DomainError(`${subject} è troppo ${adj} (massimo ${MAX_CENTS / 100} €).`);
   return value;
 }
@@ -124,7 +126,7 @@ function add(state: DomainState, ctx: PlanContext, text: string): DomainEvent[] 
   const parsed = parseEntry(text);
   const name = cleanName(parsed.name, "Scrivi il nome dell'articolo.", "Il nome dell'articolo");
   if (parsed.quantity !== null) checkMaxText(parsed.quantity, "La quantità", "lunga");
-  if (parsed.threshold !== null) checkCents(parsed.threshold.cents, "La soglia", "alta", "La soglia non è valida.");
+  if (parsed.threshold !== null) checkCents(parsed.threshold.cents, "La soglia", "alta");
   const key = normalizeText(name);
   const existing = [...state.items.values()].find((i) => normalizeText(i.name) === key);
   if (existing) {
@@ -170,7 +172,7 @@ function editItem(state: DomainState, ctx: PlanContext, itemId: string, fields: 
     }
     if (field === "unit" && !UNITS.includes(raw as never)) throw new DomainError("Unità non valida.");
     if (field === "placeId" && raw !== null) placeOf(state, raw as string);
-    if (field === "threshold" && raw !== null) value = checkCents(raw, "La soglia", "alta", "La soglia non è valida.");
+    if (field === "threshold" && raw !== null) value = checkCents(raw, "La soglia", "alta");
     if (field === "quantity") {
       if (raw !== null && typeof raw !== "string") throw new DomainError("Quantità non valida.");
       if (movingToCatalog) continue;
@@ -356,7 +358,7 @@ function setPrice(state: DomainState, ctx: PlanContext, i: Extract<Intent, { typ
   placeOf(state, i.placeId);
   const cents = unitPrice(i.amountCents, i.quantity, i.quantityUnit, item.unit);
   if (cents === null) throw new DomainError("L'unità indicata non è compatibile con quella dell'articolo.");
-  checkCents(cents, "Il prezzo", "alto", "Il prezzo non è valido.");
+  checkCents(cents, "Il prezzo");
   const key = priceKey(i.itemId, i.placeId);
   const out = new Emitter(state, ctx);
   out.setIfChanged("price", key, "price", { cents, observedOn: i.observedOn, offer: i.offer }, state.prices.get(key) ?? null);

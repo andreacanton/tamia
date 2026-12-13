@@ -1,15 +1,15 @@
 /** @jsxImportSource preact */
 import { describe, expect, test } from "bun:test";
 import type { VNode } from "preact";
-import { MAX_CENTS, MAX_TEXT, priceKey, type Item, type Place } from "@tamia/domain";
+import { MAX_TEXT, priceKey, type Item, type Place } from "@tamia/domain";
 import { createMemoryPersistence, createStore, type Transport } from "../src/store/index.ts";
-import { QuickPriceSheetView, submitQuickPrice } from "../src/components/quick-price-sheet.tsx";
+import { QuickPriceSheetView } from "../src/components/quick-price-sheet.tsx";
 import {
   ItemSheetView,
   archiveItem,
   saveItemDetails,
 } from "../src/screens/item-sheet.tsx";
-import { previewPrice } from "../src/price-form.ts";
+import { previewPrice } from "../src/components/price-form.tsx";
 
 const noopTransport: Transport = {
   push: async () => {},
@@ -175,49 +175,63 @@ describe("QuickPriceSheet", () => {
     expect(saveBtn!.props.disabled).toBe(true);
   });
 
-  test("submitQuickPrice dispatches setPrice and stores normalized unit price", async () => {
-    const store = createStore({ clientId: "c1", transport: noopTransport, persistence: createMemoryPersistence() });
-    await store.start();
-    const addEv = store.dispatch({ type: "add", text: "Farina integrale" })[0]!;
-    const placeEv = store.dispatch({ type: "addPlace", name: "Bottega Alfa", kind: "store", radius: 100 })[0]!;
-    store.dispatch({ type: "editItem", itemId: addEv.entityId, fields: { unit: "kg" } });
-    const item = store.getState().domain.items.get(addEv.entityId)!;
-    const placeId = placeEv.entityId;
+  test("gives preview error precedence over submit error and preserves price field attributes", () => {
+    const item = makeItem({ unit: "kg" });
+    const previewErr = previewPrice({
+      amount: "abc",
+      quantity: "1",
+      quantityUnit: "kg",
+      itemUnit: "kg",
+    });
 
-    const bad = submitQuickPrice(store, {
+    const tree = QuickPriceSheetView({
       item,
-      placeId,
+      place: samplePlace,
       amount: "abc",
       quantity: "1",
       quantityUnit: "kg",
       offer: false,
+      preview: previewErr,
+      error: "Errore di invio",
+      onAmountInput: () => {},
+      onQuantityInput: () => {},
+      onQuantityUnitChange: () => {},
+      onOfferChange: () => {},
+      onSubmit: () => {},
+      onClose: () => {},
     });
-    expect(bad.ok).toBe(false);
 
-    const res = submitQuickPrice(store, {
-      item,
-      placeId,
-      amount: "2,45",
-      quantity: "500",
-      quantityUnit: "g",
-      offer: true,
-    });
-    expect(res.ok).toBe(true);
-    const saved = store.getState().domain.prices.get(priceKey(item.id, placeId));
-    expect(saved).toBeDefined();
-    expect(saved!.cents).toBe(490);
-    expect(saved!.offer).toBe(true);
+    const nodes = collectNodes(tree);
+    const amountInput = nodes.find((n) => n.type === "input" && n.props.name === "qp-amount");
+    expect(amountInput).toBeDefined();
+    expect(amountInput!.props.placeholder).toBe("es. 3,49");
+    expect(amountInput!.props.autofocus).toBe(true);
+    expect(textContent(tree)).toContain("Prezzo (€)");
 
-    const tooHigh = submitQuickPrice(store, {
+    const alerts = nodes.filter((n) => n.props.role === "alert");
+    expect(alerts.length).toBe(1);
+    expect(textContent(alerts[0])).toBe(previewErr.kind === "error" ? previewErr.message : "");
+
+    const submitOnlyTree = QuickPriceSheetView({
       item,
-      placeId,
-      amount: String(MAX_CENTS / 100 + 1),
+      place: samplePlace,
+      amount: "",
       quantity: "1",
       quantityUnit: "kg",
       offer: false,
+      preview: { kind: "none" },
+      error: "Errore di invio",
+      onAmountInput: () => {},
+      onQuantityInput: () => {},
+      onQuantityUnitChange: () => {},
+      onOfferChange: () => {},
+      onSubmit: () => {},
+      onClose: () => {},
     });
-    expect(tooHigh.ok).toBe(false);
-    expect(store.getState().domain.prices.get(priceKey(item.id, placeId))!.cents).toBe(490);
+
+    const submitAlerts = collectNodes(submitOnlyTree).filter((n) => n.props.role === "alert");
+    expect(submitAlerts.length).toBe(1);
+    expect(textContent(submitAlerts[0])).toBe("Errore di invio");
   });
 });
 

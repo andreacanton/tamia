@@ -169,8 +169,12 @@ describe("submitPriceEntry", () => {
       expect(second.kind).toBe("price");
       expect(second.replacedPrevious).toBe(true);
       expect(second.events.length).toBeGreaterThan(0);
+      expect(priceOf(store, itemId, a.id)).toEqual({ cents: 420, observedOn: localDay(), offer: false });
+
+      const reverted = store.undo(second.events);
+      expect(reverted.length).toBeGreaterThan(0);
+      expect(priceOf(store, itemId, a.id)).toEqual({ cents: 490, observedOn: localDay(), offer: true });
     }
-    expect(priceOf(store, itemId, a.id)).toEqual({ cents: 420, observedOn: localDay(), offer: false });
   });
 
   test("rejects missing place, invalid preview, blank price when availability is disallowed, and MAX_CENTS overflow", () => {

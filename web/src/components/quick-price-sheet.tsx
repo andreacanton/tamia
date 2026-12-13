@@ -1,55 +1,9 @@
 /** @jsxImportSource preact */
-import { DomainError, quantityUnitsFor, type DomainEvent, type Item, type Place, type QuantityUnit } from "@tamia/domain";
-import { useState } from "preact/hooks";
-import { formatThreshold, formatUnitPrice, localDay, quantityUnitLabel } from "../format.ts";
-import { previewPrice, type PricePreview } from "../price-form.ts";
+import type { DomainEvent, Item, Place, QuantityUnit } from "@tamia/domain";
+import { formatThreshold, formatUnitPrice } from "../format.ts";
 import type { Store } from "../store/index.ts";
 import { CloseIcon } from "./icons.tsx";
-
-export interface SubmitQuickPriceInput {
-  item: Item;
-  placeId: string;
-  amount: string;
-  quantity: string;
-  quantityUnit: QuantityUnit;
-  offer: boolean;
-}
-
-export type SubmitQuickPriceResult =
-  | { ok: true; events: DomainEvent[] }
-  | { ok: false; error: string };
-
-/** Validates and dispatches `setPrice` for a quick price entry in Store mode. */
-export function submitQuickPrice(
-  store: Store,
-  { item, placeId, amount, quantity, quantityUnit, offer }: SubmitQuickPriceInput,
-): SubmitQuickPriceResult {
-  const preview = previewPrice({ amount, quantity, quantityUnit, itemUnit: item.unit });
-  if (preview.kind !== "ok") {
-    return {
-      ok: false,
-      error: preview.kind === "error" ? preview.message : "Scrivi prezzo e quantità.",
-    };
-  }
-  try {
-    const events = store.dispatch({
-      type: "setPrice",
-      itemId: item.id,
-      placeId,
-      amountCents: preview.amountCents,
-      quantity: preview.quantity,
-      quantityUnit,
-      offer,
-      observedOn: localDay(),
-    });
-    return { ok: true, events };
-  } catch (err) {
-    return {
-      ok: false,
-      error: err instanceof DomainError ? err.message : "Salvataggio non riuscito.",
-    };
-  }
-}
+import { PriceFields, PriceFormError, submitPriceEntry, usePriceForm, type PricePreview } from "./price-form.tsx";
 
 export interface QuickPriceSheetViewProps {
   item: Item;
@@ -85,8 +39,6 @@ export function QuickPriceSheetView({
   onSubmit,
   onClose,
 }: QuickPriceSheetViewProps) {
-  const units = quantityUnitsFor(item.unit);
-
   return (
     <div class="sheet-backdrop" onClick={onClose}>
       <section
@@ -114,43 +66,19 @@ export function QuickPriceSheetView({
         </div>
 
         <form class="qp-body" onSubmit={onSubmit}>
-          <div class="qp-fields-grid">
-            <label class="sheet-field">
-              <span class="sheet-field-label">Prezzo (€)</span>
-              <input
-                name="qp-amount"
-                inputMode="decimal"
-                placeholder="es. 3,49"
-                value={amount}
-                onInput={(e) => onAmountInput(e.currentTarget.value)}
-                autofocus
-              />
-            </label>
-            <label class="sheet-field">
-              <span class="sheet-field-label">{units.length > 1 ? "Quantità" : "Pezzi"}</span>
-              <input
-                name="qp-quantity"
-                inputMode="decimal"
-                value={quantity}
-                onInput={(e) => onQuantityInput(e.currentTarget.value)}
-              />
-            </label>
-            <label class="sheet-field">
-              <span class="sheet-field-label">Unità</span>
-              <select
-                name="qp-unit"
-                value={quantityUnit}
-                disabled={units.length <= 1}
-                onChange={(e) => onQuantityUnitChange(e.currentTarget.value as QuantityUnit)}
-              >
-                {units.map((u) => (
-                  <option key={u} value={u}>
-                    {quantityUnitLabel(u)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
+          <PriceFields
+            itemUnit={item.unit}
+            amount={amount}
+            quantity={quantity}
+            quantityUnit={quantityUnit}
+            onAmountInput={onAmountInput}
+            onQuantityInput={onQuantityInput}
+            onQuantityUnitChange={onQuantityUnitChange}
+            namePrefix="qp"
+            amountLabel="Prezzo (€)"
+            amountPlaceholder="es. 3,49"
+            autoFocus
+          />
 
           <div class="qp-preview-box">
             <div>
@@ -174,15 +102,7 @@ export function QuickPriceSheetView({
             <span>Articolo in offerta / volantino</span>
           </label>
 
-          {error ? (
-            <p role="alert" class="error">
-              {error}
-            </p>
-          ) : preview.kind === "error" ? (
-            <p role="alert" class="error">
-              {preview.message}
-            </p>
-          ) : null}
+          <PriceFormError preview={preview} error={error} />
 
           <button type="submit" class="btn-primary btn-block" disabled={preview.kind !== "ok"}>
             Salva prezzo
@@ -198,34 +118,28 @@ export interface QuickPriceSheetProps {
   item: Item;
   place: Place;
   onClose(): void;
-  onSaved?(item: Item, events: DomainEvent[]): void;
+  onSaved?(item: Item, events: DomainEvent[], replacedPrevious: boolean): void;
 }
 
 /** Store mode micro-sheet for entering an item's shelf price with live unit-price preview. */
 export function QuickPriceSheet({ store, item, place, onClose, onSaved }: QuickPriceSheetProps) {
-  const [amount, setAmount] = useState("");
-  const [quantity, setQuantity] = useState("1");
-  const [quantityUnit, setQuantityUnit] = useState<QuantityUnit>(item.unit);
-  const [offer, setOffer] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const preview = previewPrice({ amount, quantity, quantityUnit, itemUnit: item.unit });
+  const form = usePriceForm(item.unit);
 
   function handleSubmit(e: Event) {
     e.preventDefault();
-    const res = submitQuickPrice(store, {
+    const res = submitPriceEntry(store, {
       item,
       placeId: place.id,
-      amount,
-      quantity,
-      quantityUnit,
-      offer,
+      amount: form.amount,
+      quantity: form.quantity,
+      quantityUnit: form.quantityUnit,
+      offer: form.offer,
     });
     if (!res.ok) {
-      setError(res.error);
+      form.setError(res.error);
       return;
     }
-    onSaved?.(item, res.events);
+    onSaved?.(item, res.events, res.replacedPrevious);
     onClose();
   }
 
@@ -233,25 +147,16 @@ export function QuickPriceSheet({ store, item, place, onClose, onSaved }: QuickP
     <QuickPriceSheetView
       item={item}
       place={place}
-      amount={amount}
-      quantity={quantity}
-      quantityUnit={quantityUnit}
-      offer={offer}
-      preview={preview}
-      error={error}
-      onAmountInput={(v) => {
-        setAmount(v);
-        if (error) setError(null);
-      }}
-      onQuantityInput={(v) => {
-        setQuantity(v);
-        if (error) setError(null);
-      }}
-      onQuantityUnitChange={(u) => {
-        setQuantityUnit(u);
-        if (error) setError(null);
-      }}
-      onOfferChange={setOffer}
+      amount={form.amount}
+      quantity={form.quantity}
+      quantityUnit={form.quantityUnit}
+      offer={form.offer}
+      preview={form.preview}
+      error={form.error}
+      onAmountInput={form.setAmount}
+      onQuantityInput={form.setQuantity}
+      onQuantityUnitChange={form.setQuantityUnit}
+      onOfferChange={form.setOffer}
       onSubmit={handleSubmit}
       onClose={onClose}
     />

@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { storeView } from "@tamia/domain";
 import { detectionOutcome } from "../src/mode.ts";
-import { offerSavedPrice } from "../src/screens/store-mode.tsx";
 import { VISIT_GAP_MS, nextCheckIndex, openVisit, recordCheck, resetVisits, undoCheck } from "../src/visit.ts";
 import { createMemoryServer, createStore } from "../src/store/index.ts";
 
@@ -92,47 +91,5 @@ describe("mode detection", () => {
     expect(detectionOutcome(5_000, false)).toBe("switch");
     expect(detectionOutcome(5_001, false)).toBe("suggest");
     expect(detectionOutcome(1_000, true)).toBe("suggest");
-  });
-});
-
-describe("quick price undo toast", () => {
-  test("skips offering undo for a first-time price (no prev) and offers it when updating an existing price", () => {
-    const { store, placeId, id } = setup(["Farro"]);
-    const item = store.getState().domain.items.get(id("Farro"))!;
-    const offered: Array<{ label: string; count: number }> = [];
-    const offer = (label: string, events: readonly unknown[]) => offered.push({ label, count: events.length });
-
-    const firstEvents = store.dispatch({
-      type: "setPrice",
-      itemId: item.id,
-      placeId,
-      amountCents: 349,
-      quantity: 1,
-      quantityUnit: item.unit,
-      offer: false,
-      observedOn: "2026-11-29",
-    });
-    expect(firstEvents).toHaveLength(1);
-    expect(firstEvents[0]!.prev).toBeUndefined();
-    offerSavedPrice(offer, item, firstEvents);
-    expect(offered).toEqual([]);
-
-    const updateEvents = store.dispatch({
-      type: "setPrice",
-      itemId: item.id,
-      placeId,
-      amountCents: 410,
-      quantity: 1,
-      quantityUnit: item.unit,
-      offer: false,
-      observedOn: "2026-11-29",
-    });
-    expect(updateEvents).toHaveLength(1);
-    expect(updateEvents[0]!.prev).toBeDefined();
-    offerSavedPrice(offer, item, updateEvents);
-    expect(offered).toEqual([{ label: "Farro: prezzo salvato", count: 1 }]);
-
-    const reverted = store.undo(updateEvents);
-    expect(reverted).toHaveLength(1);
   });
 });

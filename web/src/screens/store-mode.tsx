@@ -18,17 +18,6 @@ import { ItemSheet } from "./item-sheet.tsx";
 
 const message = (err: unknown) => (err instanceof DomainError ? err.message : "Operazione non riuscita.");
 
-/** Offers an undo toast for a saved price only when at least one event has a previous value to revert to. */
-export function offerSavedPrice(
-  offer: (label: string, events: readonly DomainEvent[]) => void,
-  item: Pick<Item, "name">,
-  events: readonly DomainEvent[],
-): void {
-  if (events.some((e) => e.prev !== undefined)) {
-    offer(`${item.name}: prezzo salvato`, events);
-  }
-}
-
 /** Store mode: what to buy at one place, in the order of the route. */
 export function StoreMode({ store, placeId }: { store: Store; placeId: string }) {
   const { domain } = useStore(store);
@@ -155,7 +144,9 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
           item={sheetItem}
           place={place}
           onClose={() => setSheet(null)}
-          onSaved={(i, events) => offerSavedPrice(offer, i, events)}
+          onSaved={(i, events, replacedPrevious) => {
+            if (replacedPrevious) offer(`${i.name}: prezzo salvato`, events);
+          }}
         />
       ) : null}
 

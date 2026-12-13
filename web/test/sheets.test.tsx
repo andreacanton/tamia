@@ -1,16 +1,15 @@
 /** @jsxImportSource preact */
 import { describe, expect, test } from "bun:test";
 import type { VNode } from "preact";
-import { MAX_CENTS, MAX_TEXT, priceKey, type Item, type Place } from "@tamia/domain";
+import { MAX_TEXT, priceKey, type Item, type Place } from "@tamia/domain";
 import { createMemoryPersistence, createStore, type Transport } from "../src/store/index.ts";
-import { QuickPriceSheetView, submitQuickPrice } from "../src/components/quick-price-sheet.tsx";
+import { QuickPriceSheetView } from "../src/components/quick-price-sheet.tsx";
 import {
   ItemSheetView,
   archiveItem,
   saveItemDetails,
-  saveItemPriceOrAvailability,
 } from "../src/screens/item-sheet.tsx";
-import { previewPrice } from "../src/price-form.ts";
+import { previewPrice } from "../src/components/price-form.tsx";
 
 const noopTransport: Transport = {
   push: async () => {},
@@ -176,49 +175,63 @@ describe("QuickPriceSheet", () => {
     expect(saveBtn!.props.disabled).toBe(true);
   });
 
-  test("submitQuickPrice dispatches setPrice and stores normalized unit price", async () => {
-    const store = createStore({ clientId: "c1", transport: noopTransport, persistence: createMemoryPersistence() });
-    await store.start();
-    const addEv = store.dispatch({ type: "add", text: "Farina integrale" })[0]!;
-    const placeEv = store.dispatch({ type: "addPlace", name: "Bottega Alfa", kind: "store", radius: 100 })[0]!;
-    store.dispatch({ type: "editItem", itemId: addEv.entityId, fields: { unit: "kg" } });
-    const item = store.getState().domain.items.get(addEv.entityId)!;
-    const placeId = placeEv.entityId;
+  test("gives preview error precedence over submit error and preserves price field attributes", () => {
+    const item = makeItem({ unit: "kg" });
+    const previewErr = previewPrice({
+      amount: "abc",
+      quantity: "1",
+      quantityUnit: "kg",
+      itemUnit: "kg",
+    });
 
-    const bad = submitQuickPrice(store, {
+    const tree = QuickPriceSheetView({
       item,
-      placeId,
+      place: samplePlace,
       amount: "abc",
       quantity: "1",
       quantityUnit: "kg",
       offer: false,
+      preview: previewErr,
+      error: "Errore di invio",
+      onAmountInput: () => {},
+      onQuantityInput: () => {},
+      onQuantityUnitChange: () => {},
+      onOfferChange: () => {},
+      onSubmit: () => {},
+      onClose: () => {},
     });
-    expect(bad.ok).toBe(false);
 
-    const res = submitQuickPrice(store, {
-      item,
-      placeId,
-      amount: "2,45",
-      quantity: "500",
-      quantityUnit: "g",
-      offer: true,
-    });
-    expect(res.ok).toBe(true);
-    const saved = store.getState().domain.prices.get(priceKey(item.id, placeId));
-    expect(saved).toBeDefined();
-    expect(saved!.cents).toBe(490);
-    expect(saved!.offer).toBe(true);
+    const nodes = collectNodes(tree);
+    const amountInput = nodes.find((n) => n.type === "input" && n.props.name === "qp-amount");
+    expect(amountInput).toBeDefined();
+    expect(amountInput!.props.placeholder).toBe("es. 3,49");
+    expect(amountInput!.props.autofocus).toBe(true);
+    expect(textContent(tree)).toContain("Prezzo (€)");
 
-    const tooHigh = submitQuickPrice(store, {
+    const alerts = nodes.filter((n) => n.props.role === "alert");
+    expect(alerts.length).toBe(1);
+    expect(textContent(alerts[0])).toBe(previewErr.kind === "error" ? previewErr.message : "");
+
+    const submitOnlyTree = QuickPriceSheetView({
       item,
-      placeId,
-      amount: String(MAX_CENTS / 100 + 1),
+      place: samplePlace,
+      amount: "",
       quantity: "1",
       quantityUnit: "kg",
       offer: false,
+      preview: { kind: "none" },
+      error: "Errore di invio",
+      onAmountInput: () => {},
+      onQuantityInput: () => {},
+      onQuantityUnitChange: () => {},
+      onOfferChange: () => {},
+      onSubmit: () => {},
+      onClose: () => {},
     });
-    expect(tooHigh.ok).toBe(false);
-    expect(store.getState().domain.prices.get(priceKey(item.id, placeId))!.cents).toBe(490);
+
+    const submitAlerts = collectNodes(submitOnlyTree).filter((n) => n.props.role === "alert");
+    expect(submitAlerts.length).toBe(1);
+    expect(textContent(submitAlerts[0])).toBe("Errore di invio");
   });
 });
 
@@ -412,7 +425,154 @@ describe("ItemSheet", () => {
     expect(savedPrice).toBe(true);
   });
 
-  test("archiveItem, saveItemDetails, and saveItemPriceOrAvailability dispatch domain intents", async () => {
+  test("renders price fields with labels, placeholders, unit select, and unified error precedence", () => {
+    const kgItem = makeItem({ unit: "kg" });
+    let amountVal = "";
+    let qtyVal = "";
+    let unitVal = "";
+
+    const previewErr = previewPrice({
+      amount: "abc",
+      quantity: "1",
+      quantityUnit: "kg",
+      itemUnit: "kg",
+    });
+
+    const tree = ItemSheetView({
+      item: kgItem,
+      places: [samplePlace],
+      tab: "prices",
+      name: kgItem.name,
+      brand: kgItem.brand ?? "",
+      quantity: "",
+      unit: kgItem.unit,
+      state: kgItem.state,
+      threshold: "4,00",
+      placeId: kgItem.placeId ?? "",
+      note: kgItem.note,
+      detailError: null,
+      priceRows: [],
+      pricePlaceId: "p1",
+      priceAmount: "abc",
+      priceQuantity: "1",
+      priceQuantityUnit: "kg",
+      priceOffer: false,
+      pricePreview: previewErr,
+      priceError: "Errore di invio",
+      unitChanged: false,
+      onTabChange: () => {},
+      onStateChange: () => {},
+      onNameInput: () => {},
+      onBrandInput: () => {},
+      onQuantityInput: () => {},
+      onUnitChange: () => {},
+      onThresholdInput: () => {},
+      onPlaceIdChange: () => {},
+      onNoteInput: () => {},
+      onSaveDetails: () => {},
+      onArchive: () => {},
+      onClose: () => {},
+      onSelectPricePlace: () => {},
+      onRemovePricePlace: () => {},
+      onPriceAmountInput: (v) => {
+        amountVal = v;
+      },
+      onPriceQuantityInput: (v) => {
+        qtyVal = v;
+      },
+      onPriceQuantityUnitChange: (u) => {
+        unitVal = u;
+      },
+      onPriceOfferChange: () => {},
+      onSavePrice: () => {},
+    });
+
+    const nodes = collectNodes(tree);
+    expect(textContent(tree)).toContain("Scaffale (€)");
+    expect(textContent(tree)).toContain("Quantità");
+
+    const amountInput = nodes.find((n) => n.type === "input" && n.props.name === "price-amount");
+    const qtyInput = nodes.find((n) => n.type === "input" && n.props.name === "price-quantity");
+    const unitSelect = nodes.find((n) => n.type === "select" && n.props.name === "price-unit");
+    expect(amountInput).toBeDefined();
+    expect(amountInput!.props.placeholder).toBe("Facoltativo");
+    expect(qtyInput).toBeDefined();
+    expect(unitSelect).toBeDefined();
+    expect(unitSelect!.props.disabled).toBe(false);
+
+    (amountInput!.props.onInput as (e: { currentTarget: { value: string } }) => void)({
+      currentTarget: { value: "2,50" },
+    });
+    (qtyInput!.props.onInput as (e: { currentTarget: { value: string } }) => void)({
+      currentTarget: { value: "500" },
+    });
+    (unitSelect!.props.onChange as (e: { currentTarget: { value: string } }) => void)({
+      currentTarget: { value: "g" },
+    });
+    expect(amountVal).toBe("2,50");
+    expect(qtyVal).toBe("500");
+    expect(unitVal).toBe("g");
+
+    // Preview error takes precedence over submit error
+    const alerts = nodes.filter((n) => n.props.role === "alert");
+    expect(alerts.length).toBe(1);
+    expect(textContent(alerts[0])).toBe(previewErr.kind === "error" ? previewErr.message : "");
+
+    // Submit error is shown when preview is not an error; piece item shows "Pezzi" and disables unit select
+    const pieceItem = makeItem({ unit: "piece" });
+    const pieceTree = ItemSheetView({
+      item: pieceItem,
+      places: [samplePlace],
+      tab: "prices",
+      name: pieceItem.name,
+      brand: pieceItem.brand ?? "",
+      quantity: "",
+      unit: pieceItem.unit,
+      state: pieceItem.state,
+      threshold: "",
+      placeId: "",
+      note: "",
+      detailError: null,
+      priceRows: [],
+      pricePlaceId: "p1",
+      priceAmount: "",
+      priceQuantity: "1",
+      priceQuantityUnit: "piece",
+      priceOffer: false,
+      pricePreview: { kind: "none" },
+      priceError: "Errore di invio",
+      unitChanged: false,
+      onTabChange: () => {},
+      onStateChange: () => {},
+      onNameInput: () => {},
+      onBrandInput: () => {},
+      onQuantityInput: () => {},
+      onUnitChange: () => {},
+      onThresholdInput: () => {},
+      onPlaceIdChange: () => {},
+      onNoteInput: () => {},
+      onSaveDetails: () => {},
+      onArchive: () => {},
+      onClose: () => {},
+      onSelectPricePlace: () => {},
+      onRemovePricePlace: () => {},
+      onPriceAmountInput: () => {},
+      onPriceQuantityInput: () => {},
+      onPriceQuantityUnitChange: () => {},
+      onPriceOfferChange: () => {},
+      onSavePrice: () => {},
+    });
+
+    const pieceNodes = collectNodes(pieceTree);
+    expect(textContent(pieceTree)).toContain("Pezzi");
+    const pieceUnitSelect = pieceNodes.find((n) => n.type === "select" && n.props.name === "price-unit");
+    expect(pieceUnitSelect!.props.disabled).toBe(true);
+    const pieceAlerts = pieceNodes.filter((n) => n.props.role === "alert");
+    expect(pieceAlerts.length).toBe(1);
+    expect(textContent(pieceAlerts[0])).toBe("Errore di invio");
+  });
+
+  test("archiveItem and saveItemDetails dispatch domain intents", async () => {
     const store = createStore({ clientId: "c1", transport: noopTransport, persistence: createMemoryPersistence() });
     await store.start();
     const addEv = store.dispatch({ type: "add", text: "Olio extra" })[0]!;
@@ -420,19 +580,6 @@ describe("ItemSheet", () => {
     const placeId = placeEv.entityId;
     store.dispatch({ type: "editItem", itemId: addEv.entityId, fields: { unit: "l" } });
     const item = store.getState().domain.items.get(addEv.entityId)!;
-
-    // Save availability (blank amount)
-    const availRes = saveItemPriceOrAvailability(store, {
-      item,
-      placeId,
-      amount: "",
-      quantity: "1",
-      quantityUnit: "l",
-      offer: false,
-      alreadyLinked: false,
-    });
-    expect(availRes).toEqual({ ok: true });
-    expect(store.getState().domain.available.has(priceKey(item.id, placeId))).toBe(true);
 
     // Save details
     const detailRes = saveItemDetails(store, {

@@ -116,19 +116,14 @@ export function submitPriceEntry(
   }
 }
 
-/** Resolves the active price form error, giving live preview errors precedence over submit errors. */
-export function priceFormError(preview: PricePreview, submitError: string | null): string | null {
-  return preview.kind === "error" ? preview.message : submitError;
-}
-
 export interface PriceFormErrorProps {
   preview: PricePreview;
   error: string | null;
 }
 
-/** Renders the active price form error alert, or nothing when valid. */
+/** Renders the active price form error alert (preview errors take precedence over submit errors), or nothing when valid. */
 export function PriceFormError({ preview, error }: PriceFormErrorProps) {
-  const msg = priceFormError(preview, error);
+  const msg = preview.kind === "error" ? preview.message : error;
   return msg ? (
     <p role="alert" class="error">
       {msg}

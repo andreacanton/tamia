@@ -7,7 +7,6 @@ import {
   PriceFields,
   PriceFormError,
   previewPrice,
-  priceFormError,
   submitPriceEntry,
 } from "../src/components/price-form.tsx";
 import { createMemoryServer, createStore, type Store } from "../src/store/index.ts";
@@ -277,17 +276,8 @@ describe("submitPriceEntry", () => {
   });
 });
 
-describe("priceFormError and PriceFormError", () => {
-  test("preview error takes precedence over submit error", () => {
-    const previewErr = previewPrice({ amount: "abc", quantity: "1", quantityUnit: "kg", itemUnit: "kg" });
-    expect(priceFormError(previewErr, "Errore invio")).toBe(
-      previewErr.kind === "error" ? previewErr.message : "",
-    );
-    expect(priceFormError({ kind: "none" }, "Errore invio")).toBe("Errore invio");
-    expect(priceFormError({ kind: "ok", amountCents: 100, quantity: 1, unitCents: 100 }, null)).toBeNull();
-  });
-
-  test("PriceFormError renders alert paragraph only when an error is active", () => {
+describe("PriceFormError", () => {
+  test("renders alert paragraph only when an error is active, with preview error precedence", () => {
     const previewErr = previewPrice({ amount: "0", quantity: "1", quantityUnit: "kg", itemUnit: "kg" });
     const withPreviewErr = PriceFormError({ preview: previewErr, error: "Errore invio" });
     const nodes1 = collectNodes(withPreviewErr);

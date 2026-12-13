@@ -1,10 +1,9 @@
 /** @jsxImportSource preact */
-import { recentlyChecked, type DomainEvent, type ItemState } from "@tamia/domain";
+import { bestPrice, recentlyChecked, type DomainEvent } from "@tamia/domain";
 import { useMemo } from "preact/hooks";
 import { formatUnitPrice } from "../format.ts";
 import { useStore, type Store } from "../store/index.ts";
 import { CloseIcon } from "./icons.tsx";
-import { bestPriceForItem } from "./quick-add.tsx";
 
 export const RECENT_LIMIT = 30;
 
@@ -15,12 +14,9 @@ interface RecentlyCheckedSheetProps {
   onRestored?(itemName: string, events: DomainEvent[]): void;
 }
 
-/** Dispatches the intent that puts a recently checked item back into its previous state. */
-export function restoreCheckedItem(store: Store, itemId: string, event: DomainEvent): DomainEvent[] {
-  if (event.field === "state") {
-    return store.dispatch({ type: "setState", itemId, state: (event.prev as ItemState | undefined) ?? "needed" });
-  }
-  return store.dispatch({ type: "editItem", itemId, fields: { boughtAt: (event.prev as number | undefined) ?? null } });
+/** Undoes a recently checked event to put the item back into its previous state. */
+export function restoreCheckedItem(store: Store, event: DomainEvent): DomainEvent[] {
+  return store.undo([event]);
 }
 
 function formatCheckedAt(timestamp: number): string {
@@ -47,9 +43,9 @@ export function RecentlyCheckedSheet({ store, open, onClose, onRestored }: Recen
   for (const event of recent) {
     const item = domain.items.get(event.entityId);
     if (!item) continue;
-    const best = bestPriceForItem(domain, item.id);
+    const best = bestPrice(domain, item.id);
     const parts = [formatCheckedAt(event.at), event.author];
-    if (best) parts.push(`${best.placeName} ${formatUnitPrice(best.cents, item.unit)}`);
+    if (best) parts.push(`${best.place.name} ${formatUnitPrice(best.price.cents, item.unit)}`);
     entries.push({ event, itemName: item.name, meta: parts.join(" · ") });
   }
 
@@ -90,7 +86,7 @@ export function RecentlyCheckedSheet({ store, open, onClose, onRestored }: Recen
                     class="restore-btn"
                     aria-label={`Rimetti ${entry.itemName} com'era`}
                     onClick={() => {
-                      const events = restoreCheckedItem(store, entry.event.entityId, entry.event);
+                      const events = restoreCheckedItem(store, entry.event);
                       onRestored?.(entry.itemName, events);
                       onClose();
                     }}

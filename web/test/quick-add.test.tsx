@@ -40,7 +40,8 @@ describe("quickAddMatches", () => {
 
     const matches = quickAddMatches(store.getState().domain, "Succo max 2,00");
     expect(matches.map((m) => m.item.name)).toEqual(["Succo di mela", "Succo di pera"]);
-    expect(matches[0]!.bestPrice).toEqual({ placeName: "Bottega Centro", cents: 195 });
+    expect(matches[0]!.bestPrice?.place.name).toBe("Bottega Centro");
+    expect(matches[0]!.bestPrice?.price.cents).toBe(195);
     expect(matches[1]!.bestPrice).toBeNull();
   });
 });

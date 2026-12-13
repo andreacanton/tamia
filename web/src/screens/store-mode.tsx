@@ -23,10 +23,6 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
   const { domain } = useStore(store);
   const place = domain.places.get(placeId);
   const view = useMemo(() => storeView(domain, placeId), [domain, placeId]);
-  const sortedWatchlist = useMemo(
-    () => [...view.watchlist].sort((a, b) => Number(b.belowThreshold) - Number(a.belowThreshold)),
-    [view.watchlist],
-  );
 
   const [error, setError] = useState<string | null>(null);
   const { toast, offer, undo } = useUndoToast(store);
@@ -94,7 +90,7 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
   );
   const watchlistEl = (
     <WatchlistSection
-      rows={sortedWatchlist}
+      rows={view.watchlist}
       storeMode
       onCheck={(r) => checkPlain(r.item)}
       onOpen={openItem}
@@ -131,7 +127,7 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
           <>
             {remindersEl}
             {view.needed.length > 0 ? neededEl : null}
-            {sortedWatchlist.length > 0 ? watchlistEl : null}
+            {view.watchlist.length > 0 ? watchlistEl : null}
           </>
         )}
         <ElsewhereSection rows={view.elsewhere} />

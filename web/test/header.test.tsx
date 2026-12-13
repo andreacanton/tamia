@@ -118,7 +118,7 @@ describe("AppHeader", () => {
 });
 
 describe("restoreCheckedItem", () => {
-  test("restores a checked item back to its previous state", async () => {
+  test("restores a checked needed item back to needed", async () => {
     const store = createStore({
       clientId: "c1",
       transport: noopTransport,
@@ -133,8 +133,30 @@ describe("restoreCheckedItem", () => {
     expect(recent).toHaveLength(1);
     expect(store.getState().domain.items.get(item.id)?.state).toBe("catalog");
 
-    restoreCheckedItem(store, item.id, recent[0]!);
+    restoreCheckedItem(store, recent[0]!);
     expect(store.getState().domain.items.get(item.id)?.state).toBe("needed");
+    expect(recentlyChecked(store.getState().log, 30)).toHaveLength(0);
+  });
+
+  test("restores a first-time checked watchlist item by clearing boughtAt", async () => {
+    const store = createStore({
+      clientId: "c1",
+      transport: noopTransport,
+      persistence: createMemoryPersistence(),
+    });
+    await store.start();
+    store.dispatch({ type: "add", text: "Olio di prova" });
+    const item = [...store.getState().domain.items.values()].find((i) => i.name === "Olio di prova")!;
+    store.dispatch({ type: "setState", itemId: item.id, state: "watchlist" });
+    store.dispatch({ type: "check", itemId: item.id });
+
+    const recent = recentlyChecked(store.getState().log, 30);
+    expect(recent).toHaveLength(1);
+    expect(recent[0]!.field).toBe("boughtAt");
+    expect(store.getState().domain.items.get(item.id)?.boughtAt).not.toBeNull();
+
+    restoreCheckedItem(store, recent[0]!);
+    expect(store.getState().domain.items.get(item.id)).toMatchObject({ state: "watchlist", boughtAt: null });
     expect(recentlyChecked(store.getState().log, 30)).toHaveLength(0);
   });
 });

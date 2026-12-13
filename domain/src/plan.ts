@@ -313,6 +313,7 @@ function undo(state: DomainState, ctx: PlanContext, events: DomainEvent[]): Doma
     if (e.prev !== undefined) out.set(e.entity, e.entityId, e.field, e.prev);
     else if (e.entity === "item" && e.field === "state") out.set("item", e.entityId, "state", "catalog");
     else if (e.entity === "item" && e.field === "quantity" && e.value !== null) out.set("item", e.entityId, "quantity", null);
+    else if (e.entity === "item" && e.field === "boughtAt" && e.value !== null) out.set("item", e.entityId, "boughtAt", null);
     else if (e.entity === "route" && e.field === "weight") out.set("route", e.entityId, "weight", null);
     else if (e.entity === "item" && e.field === "reminderOrder") out.set("item", e.entityId, "reminderOrder", null);
   }

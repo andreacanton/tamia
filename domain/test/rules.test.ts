@@ -5,6 +5,7 @@ import {
   MAX_CENTS,
   MAX_TEXT,
   applyEvents,
+  bestPrice,
   comparePlaces,
   homeView,
   linkedPlaces,
@@ -27,7 +28,7 @@ import {
 } from "../src/index.ts";
 
 let counter = 0;
-const ctxAt = (now: number, clientId = "phone-a") => ({ now, clientId, newId: () => `id-${++counter}` });
+const ctxAt = (now: number, clientId = "phone-a") => ({ now, clientId, newId: () => `id-${String(++counter).padStart(6, "0")}` });
 
 /** Plans an intent and applies it, returning the new state and the events. */
 function run(state: DomainState, intent: Intent, now = 1000, clientId = "phone-a") {
@@ -335,6 +336,72 @@ describe("plan", () => {
     const undone = run(added.state, { type: "undo", events: added.events }, 2000);
     expect(undone.state.items.size).toBe(1);
     expect([...undone.state.items.values()][0]!.state).toBe("catalog");
+  });
+
+  test("undo of a single recentlyChecked event restores needed, reminder, and watchlist items", () => {
+    let state = DomainState.empty;
+    const log: DomainEvent[] = [];
+    const step = (intent: Intent, now: number) => {
+      const r = run(state, intent, now);
+      state = r.state;
+      log.push(...r.events);
+      return r;
+    };
+
+    step({ type: "add", text: "Pane 2" }, 100);
+    step({ type: "add", text: "Portare scarpe" }, 110);
+    step({ type: "add", text: "Ritirare giacca" }, 120);
+    step({ type: "add", text: "Olio" }, 130);
+    const [pane, scarpe, giacca, olio] = ["Pane", "Portare scarpe", "Ritirare giacca", "Olio"].map((n) => itemId(state, n)) as [
+      string,
+      string,
+      string,
+      string,
+    ];
+    step({ type: "setState", itemId: scarpe, state: "reminder" }, 140);
+    step({ type: "setState", itemId: giacca, state: "reminder" }, 150);
+    step({ type: "moveReminder", itemId: giacca, to: 0 }, 160);
+    const savedOrder = state.items.get(giacca)!.reminderOrder;
+    expect(savedOrder).not.toBeNull();
+    step({ type: "setState", itemId: olio, state: "watchlist" }, 170);
+
+    // 1. Checked needed item: undoing only the single state event restores state to needed and leaves cleared quantity as null.
+    step({ type: "check", itemId: pane }, 200);
+    expect(state.items.get(pane)).toMatchObject({ state: "catalog", quantity: null });
+    const paneRecent = recentlyChecked(log, 10).find((e) => e.entityId === pane)!;
+    expect(paneRecent.field).toBe("state");
+    step({ type: "undo", events: [paneRecent] }, 210);
+    expect(state.items.get(pane)).toMatchObject({ state: "needed", quantity: null });
+    expect(recentlyChecked(log, 10).some((e) => e.entityId === pane)).toBe(false);
+
+    // 2. Checked reminder item: undoing the single state event restores state to reminder and preserves reminderOrder.
+    step({ type: "check", itemId: giacca }, 300);
+    expect(state.items.get(giacca)!.state).toBe("catalog");
+    const giaccaRecent = recentlyChecked(log, 10).find((e) => e.entityId === giacca)!;
+    expect(giaccaRecent.field).toBe("state");
+    step({ type: "undo", events: [giaccaRecent] }, 310);
+    expect(state.items.get(giacca)).toMatchObject({ state: "reminder", reminderOrder: savedOrder });
+    expect(homeView(state).reminders.map((r) => r.item.name)).toEqual(["Ritirare giacca", "Portare scarpe"]);
+
+    // 3. First-time checked watchlist item: boughtAt has prev === undefined; undo sets boughtAt to null and removes it from recentlyChecked.
+    step({ type: "check", itemId: olio }, 400);
+    expect(state.items.get(olio)).toMatchObject({ state: "watchlist", boughtAt: 400 });
+    const firstWatchRecent = recentlyChecked(log, 10).find((e) => e.entityId === olio)!;
+    expect(firstWatchRecent.field).toBe("boughtAt");
+    expect(firstWatchRecent.prev).toBeUndefined();
+    step({ type: "undo", events: [firstWatchRecent] }, 410);
+    expect(state.items.get(olio)).toMatchObject({ state: "watchlist", boughtAt: null });
+    expect(recentlyChecked(log, 10).some((e) => e.entityId === olio)).toBe(false);
+
+    // 4. Repeat-checked watchlist item: boughtAt has prev set to the earlier timestamp; undo restores that earlier timestamp.
+    step({ type: "check", itemId: olio }, 500);
+    step({ type: "check", itemId: olio }, 600);
+    expect(state.items.get(olio)!.boughtAt).toBe(600);
+    const repeatWatchRecent = recentlyChecked(log, 10).find((e) => e.entityId === olio)!;
+    expect(repeatWatchRecent.field).toBe("boughtAt");
+    expect(repeatWatchRecent.prev).toBe(500);
+    step({ type: "undo", events: [repeatWatchRecent] }, 610);
+    expect(state.items.get(olio)).toMatchObject({ state: "watchlist", boughtAt: 500 });
   });
 
   test("setPrice normalises the unit price and rejects incompatible units", () => {
@@ -729,6 +796,46 @@ describe("reminder order", () => {
 });
 
 describe("views", () => {
+  test("bestPrice returns the lowest price across places and ignores preferred place", () => {
+    let state = seed(
+      { type: "addPlace", name: "Store A", kind: "store" },
+      { type: "addPlace", name: "Store B", kind: "store" },
+      { type: "addPlace", name: "Store C", kind: "store" },
+      { type: "add", text: "Farina max 5 €/kg" },
+    );
+    const [a, b, c, item] = [
+      placeId(state, "Store A"),
+      placeId(state, "Store B"),
+      placeId(state, "Store C"),
+      itemId(state, "Farina"),
+    ] as [string, string, string, string];
+    const price = (placeId: string, amountCents: number, observedOn = "2026-01-01", offer = false) =>
+      ({ type: "setPrice", itemId: item, placeId, amountCents, quantity: 1, quantityUnit: "kg", offer, observedOn }) as const;
+
+    expect(bestPrice(state, item)).toBeNull();
+    state = run(state, { type: "setAvailable", itemId: item, placeId: a, available: true }).state;
+    expect(bestPrice(state, item)).toBeNull();
+
+    state = run(state, price(a, 240, "2026-01-01", false)).state;
+    state = run(state, price(b, 210, "2026-01-02", true)).state;
+    expect(bestPrice(state, item)).toEqual({
+      place: state.places.get(b)!,
+      price: { cents: 210, observedOn: "2026-01-02", offer: true },
+    });
+
+    // Ties break deterministically by state.places iteration order (Store B before Store C).
+    state = run(state, price(c, 210, "2026-01-03", false)).state;
+    expect(bestPrice(state, item)).toEqual({
+      place: state.places.get(b)!,
+      price: { cents: 210, observedOn: "2026-01-02", offer: true },
+    });
+
+    // Setting a preferred place does not affect bestPrice, while suggestedPlace still prefers it.
+    state = run(state, { type: "editItem", itemId: item, fields: { placeId: a } }).state;
+    expect(bestPrice(state, item)!.place.id).toBe(b);
+    expect(suggestedPlace(state, item)!.id).toBe(a);
+  });
+
   test("suggestedPlace picks the lowest price unless a place is preferred", () => {
     let state = seed({ type: "addPlace", name: "Store A", kind: "store" }, { type: "addPlace", name: "Store B", kind: "store" }, { type: "add", text: "Farina max 5 €/kg" });
     const [a, b, item] = [placeId(state, "Store A"), placeId(state, "Store B"), itemId(state, "Farina")] as [string, string, string];
@@ -775,6 +882,42 @@ describe("views", () => {
     expect(storeView(state, a).elsewhere.map((r) => r.item.name)).toEqual(["Pane"]);
     expect(storeView(state, a).needed[0]).toBeUndefined();
     expect(storeView(state, b).needed[0]).toMatchObject({ missingPrice: true });
+  });
+
+  test("storeView sorts belowThreshold watchlist items first, keeping name order within each group", () => {
+    let state = seed(
+      { type: "addPlace", name: "Store A", kind: "store" },
+      { type: "add", text: "Farina max 3 €/kg" },
+      { type: "add", text: "Tonno max 15 €/kg" },
+      { type: "add", text: "Burro max 5 €/kg" },
+      { type: "add", text: "Olio max 9 €/l" },
+      { type: "add", text: "Aceto max 4 €/l" },
+    );
+    const a = placeId(state, "Store A");
+    const [farina, tonno, burro, olio, aceto] = ["Farina", "Tonno", "Burro", "Olio", "Aceto"].map((n) => itemId(state, n)) as [
+      string,
+      string,
+      string,
+      string,
+      string,
+    ];
+    for (const id of [farina, tonno, burro, olio, aceto]) state = run(state, { type: "setState", itemId: id, state: "watchlist" }).state;
+    const price = (itemId: string, amountCents: number, quantityUnit: "kg" | "l") =>
+      ({ type: "setPrice", itemId, placeId: a, amountCents, quantity: 1, quantityUnit, offer: false, observedOn: "2026-01-01" }) as const;
+    // Tonno: strictly below threshold; Olio: at threshold; Aceto & Farina: above threshold; Burro: missing price.
+    state = run(state, price(tonno, 1200, "kg")).state;
+    state = run(state, price(olio, 900, "l")).state;
+    state = run(state, price(aceto, 450, "l")).state;
+    state = run(state, price(farina, 350, "kg")).state;
+
+    const watchlist = storeView(state, a).watchlist;
+    expect(watchlist.map((r) => [r.item.name, r.belowThreshold])).toEqual([
+      ["Olio", true],
+      ["Tonno", true],
+      ["Aceto", false],
+      ["Burro", false],
+      ["Farina", false],
+    ]);
   });
 
   describe("places without a price", () => {

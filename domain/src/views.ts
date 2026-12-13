@@ -14,22 +14,31 @@ export function linkedPlaces(state: DomainState, itemId: string): Place[] {
     .sort(compareByName);
 }
 
+export interface BestPrice {
+  place: Place;
+  price: PriceValue;
+}
+
+/** Lowest recorded unit price for an item across all places, or null if none. */
+export function bestPrice(state: DomainState, itemId: string): BestPrice | null {
+  let best: BestPrice | null = null;
+  for (const place of state.places.values()) {
+    const price = state.prices.get(priceKey(itemId, place.id));
+    if (price && (!best || price.cents < best.price.cents)) {
+      best = { place, price };
+    }
+  }
+  return best;
+}
+
 /** Preferred place if set, else the place with the lowest price, else the first available place by name, else null. */
 export function suggestedPlace(state: DomainState, itemId: string): Place | null {
   const item = state.items.get(itemId);
   if (!item) return null;
   const preferred = item.placeId ? state.places.get(item.placeId) : undefined;
   if (preferred) return preferred;
-  let best: Place | null = null;
-  let bestCents = Infinity;
-  for (const place of state.places.values()) {
-    const price = state.prices.get(priceKey(itemId, place.id));
-    if (price && price.cents < bestCents) {
-      best = place;
-      bestCents = price.cents;
-    }
-  }
-  if (best) return best;
+  const best = bestPrice(state, itemId);
+  if (best) return best.place;
   return linkedPlaces(state, itemId).find((p) => state.available.has(priceKey(itemId, p.id))) ?? null;
 }
 
@@ -113,10 +122,12 @@ export function storeView(state: DomainState, placeId: string): StoreView {
     elsewhere: needed
       .filter((i) => !isHere(i))
       .map((item) => ({ item, place: suggestedPlace(state, item.id) })),
-    watchlist: itemsIn(state, "watchlist").map((item) => {
-      const row = priced(item);
-      return { ...row, belowThreshold: row.price !== null && item.threshold !== null && row.price.cents <= item.threshold };
-    }),
+    watchlist: itemsIn(state, "watchlist")
+      .map((item) => {
+        const row = priced(item);
+        return { ...row, belowThreshold: row.price !== null && item.threshold !== null && row.price.cents <= item.threshold };
+      })
+      .sort((a, b) => Number(b.belowThreshold) - Number(a.belowThreshold) || compareByName(a.item, b.item)),
     reminders: reminders(state)
       .filter((i) => i.placeId === placeId)
       .map((item) => ({ item })),

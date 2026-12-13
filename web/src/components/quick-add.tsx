@@ -12,7 +12,6 @@ import {
 } from "@tamia/domain";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { formatUnitPrice } from "../format.ts";
-import { stateLabel } from "../labels.ts";
 import type { Store } from "../store/index.ts";
 import { CloseIcon, PlusIcon, SearchIcon } from "./icons.tsx";
 
@@ -61,7 +60,7 @@ export function reactivateQuickAddItem(
       quantity !== null
         ? store.dispatch({ type: "editItem", itemId: item.id, fields: { state: "needed", quantity } })
         : store.dispatch({ type: "setState", itemId: item.id, state: "needed" });
-    offer(`${item.name}: ${stateLabel("needed")}`, events);
+    offer(`${item.name}: Da comprare`, events);
     return null;
   } catch (err) {
     return message(err);

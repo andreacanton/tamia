@@ -1,6 +1,6 @@
 import type { VNode } from "preact";
 
-export type El = VNode<Record<string, unknown>>;
+type El = VNode<Record<string, unknown>>;
 
 export function collectNodes(node: unknown, out: El[] = []): El[] {
   if (!node || typeof node !== "object") return out;

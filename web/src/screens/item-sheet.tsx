@@ -11,7 +11,6 @@ import {
   type Item,
   type ItemState,
   type Place,
-  type PriceValue,
   type Unit,
 } from "@tamia/domain";
 import { useMemo, useState } from "preact/hooks";
@@ -25,20 +24,12 @@ import {
 import { centsToInput, formatDay, formatUnitPrice, inputToCents, unitLabel } from "../format.ts";
 import { useStore, type Store } from "../store/index.ts";
 
-export type ItemDetailTab = "details" | "prices";
-
 const SEGMENT_LABELS: Record<ItemState, string> = {
   needed: "Da comprare",
   watchlist: "Watchlist",
   reminder: "Promemoria",
   catalog: "Catalogo",
 };
-
-export interface LinkedPriceRow {
-  place: Place;
-  price: PriceValue | undefined;
-  available: boolean;
-}
 
 export interface SaveDetailsInput {
   item: Item;
@@ -95,7 +86,7 @@ export function archiveItem(store: Store, item: Item): DomainEvent[] {
   return store.dispatch({ type: "setState", itemId: item.id, state: "catalog" });
 }
 
-export interface ItemSheetProps {
+interface ItemSheetProps {
   store: Store;
   item: Item;
   onClose(): void;
@@ -108,7 +99,7 @@ export function ItemSheet({ store, item, onClose, onStateChanged }: ItemSheetPro
   const { domain } = useStore(store);
   const places = useMemo(() => [...domain.places.values()].sort(compareByName), [domain]);
 
-  const [tab, setTab] = useState<ItemDetailTab>("details");
+  const [tab, setTab] = useState<"details" | "prices">("details");
   const [name, setName] = useState(item.name);
   const [brand, setBrand] = useState(item.brand ?? "");
   const [quantity, setQuantity] = useState(item.quantity ?? "");
@@ -123,7 +114,7 @@ export function ItemSheet({ store, item, onClose, onStateChanged }: ItemSheetPro
   const priceForm = usePriceForm(item.unit);
 
   const linked = linkedPlaces(domain, item.id);
-  const priceRows: LinkedPriceRow[] = linked.map((place) => ({
+  const priceRows = linked.map((place) => ({
     place,
     price: domain.prices.get(priceKey(item.id, place.id)),
     available: domain.available.has(priceKey(item.id, place.id)),

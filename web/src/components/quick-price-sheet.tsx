@@ -5,7 +5,7 @@ import type { Store } from "../store/index.ts";
 import { CloseIcon } from "./icons.tsx";
 import { PriceFields, PriceFormError, submitPriceEntry, usePriceForm } from "./price-form.tsx";
 
-export interface QuickPriceSheetProps {
+interface QuickPriceSheetProps {
   store: Store;
   item: Item;
   place: Place;

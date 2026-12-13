@@ -8,7 +8,7 @@ import { bestPriceForItem } from "./quick-add.tsx";
 
 export const RECENT_LIMIT = 30;
 
-export interface RecentlyCheckedSheetProps {
+interface RecentlyCheckedSheetProps {
   store: Store;
   open: boolean;
   onClose(): void;

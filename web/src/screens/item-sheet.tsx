@@ -7,7 +7,6 @@ import {
   compareByName,
   linkedPlaces,
   priceKey,
-  quantityUnitsFor,
   type DomainEvent,
   type Item,
   type ItemState,
@@ -18,9 +17,14 @@ import {
 } from "@tamia/domain";
 import { useMemo, useState } from "preact/hooks";
 import { CloseIcon } from "../components/icons.tsx";
-import { submitQuickPrice } from "../components/quick-price-sheet.tsx";
-import { centsToInput, formatDay, formatUnitPrice, inputToCents, quantityUnitLabel, unitLabel } from "../format.ts";
-import { previewPrice, type PricePreview } from "../price-form.ts";
+import {
+  PriceFields,
+  PriceFormError,
+  submitPriceEntry,
+  usePriceForm,
+  type PricePreview,
+} from "../components/price-form.tsx";
+import { centsToInput, formatDay, formatUnitPrice, inputToCents, unitLabel } from "../format.ts";
 import { useStore, type Store } from "../store/index.ts";
 
 export type ItemDetailTab = "details" | "prices";
@@ -91,39 +95,6 @@ export function saveItemDetails(
 /** Moves an item into the `catalog` state (Archivia). */
 export function archiveItem(store: Store, item: Item): DomainEvent[] {
   return store.dispatch({ type: "setState", itemId: item.id, state: "catalog" });
-}
-
-export interface SavePriceInput {
-  item: Item;
-  placeId: string;
-  amount: string;
-  quantity: string;
-  quantityUnit: QuantityUnit;
-  offer: boolean;
-  alreadyLinked: boolean;
-}
-
-export type SavePriceResult =
-  | { ok: true }
-  | { ok: false; error: string };
-
-/** Saves either a shelf price (`setPrice`) or availability (`setAvailable`) when amount is blank. */
-export function saveItemPriceOrAvailability(
-  store: Store,
-  { item, placeId, amount, quantity, quantityUnit, offer, alreadyLinked }: SavePriceInput,
-): SavePriceResult {
-  if (placeId === "") return { ok: false, error: "Seleziona un negozio." };
-  if (amount.trim() === "") {
-    if (alreadyLinked) return { ok: true };
-    try {
-      store.dispatch({ type: "setAvailable", itemId: item.id, placeId, available: true });
-      return { ok: true };
-    } catch (err) {
-      return { ok: false, error: err instanceof DomainError ? err.message : "Operazione non riuscita." };
-    }
-  }
-  const res = submitQuickPrice(store, { item, placeId, amount, quantity, quantityUnit, offer });
-  return res.ok ? { ok: true } : res;
 }
 
 export interface ItemSheetViewProps {
@@ -212,8 +183,6 @@ export function ItemSheetView({
   onPriceOfferChange,
   onSavePrice,
 }: ItemSheetViewProps) {
-  const units = quantityUnitsFor(item.unit);
-
   return (
     <div class="sheet-backdrop" onClick={onClose}>
       <section
@@ -453,42 +422,18 @@ export function ItemSheetView({
                       </select>
                     </label>
 
-                    <div class="qp-fields-grid">
-                      <label class="sheet-field">
-                        <span class="sheet-field-label">Scaffale (€)</span>
-                        <input
-                          name="price-amount"
-                          inputMode="decimal"
-                          placeholder="Facoltativo"
-                          value={priceAmount}
-                          onInput={(e) => onPriceAmountInput(e.currentTarget.value)}
-                        />
-                      </label>
-                      <label class="sheet-field">
-                        <span class="sheet-field-label">{units.length > 1 ? "Quantità" : "Pezzi"}</span>
-                        <input
-                          name="price-quantity"
-                          inputMode="decimal"
-                          value={priceQuantity}
-                          onInput={(e) => onPriceQuantityInput(e.currentTarget.value)}
-                        />
-                      </label>
-                      <label class="sheet-field">
-                        <span class="sheet-field-label">Unità</span>
-                        <select
-                          name="price-unit"
-                          value={priceQuantityUnit}
-                          disabled={units.length <= 1}
-                          onChange={(e) => onPriceQuantityUnitChange(e.currentTarget.value as QuantityUnit)}
-                        >
-                          {units.map((u) => (
-                            <option key={u} value={u}>
-                              {quantityUnitLabel(u)}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    </div>
+                    <PriceFields
+                      itemUnit={item.unit}
+                      amount={priceAmount}
+                      quantity={priceQuantity}
+                      quantityUnit={priceQuantityUnit}
+                      onAmountInput={onPriceAmountInput}
+                      onQuantityInput={onPriceQuantityInput}
+                      onQuantityUnitChange={onPriceQuantityUnitChange}
+                      namePrefix="price"
+                      amountLabel="Scaffale (€)"
+                      amountPlaceholder="Facoltativo"
+                    />
 
                     <div class="price-form-footer">
                       <label class="price-offer-check">
@@ -512,15 +457,7 @@ export function ItemSheetView({
                   </>
                 )}
 
-                {pricePreview.kind === "error" ? (
-                  <p role="alert" class="error">
-                    {pricePreview.message}
-                  </p>
-                ) : priceError ? (
-                  <p role="alert" class="error">
-                    {priceError}
-                  </p>
-                ) : null}
+                <PriceFormError preview={pricePreview} error={priceError} />
               </div>
             </div>
           )}
@@ -575,11 +512,7 @@ export function ItemSheet({ store, item, onClose, onStateChanged }: Props) {
   const [detailError, setDetailError] = useState<string | null>(null);
 
   const [selectedPricePlaceId, setSelectedPricePlaceId] = useState(item.placeId ?? "");
-  const [priceAmount, setPriceAmount] = useState("");
-  const [priceQuantity, setPriceQuantity] = useState("1");
-  const [priceQuantityUnit, setPriceQuantityUnit] = useState<QuantityUnit>(item.unit);
-  const [priceOffer, setPriceOffer] = useState(false);
-  const [priceError, setPriceError] = useState<string | null>(null);
+  const priceForm = usePriceForm(item.unit);
 
   const linked = linkedPlaces(domain, item.id);
   const priceRows: LinkedPriceRow[] = linked.map((place) => ({
@@ -590,12 +523,6 @@ export function ItemSheet({ store, item, onClose, onStateChanged }: Props) {
   const chosenPricePlace = places.some((p) => p.id === selectedPricePlaceId)
     ? selectedPricePlaceId
     : places[0]?.id ?? "";
-  const pricePreview = previewPrice({
-    amount: priceAmount,
-    quantity: priceQuantity,
-    quantityUnit: priceQuantityUnit,
-    itemUnit: item.unit,
-  });
 
   function handleSaveDetails(e?: Event) {
     e?.preventDefault();
@@ -634,44 +561,37 @@ export function ItemSheet({ store, item, onClose, onStateChanged }: Props) {
     }
   }
 
-  function resetPriceForm() {
-    setPriceAmount("");
-    setPriceQuantity("1");
-    setPriceQuantityUnit(item.unit);
-    setPriceOffer(false);
-    setPriceError(null);
-  }
-
   function handleSelectPricePlace(nextPlaceId: string) {
     setSelectedPricePlaceId(nextPlaceId);
-    resetPriceForm();
+    priceForm.reset();
   }
 
   function handleRemovePricePlace(place: Place, hasPrice: boolean, available: boolean) {
     try {
       if (hasPrice) store.dispatch({ type: "clearPrice", itemId: item.id, placeId: place.id });
       if (available) store.dispatch({ type: "setAvailable", itemId: item.id, placeId: place.id, available: false });
-      setPriceError(null);
+      priceForm.setError(null);
     } catch (err) {
-      setPriceError(err instanceof DomainError ? err.message : "Operazione non riuscita.");
+      priceForm.setError(err instanceof DomainError ? err.message : "Operazione non riuscita.");
     }
   }
 
   function handleSavePrice() {
-    const res = saveItemPriceOrAvailability(store, {
+    const res = submitPriceEntry(store, {
       item,
       placeId: chosenPricePlace,
-      amount: priceAmount,
-      quantity: priceQuantity,
-      quantityUnit: priceQuantityUnit,
-      offer: priceOffer,
+      amount: priceForm.amount,
+      quantity: priceForm.quantity,
+      quantityUnit: priceForm.quantityUnit,
+      offer: priceForm.offer,
+      allowAvailabilityOnly: true,
       alreadyLinked: linked.some((p) => p.id === chosenPricePlace),
     });
     if (!res.ok) {
-      setPriceError(res.error);
+      priceForm.setError(res.error);
       return;
     }
-    resetPriceForm();
+    priceForm.reset();
   }
 
   return (
@@ -690,12 +610,12 @@ export function ItemSheet({ store, item, onClose, onStateChanged }: Props) {
       detailError={detailError}
       priceRows={priceRows}
       pricePlaceId={chosenPricePlace}
-      priceAmount={priceAmount}
-      priceQuantity={priceQuantity}
-      priceQuantityUnit={priceQuantityUnit}
-      priceOffer={priceOffer}
-      pricePreview={pricePreview}
-      priceError={priceError}
+      priceAmount={priceForm.amount}
+      priceQuantity={priceForm.quantity}
+      priceQuantityUnit={priceForm.quantityUnit}
+      priceOffer={priceForm.offer}
+      pricePreview={priceForm.preview}
+      priceError={priceForm.error}
       unitChanged={unit !== item.unit}
       onTabChange={setTab}
       onStateChange={setState}
@@ -720,16 +640,10 @@ export function ItemSheet({ store, item, onClose, onStateChanged }: Props) {
       onClose={onClose}
       onSelectPricePlace={handleSelectPricePlace}
       onRemovePricePlace={handleRemovePricePlace}
-      onPriceAmountInput={(v) => {
-        setPriceAmount(v);
-        if (priceError) setPriceError(null);
-      }}
-      onPriceQuantityInput={(v) => {
-        setPriceQuantity(v);
-        if (priceError) setPriceError(null);
-      }}
-      onPriceQuantityUnitChange={setPriceQuantityUnit}
-      onPriceOfferChange={setPriceOffer}
+      onPriceAmountInput={priceForm.setAmount}
+      onPriceQuantityInput={priceForm.setQuantity}
+      onPriceQuantityUnitChange={priceForm.setQuantityUnit}
+      onPriceOfferChange={priceForm.setOffer}
       onSavePrice={handleSavePrice}
     />
   );

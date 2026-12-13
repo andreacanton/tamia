@@ -1,6 +1,7 @@
 ---
 name: Feature
 about: New behavior of the app
+title: ""
 labels:
   - type/feature
 ---

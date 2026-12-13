@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 const SCRIPT = join(import.meta.dir, "../../scripts/update.sh");
 
-// Runs scripts/update.sh in a temp "clone" with fake git/docker in PATH, so nothing
+// Runs scripts/update.sh in a temp folder with fake docker in PATH, so nothing
 // real is touched. State lives in plain files.
 let root: string;
 let fake: string;
@@ -28,25 +28,40 @@ beforeEach(() => {
   for (const d of [fake, bin, join(repo, "scripts")]) mkdirSync(d, { recursive: true });
   copyFileSync(SCRIPT, join(repo, "scripts/update.sh"));
   chmodSync(join(repo, "scripts/update.sh"), 0o755);
-  exe(join(bin, "git"), `F="${fake}"
-case "$*" in
-  *rev-parse*) cat "$F/head" ;;
-  *fetch*) echo "git fetch" >> "$F/calls"; [[ -e "$F/fetch_fail" ]] && exit 1; exit 0 ;;
-  *"merge --ff-only"*) echo "git merge" >> "$F/calls"; [[ -e "$F/merge_fail" ]] && exit 1; cp "$F/remote_head" "$F/head" ;;
-  *) exit 2 ;;
-esac`);
   exe(join(bin, "docker"), `F="${fake}"
 case "$1 $2" in
-  "compose up") echo "up $*" >> "$F/calls"; echo "\${DATA_DIR-unset}" > "$F/compose_data_dir" ;;
-  "compose ps") echo cid123 ;;
-  "inspect --format") cat "$F/health" ;;
+  "compose pull")
+    echo "pull $*" >> "$F/calls"
+    [[ -e "$F/pull_fail" ]] && exit 1
+    cp "$F/remote_image" "$F/local_image"
+    ;;
+  "compose up")
+    echo "up $*" >> "$F/calls"
+    echo "\${DATA_DIR-unset}" > "$F/compose_data_dir"
+    cp "$F/local_image" "$F/running_image"
+    ;;
+  "compose ps")
+    echo cid123
+    ;;
+  "image inspect")
+    echo "$5" > "$F/inspected_image"
+    cat "$F/local_image"
+    ;;
+  "inspect --format")
+    case "$3" in
+      *"Image"*) cat "$F/running_image" ;;
+      *"Health"*) cat "$F/health" ;;
+      *) exit 2 ;;
+    esac
+    ;;
   *) exit 2 ;;
 esac`);
-  put("head", "aaa111\n");
-  put("remote_head", "aaa111\n");
+  put("local_image", "sha256:aaa111\n");
+  put("remote_image", "sha256:aaa111\n");
+  put("running_image", "sha256:aaa111\n");
   put("health", "healthy\n");
   mkdirSync(join(root, "data"), { recursive: true });
-  writeFileSync(join(root, "data/.update-applied"), "aaa111\n");
+  writeFileSync(join(root, "data/.update-applied"), "sha256:aaa111\n");
 });
 
 function run(env: Record<string, string | undefined> = {}) {
@@ -63,59 +78,59 @@ function run(env: Record<string, string | undefined> = {}) {
 }
 
 describe("update.sh", () => {
-  test("HEAD equals the recorded commit: exits 0 without running docker compose", () => {
+  test("pulled image equals recorded and running image: exits 0 without running docker compose up", () => {
     const r = run();
     expect(r.code).toBe(0);
     expect(r.out).toContain("up to date");
     expect(calls().some((c) => c.startsWith("up"))).toBe(false);
   });
 
-  test("new commit: builds locally, waits for healthy, records the commit", () => {
-    put("remote_head", "bbb222\n");
+  test("new image: pulls, recreates with --no-build, waits for healthy, records the image ID", () => {
+    put("remote_image", "sha256:bbb222\n");
     const r = run();
     expect(r.code).toBe(0);
-    expect(calls()).toContain("up compose up -d --build");
-    expect(r.out).toContain("bbb222");
+    expect(calls()).toContain("up compose up -d --no-build");
+    expect(r.out).toContain("sha256:bbb222");
     expect(r.out).toContain("healthy");
-    expect(applied()).toBe("bbb222");
+    expect(applied()).toBe("sha256:bbb222");
     // once applied, the following run is a no-op
     expect(run().out).toContain("up to date");
   });
 
+  test("running container differs from recorded image: recreates even if .update-applied matches", () => {
+    put("running_image", "sha256:old000\n");
+    const r = run();
+    expect(r.code).toBe(0);
+    expect(calls()).toContain("up compose up -d --no-build");
+    expect(applied()).toBe("sha256:aaa111");
+  });
+
   test("container never healthy: exits non-zero and keeps the old record", () => {
-    put("remote_head", "bbb222\n");
+    put("remote_image", "sha256:bbb222\n");
     put("health", "starting\n");
     const r = run();
     expect(r.code).not.toBe(0);
     expect(r.out).toContain("not healthy");
-    expect(applied()).toBe("aaa111");
+    expect(applied()).toBe("sha256:aaa111");
   });
 
   test("a run that failed after pulling is retried on the next run", () => {
-    put("remote_head", "bbb222\n");
+    put("remote_image", "sha256:bbb222\n");
     put("health", "unhealthy\n");
     expect(run().code).not.toBe(0);
     put("health", "healthy\n");
     const r = run();
     expect(r.code).toBe(0);
     expect(r.out).not.toContain("up to date");
-    expect(applied()).toBe("bbb222");
+    expect(applied()).toBe("sha256:bbb222");
   });
 
-  test("failed fast-forward fails without running docker compose", () => {
-    put("remote_head", "bbb222\n");
-    put("merge_fail", "1");
+  test("failed pull fails without running docker compose up", () => {
+    put("pull_fail", "1");
     const r = run();
     expect(r.code).not.toBe(0);
     expect(calls().some((c) => c.startsWith("up"))).toBe(false);
-    expect(applied()).toBe("aaa111");
-  });
-
-  test("failed fetch fails without running docker compose", () => {
-    put("fetch_fail", "1");
-    const r = run();
-    expect(r.code).not.toBe(0);
-    expect(calls().some((c) => c.startsWith("up"))).toBe(false);
+    expect(applied()).toBe("sha256:aaa111");
   });
 
   test("rejects an invalid HEALTH_TRIES before touching anything", () => {
@@ -124,14 +139,16 @@ describe("update.sh", () => {
     expect(calls()).toEqual([]);
   });
 
-  test("takes DATA_DIR from .env and does not override it for compose", () => {
+  test("takes DATA_DIR and TAMIA_IMAGE from .env and does not override DATA_DIR for compose", () => {
     const dataDir = join(root, "ssd");
-    writeFileSync(join(root, "repo/.env"), `PORT=3200\nDATA_DIR=${dataDir}\n`);
-    put("remote_head", "bbb222\n");
+    const customImage = "ghcr.io/andreacanton/tamia:sha-1234567";
+    writeFileSync(join(root, "repo/.env"), `PORT=3200\nDATA_DIR=${dataDir}\nTAMIA_IMAGE=${customImage}\n`);
+    put("remote_image", "sha256:bbb222\n");
     const r = run({ DATA_DIR: undefined });
     expect(r.code).toBe(0);
     expect(get("compose_data_dir").trim()).toBe("unset");
-    expect(readFileSync(join(dataDir, ".update-applied"), "utf8").trim()).toBe("bbb222");
+    expect(get("inspected_image").trim()).toBe(customImage);
+    expect(readFileSync(join(dataDir, ".update-applied"), "utf8").trim()).toBe("sha256:bbb222");
   });
 });
 

@@ -1,6 +1,6 @@
 ---
 name: implement-issue
-description: Implements a ready Forgejo issue of Tamia end to end. It plans the tasks in a resumable file, opens a draft pull request and assigns the issue before coding, then drives sub-agents (tests and code per task, simplification, two-lens review, fixes) and publishes the pull request. Use when the user asks to implement, build or "take on" an issue (#n), or to resume an interrupted implementation.
+description: Implements a ready GitHub issue of Tamia end to end. It plans the tasks in a resumable file, opens a draft pull request and assigns the issue before coding, then drives sub-agents (tests and code per task, simplification, two-lens review, fixes) and publishes the pull request. Use when the user asks to implement, build or "take on" an issue (#n), or to resume an interrupted implementation.
 ---
 
 # Implement an issue
@@ -41,13 +41,13 @@ Severity: **high** if a criterion is not met, there is a bug with a concrete sce
   1. `git checkout <branch>` (the branch is in the file).
   2. Compare the file with `git log --oneline <base>..HEAD`. If a commit is missing from the file, assign it to the right task by reading `git show --stat` and tick that task with its sha.
   3. If `git status` shows uncommitted changes, ask the user whether to keep them (the task restarts from there) or discard them.
-  4. If the file has `pr: <number>`, check that the draft is still open with `fj pr view <number>`: do not create another one.
+  4. If the file has `pr: <number>`, check that the draft is still open with `gh pr view <number>`: do not create another one.
   5. Go to section 4 (execution with sub-agents).
 - Otherwise it is a **start**: go to step 2.
 
 ## 2. Plan (main session)
 
-1. `fj issue view <n> --comments` (run from the clone: the repository is inferred from the `origin` remote). The issue must have a goal, out of scope and verifiable acceptance criteria, with no open questions and not blocked (`fj issue dependency list <n>`). If something is missing, stop and suggest `/refine-issue #n`.
+1. `gh issue view <n> --comments` (run from the clone: the repository is inferred from the `origin` remote). The issue must have a goal, out of scope and verifiable acceptance criteria, with no open questions and not blocked (no open `Blocked by #m` dependency in the issue body or comments). If something is missing, stop and suggest `/refine-issue #n`.
 2. If useful, launch `explore` sub-agents in parallel to read the relevant README sections (item states, prices, route, sync, identity) and the files the issue touches. Planning needs reasoning: do it in the main session, or delegate it to a `general` agent that returns the plan and the task-file content.
 3. Prepare the branch: `git fetch origin`, then `git checkout -b <name> origin/main`. Names are in English, kebab-case, with no prefixes (see `CONTRIBUTING.md`). The `base` is the sha of `origin/main`.
 4. Write `.agents/work/<n>.md` following [TASKS.md](TASKS.md):
@@ -59,10 +59,10 @@ Severity: **high** if a criterion is not met, there is a bug with a concrete sce
 
 ## 3. Draft pull request and issue assignment (before coding)
 
-1. `git push -u origin <branch>`. Forgejo accepts a branch with no commit yet: no empty commit is needed.
+1. `git commit --allow-empty -m "Start #<n>"` and `git push -u origin <branch>` (GitHub requires at least one commit ahead of `main` to open a pull request).
 2. Write an initial body in a file in the conversation scratch directory: the approved plan in brief and `Closes #<n>`.
-3. `fj pr create -t "<title>" --head <branch> --base main --draft --body-file <file>`. Forgejo adds `WIP: ` to the title. Save the number in the task file as `pr: <number>`. **No user ok is needed**: the draft was already announced in the plan.
-4. Assign the issue to the person following it: `fj issue edit <n> --add-assignee <username>` (read the username with `fj auth status`; in this repo it is `andrea`). Do nothing if already assigned.
+3. `gh pr create -t "<title>" --head <branch> --base main --draft --body-file <file>`. GitHub creates a native draft pull request (no `WIP:` title prefix). Save the number in the task file as `pr: <number>`. **No user ok is needed**: the draft was already announced in the plan.
+4. Assign the issue to the person following it: `gh issue edit <n> --add-assignee @me`. Do nothing if already assigned.
 5. Show the draft link and move on to implementation. If you stop before closing, the pull request stays in draft and the issue stays assigned: that is the signal that work is in progress.
 
 ## 4. Execution with sub-agents
@@ -114,8 +114,8 @@ For each high finding, in sequence, send a `general` agent: fix only that proble
 1. Run `bun run typecheck`, `bun test` and `bun run build`. If `<base>..HEAD` touches `web/` or `e2e/`, also run `bun run test:e2e`. If something fails, fix it and commit the fix.
 2. If the `<base>..HEAD` diff touches the Keep import parser, run it on the real export in `data/` on the branch and on `main`, and compare the parsed and unparsed counts. In the pull request write only the outcome (better, worse or unchanged), never the numbers or any content of the note. If the export is missing, say so in the pull request.
 3. `git push` to update the draft.
-4. Rewrite the pull request body with `fj pr edit <pr> --body-file <file>`: what changes at a high level, checks run, findings not fixed, prerequisites for the owner, `Closes #<n>`, no attribution to models or tools.
-5. `fj pr ready <pr>` to leave the draft and start the pipeline. If Forgejo leaves the `WIP: ` prefix in the title, remove it with `fj pr edit <pr> -t "<title>"`. **No user ok is needed**: the draft was shown at the beginning.
+4. Rewrite the pull request body with `gh pr edit <pr> --body-file <file>`: what changes at a high level, checks run, findings not fixed, prerequisites for the owner, `Closes #<n>`, no attribution to models or tools.
+5. `gh pr ready <pr>` to mark the pull request ready for review. **No user ok is needed**: the draft was shown at the beginning.
 6. **Final summary** for the user, short:
    - the pull request link;
    - what was done, in 3-5 points;

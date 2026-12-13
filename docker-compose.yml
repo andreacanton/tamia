@@ -1,9 +1,8 @@
 services:
   tamia:
-    # Built on the host from this clone: `docker compose up -d --build`
-    # (scripts/update.sh does it after every fast-forward to origin/main).
-    build: .
-    image: tamia:local
+    # Pre-built image published to GHCR (override TAMIA_IMAGE in .env to pin a sha-... tag).
+    # scripts/update.sh pulls it and recreates the container when the image changes.
+    image: ${TAMIA_IMAGE:-ghcr.io/andreacanton/tamia:latest}
     restart: unless-stopped
     env_file: .env
     environment:

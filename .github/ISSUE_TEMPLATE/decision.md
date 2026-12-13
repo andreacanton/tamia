@@ -1,6 +1,7 @@
 ---
 name: Decision
 about: Design choice to record in the README
+title: ""
 labels:
   - type/decision
 ---

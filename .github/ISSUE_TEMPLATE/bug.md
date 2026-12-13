@@ -1,6 +1,7 @@
 ---
 name: Bug
 about: Wrong behavior
+title: ""
 labels:
   - type/bug
 ---

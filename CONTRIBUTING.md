@@ -63,7 +63,7 @@ Issues, pull requests, commits and tests never contain the real Keep note: no re
 - `e2e` (`ubuntu-latest`, Bun 1.3.9 + `bunx playwright install --with-deps chromium`): `bun run test:e2e`; on failure it uploads the Playwright report artifact.
 - `publish` (`ubuntu-24.04-arm`, only on push to `main` after `build` and `e2e`): builds and pushes `ghcr.io/andreacanton/tamia:latest` and `ghcr.io/andreacanton/tamia:sha-<short>`.
 
-The deploy is automatic and runs on the Pi: a systemd user timer runs `scripts/update.sh` every 10 minutes, which runs `docker compose pull` and recreates the container only when the image ID changed (recording the healthy image ID in `$DATA_DIR/.update-applied`). The GHCR image is public, so no credentials are needed on the Pi. Setup and rollback are in the README ("Running on the Pi", "Updating").
+Unattended deployment on a Linux host uses a systemd user timer that runs `scripts/update.sh` every 10 minutes: it runs `docker compose pull` and recreates the container only when the image ID changed (recording the healthy image ID in `$DATA_DIR/.update-applied`). The GHCR image is public, so no credentials are needed. Setup and rollback are in the README ("Self-hosting (Docker + Tailscale)", "Updating & rollback").
 
 ## Agents
 

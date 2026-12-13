@@ -17,7 +17,7 @@ export default defineConfig({
     locale: "it-IT",
     trace: "retain-on-failure",
     // Stands in for the identity `tailscale serve` adds; a test context can override it.
-    extraHTTPHeaders: { "Tailscale-User-Login": "marta@example.com" },
+    extraHTTPHeaders: { "Tailscale-User-Login": "alice@example.com" },
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
 });

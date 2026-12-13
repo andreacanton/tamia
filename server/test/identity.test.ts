@@ -3,13 +3,13 @@ import { decodeRfc2047, identityFrom } from "../src/identity.ts";
 
 describe("identityFrom", () => {
   test("reads login and name from the Tailscale headers", () => {
-    const headers = new Headers({ "Tailscale-User-Login": "marta@example.com", "Tailscale-User-Name": "Marta" });
-    expect(identityFrom(headers)).toEqual({ login: "marta@example.com", name: "Marta" });
+    const headers = new Headers({ "Tailscale-User-Login": "alice@example.com", "Tailscale-User-Name": "Alice" });
+    expect(identityFrom(headers)).toEqual({ login: "alice@example.com", name: "Alice" });
   });
 
   test("name is null when Tailscale sends none", () => {
-    const headers = new Headers({ "Tailscale-User-Login": "marta@example.com" });
-    expect(identityFrom(headers)).toEqual({ login: "marta@example.com", name: null });
+    const headers = new Headers({ "Tailscale-User-Login": "alice@example.com" });
+    expect(identityFrom(headers)).toEqual({ login: "alice@example.com", name: null });
   });
 
   test("no identity without the login header", () => {

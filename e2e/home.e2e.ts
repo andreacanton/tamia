@@ -132,6 +132,71 @@ test("mobile viewport 390x844 keeps full-width header rows and scrollable chips 
   expect(overflowStore).toBe(false);
 });
 
+test("mobile viewport 390x844 pins header during Home and Store scroll and lets bottom sheet overlay it", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+
+  await page.getByRole("link", { name: "Luoghi" }).click();
+  await page.getByRole("button", { name: "Aggiungi luogo" }).click();
+  const place = page.getByRole("dialog", { name: "Nuovo luogo" });
+  await place.getByLabel("Nome").fill("Store A");
+  await place.getByRole("button", { name: "Salva" }).click();
+  await page.getByRole("link", { name: "Indietro" }).click();
+
+  const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" });
+  const needed = page.getByRole("region", { name: /Da comprare/ });
+  for (let i = 0; i < 20; i++) {
+    const letter = String.fromCharCode(65 + i);
+    await quickAdd.fill(`Articolo ${letter}`);
+    await quickAdd.press("Enter");
+  }
+  await expect(needed.getByText("Articolo T", { exact: true })).toBeVisible();
+
+  await page.evaluate(() => window.scrollTo(0, 400));
+  const homeScrollY = await page.evaluate(() => window.scrollY);
+  expect(homeScrollY).toBeGreaterThan(0);
+
+  const header = page.locator(".app-header");
+  const homeHeaderBox = (await header.boundingBox())!;
+  expect(homeHeaderBox.y).toBe(0);
+  expect(homeHeaderBox.width).toBe(390);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+
+  // Header controls stay clickable while scrolled and the opened bottom sheet overlays the sticky header.
+  await page.getByRole("button", { name: "Spuntati di recente" }).click();
+  const recent = page.getByRole("dialog", { name: "Spuntati di recente" });
+  await expect(recent).toBeVisible();
+  const topHitOverlaysHeader = await page.evaluate(() => {
+    const h = document.querySelector(".app-header");
+    if (!h) return false;
+    const rect = h.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    return hit !== null && !h.contains(hit) && Boolean(hit.closest(".sheet-backdrop"));
+  });
+  expect(topHitOverlaysHeader).toBe(true);
+  await recent.getByRole("button", { name: "Chiudi" }).click();
+  await expect(recent).toBeHidden();
+
+  // Switch to Store mode from the sticky header and verify full header including banner stays pinned.
+  await page.getByRole("group", { name: "Modalità e luoghi" }).getByRole("button", { name: "Store A", exact: true }).click();
+  const banner = page.getByTestId("store-context-banner");
+  await expect(banner).toBeVisible();
+
+  await page.evaluate(() => window.scrollTo(0, 400));
+  const storeScrollY = await page.evaluate(() => window.scrollY);
+  expect(storeScrollY).toBeGreaterThan(0);
+
+  const storeHeaderBox = (await header.boundingBox())!;
+  expect(storeHeaderBox.y).toBe(0);
+  expect(storeHeaderBox.width).toBe(390);
+
+  const bannerBox = (await banner.boundingBox())!;
+  expect(bannerBox.y).toBeGreaterThan(0);
+  expect(bannerBox.y + bannerBox.height).toBeLessThanOrEqual(storeHeaderBox.height + 1);
+  expect(bannerBox.width).toBe(390);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+});
+
 test.describe("reminders order", () => {
   test.use({ geolocation: { latitude: 40.0, longitude: 5.0 }, permissions: ["geolocation"] });
 

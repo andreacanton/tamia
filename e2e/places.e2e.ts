@@ -349,3 +349,50 @@ test.describe("map picker", () => {
     expect(tileRequests).toEqual([]);
   });
 });
+
+test("mobile viewport 390x844 pins places nav during Places scroll", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("link", { name: "Luoghi" }).click();
+
+  const nav = page.locator(".places-nav");
+  await expect(nav).toBeVisible();
+
+  for (let i = 0; i < 16; i++) {
+    const letter = String.fromCharCode(65 + i);
+    const name = `Negozio ${letter}`;
+    await page.getByRole("button", { name: "Aggiungi luogo" }).click();
+    const sheet = page.getByRole("dialog", { name: "Nuovo luogo" });
+    await sheet.getByLabel("Nome").fill(name);
+    await sheet.getByRole("button", { name: "Salva" }).click();
+    await expect(page.locator(".place-card-name").getByText(name, { exact: true })).toBeVisible();
+  }
+
+  await page.evaluate(() => window.scrollTo(0, 400));
+  const scrollY = await page.evaluate(() => window.scrollY);
+  expect(scrollY).toBeGreaterThan(0);
+
+  const navBox = (await nav.boundingBox())!;
+  expect(navBox.y).toBe(0);
+  expect(navBox.width).toBe(390);
+
+  const navBg = await nav.evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(navBg).not.toBe("rgba(0, 0, 0, 0)");
+  expect(navBg).not.toBe("transparent");
+
+  const navCoversBehind = await page.evaluate(() => {
+    const el = document.querySelector(".places-nav");
+    if (!el) return false;
+    const rect = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    return hit !== null && el.contains(hit);
+  });
+  expect(navCoversBehind).toBe(true);
+
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+
+  const backLink = page.getByRole("link", { name: "Indietro" });
+  await expect(backLink).toBeVisible();
+  await backLink.click();
+  await expect(page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" })).toBeVisible();
+});

@@ -1512,11 +1512,15 @@ details.elsewhere-box[open] .elsewhere-chevron {
   flex-shrink: 0;
 }
 .places-nav {
+  position: sticky;
+  top: 0;
   flex-shrink: 0;
-  padding: 14px 16px;
+  padding: calc(14px + env(safe-area-inset-top)) 16px 14px;
+  background: var(--bg);
   border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
+  z-index: 20;
 }
 
 .mode-chips {

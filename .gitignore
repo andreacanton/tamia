@@ -4,6 +4,7 @@ data/
 dist/
 *.db
 *.db-*
+.agents/work/
 .claude/work/
 .tokensave/
 __pycache__/

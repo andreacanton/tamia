@@ -34,7 +34,6 @@ const SEGMENT_LABELS: Record<ItemState, string> = {
 export interface SaveDetailsInput {
   item: Item;
   name: string;
-  brand: string;
   quantity: string;
   unit: Unit;
   state: ItemState;
@@ -52,7 +51,7 @@ export type SaveDetailsResult =
 /** Validates and dispatches `editItem` (and clears stale prices if unit changed). */
 export function saveItemDetails(
   store: Store,
-  { item, name, brand, quantity, unit, state, threshold, placeId, note, stalePlaces }: SaveDetailsInput,
+  { item, name, quantity, unit, state, threshold, placeId, note, stalePlaces }: SaveDetailsInput,
 ): SaveDetailsResult {
   const cents = inputToCents(threshold);
   if (cents === undefined) {
@@ -64,7 +63,6 @@ export function saveItemDetails(
       itemId: item.id,
       fields: {
         name,
-        brand: brand.trim() === "" ? null : brand.trim(),
         quantity: quantity.trim() === "" ? null : quantity.trim(),
         unit,
         state,
@@ -103,7 +101,6 @@ export function ItemSheet({ store, item, onClose, onStateChanged }: ItemSheetPro
 
   const [tab, setTab] = useState<"details" | "prices">("details");
   const [name, setName] = useState(item.name);
-  const [brand, setBrand] = useState(item.brand ?? "");
   const [quantity, setQuantity] = useState(item.quantity ?? "");
   const [unit, setUnit] = useState<Unit>(item.unit);
   const [state, setState] = useState<ItemState>(item.state);
@@ -136,7 +133,6 @@ export function ItemSheet({ store, item, onClose, onStateChanged }: ItemSheetPro
     const res = saveItemDetails(store, {
       item,
       name,
-      brand,
       quantity,
       unit,
       state,
@@ -213,7 +209,7 @@ export function ItemSheet({ store, item, onClose, onStateChanged }: ItemSheetPro
         <div class="sheet-header">
           <div class="sheet-header-text">
             <h3 class="sheet-title">{item.name}</h3>
-            <p class="sheet-subtitle">{item.brand ? `Marca: ${item.brand}` : "Dettagli articolo e prezzi"}</p>
+            <p class="sheet-subtitle">Dettagli articolo e prezzi</p>
           </div>
           <button type="button" class="sheet-close" aria-label="Chiudi" onClick={onClose}>
             <CloseIcon size={16} />
@@ -277,16 +273,6 @@ export function ItemSheet({ store, item, onClose, onStateChanged }: ItemSheetPro
 
               <div class="sheet-grid-2">
                 <label class="sheet-field">
-                  <span class="sheet-field-label">Marca</span>
-                  <input
-                    name="brand"
-                    placeholder="Facoltativa"
-                    maxLength={MAX_TEXT}
-                    value={brand}
-                    onInput={(e) => setBrand(e.currentTarget.value)}
-                  />
-                </label>
-                <label class="sheet-field">
                   <span class="sheet-field-label">Unità</span>
                   <select name="unit" value={unit} onChange={(e) => setUnit(e.currentTarget.value as Unit)}>
                     {UNITS.map((u) => (
@@ -296,9 +282,6 @@ export function ItemSheet({ store, item, onClose, onStateChanged }: ItemSheetPro
                     ))}
                   </select>
                 </label>
-              </div>
-
-              <div class="sheet-grid-2">
                 <label class="sheet-field">
                   <span class="sheet-field-label">Soglia (€/unità)</span>
                   <input
@@ -312,8 +295,10 @@ export function ItemSheet({ store, item, onClose, onStateChanged }: ItemSheetPro
                     }}
                   />
                 </label>
-                <label class="sheet-field">
-                  <span class="sheet-field-label">Luogo preferito</span>
+              </div>
+
+              <label class="sheet-field">
+                <span class="sheet-field-label">Luogo preferito</span>
                   <select name="placeId" value={placeId ?? currentPlaceId} onChange={(e) => setPlaceId(e.currentTarget.value)}>
                     {linked.length === 0 ? <option value="">Nessuno</option> : null}
                     {places.map((p) => (
@@ -322,8 +307,7 @@ export function ItemSheet({ store, item, onClose, onStateChanged }: ItemSheetPro
                       </option>
                     ))}
                   </select>
-                </label>
-              </div>
+              </label>
 
               <label class="sheet-field">
                 <span class="sheet-field-label">Quantità</span>
@@ -345,7 +329,7 @@ export function ItemSheet({ store, item, onClose, onStateChanged }: ItemSheetPro
                   name="note"
                   rows={2}
                   maxLength={MAX_TEXT}
-                  placeholder="Facoltativa"
+                  placeholder="Marca, formato, altri dettagli"
                   value={note}
                   onInput={(e) => setNote(e.currentTarget.value)}
                 />

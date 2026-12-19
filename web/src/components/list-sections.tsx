@@ -93,7 +93,7 @@ export function NeededSection<T extends NeededListRow>({
         <ul class="cards-list">
           {rows.map((row, i) => {
             const rp = dragRowProps?.(i);
-            const meta = [row.item.brand, row.item.note].filter(Boolean).join(" · ");
+            const meta = row.item.note;
             const qtyStep = stepperQuantity(row.item.quantity);
             return (
               <li key={row.item.id} {...rp} class={["item-card item-card--needed", rp?.class].filter(Boolean).join(" ")}>
@@ -228,7 +228,6 @@ export function WatchlistSection<T extends WatchlistListRow>({
                   <div class="item-card-top">
                     <button type="button" class="item-main name" onClick={() => onOpen(row.item.id)}>
                       <span class="item-name">{row.item.name}</span>
-                      {row.item.brand ? <span class="item-meta">{row.item.brand}</span> : null}
                     </button>
                     {storeMode && onPriceClick ? (
                       row.price ? (

@@ -1,4 +1,4 @@
-import { parseEntry, thresholdFor, type Unit } from "@tamia/domain";
+import { MAX_TEXT, parseEntry, prependToNote, thresholdFor, type Unit } from "@tamia/domain";
 
 export type LineStatus = "parsed" | "partial" | "unparsed";
 
@@ -12,12 +12,12 @@ export interface ParsedPrice {
 
 export interface ParsedLine {
   name: string;
-  brand: string | null;
   unit: Unit;
   threshold: number | null;
   prices: ParsedPrice[];
   /** Store named with no price (a place to go to, e.g. for a reminder). */
   place: string | null;
+  /** What could not be parsed, with a `[brand]` put first (the brand lives in the note). */
   note: string;
   status: LineStatus;
 }
@@ -117,7 +117,7 @@ export function parseLine(raw: string): ParsedLine {
   const name = clean(rest.replace(/[()[\]]/g, " ")).replace(/\s*[-–:,;]+$/, "");
 
   if (!/\p{L}/u.test(name)) {
-    return { name: "", brand: null, unit: "piece", threshold: null, prices: [], place: null, note: original, status: "unparsed" };
+    return { name: "", unit: "piece", threshold: null, prices: [], place: null, note: original, status: "unparsed" };
   }
 
   const priceUnit = prices.find((p) => p.unit)?.unit ?? null;
@@ -153,5 +153,7 @@ export function parseLine(raw: string): ParsedLine {
     partial = true;
   }
 
-  return { name, brand, unit, threshold, prices: kept, place, note: notes.join("; "), status: partial ? "partial" : "parsed" };
+  const leftover = notes.join("; ");
+  const note = brand ? prependToNote(brand, leftover, MAX_TEXT) : leftover;
+  return { name, unit, threshold, prices: kept, place, note, status: partial ? "partial" : "parsed" };
 }

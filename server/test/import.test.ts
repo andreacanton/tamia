@@ -12,7 +12,7 @@ import { validateReview } from "../src/import/review.ts";
 
 describe("parseLine", () => {
   test("name only", () => {
-    expect(parseLine("Latte Beta")).toMatchObject({ name: "Latte Beta", brand: null, prices: [], threshold: null, note: "", status: "parsed" });
+    expect(parseLine("Latte Beta")).toMatchObject({ name: "Latte Beta", prices: [], threshold: null, note: "", status: "parsed" });
   });
 
   test("name, price, unit and store", () => {
@@ -20,8 +20,12 @@ describe("parseLine", () => {
     expect(p).toMatchObject({ name: "Biscotti Alfa", unit: "kg", status: "parsed", prices: [{ store: "Store A", cents: 450, offer: false }] });
   });
 
-  test("brand in square brackets", () => {
-    expect(parseLine("Biscotti [Marca X] 4,50 €/kg (Store A)")).toMatchObject({ name: "Biscotti", brand: "Marca X" });
+  test("a brand in square brackets goes first in the note", () => {
+    const parsed = parseLine("Biscotti [Marca X] 4,50 €/kg (Store A)");
+    expect(parsed).toMatchObject({ name: "Biscotti", note: "Marca X" });
+    expect(parsed).not.toHaveProperty("brand");
+    expect(parseLine("Milk [Acme] 1.20 €/l (Store A)")).toMatchObject({ name: "Milk", note: "Acme", prices: [{ store: "Store A", cents: 120 }] });
+    expect(parseLine("Uova [Acme] 0,30 €/pz (Store A) max 5 €/kg").note).toBe("Acme · max 5 €/kg");
   });
 
   test("euro before or after, comma or dot decimals, al kg", () => {
@@ -75,7 +79,6 @@ describe("validateReview", () => {
   const baseEntry = () => ({
     text: "Pane",
     name: "Pane",
-    brand: null as string | null,
     unit: "kg",
     state: "needed",
     threshold: null as number | null,
@@ -96,7 +99,6 @@ describe("validateReview", () => {
       wrap({
         ...baseEntry(),
         name: atLimit,
-        brand: atLimit,
         note: atLimit,
         place: atLimit,
         threshold: MAX_CENTS,
@@ -112,7 +114,6 @@ describe("validateReview", () => {
       wrap({
         ...baseEntry(),
         name: overLimit,
-        brand: overLimit,
         note: overLimit,
         place: overLimit,
         prices: [{ store: overLimit, cents: 100, offer: false }],
@@ -121,7 +122,6 @@ describe("validateReview", () => {
     expect(res).toEqual({
       errors: [
         "entry 0: invalid name (empty: fix or remove the entry)",
-        "entry 0: invalid brand",
         "entry 0: invalid note",
         "entry 0: invalid place",
         "entry 0: invalid price 0 store",
@@ -171,7 +171,8 @@ describe("first pass", () => {
     for (const name of NAMES) expect(output).not.toContain(name);
     const file = JSON.parse(readFileSync(review, "utf8"));
     expect(file.observedOn).toBe("2026-01-01");
-    expect(file.entries[0]).toMatchObject({ text: expect.any(String), name: "Biscotti Alfa", state: "catalog", brand: "Marca X" });
+    expect(file.entries[0]).toMatchObject({ text: expect.any(String), name: "Biscotti Alfa", state: "catalog", note: "Marca X" });
+    expect(file.entries[0]).not.toHaveProperty("brand");
     expect(file.entries[3]).toMatchObject({ state: "watchlist", threshold: 900 });
     expect(file.entries[2]).toMatchObject({ state: "needed" });
   });
@@ -219,7 +220,7 @@ describe("--apply", () => {
     const storeB = [...s.places.values()].find((p) => p.name === "Store B")!;
     expect(s.prices.get(priceKey(oil.id, storeB.id))).toEqual({ cents: 189, observedOn: "2026-01-01", offer: true });
     expect(byName(s, "Succo Gamma")).toMatchObject({ state: "watchlist", unit: "l", threshold: 900 });
-    expect(byName(s, "Biscotti Alfa").brand).toBe("Marca X");
+    expect(byName(s, "Biscotti Alfa").note).toBe("Marca X");
     const tailor = byName(s, "Sarto Epsilon");
     expect(tailor.state).toBe("reminder");
     expect(s.places.get(tailor.placeId!)).toMatchObject({ name: "Store C", kind: "other", position: null });

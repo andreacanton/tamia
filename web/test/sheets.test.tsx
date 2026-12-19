@@ -25,7 +25,6 @@ describe("ItemSheet", () => {
     const detailRes = saveItemDetails(store, {
       item,
       name: "Olio extra vergine",
-      brand: "Colle",
       quantity: " 2 ",
       unit: "l",
       state: "watchlist",
@@ -56,7 +55,6 @@ describe("ItemSheet", () => {
     const trimmedRes = saveItemDetails(store, {
       item: store.getState().domain.items.get(itemId)!,
       name: "Pane di segale",
-      brand: "",
       quantity: "  2 kg  ",
       unit: "kg",
       state: "needed",
@@ -71,7 +69,6 @@ describe("ItemSheet", () => {
     const blankRes = saveItemDetails(store, {
       item: store.getState().domain.items.get(itemId)!,
       name: "Pane di segale",
-      brand: "",
       quantity: "   ",
       unit: "kg",
       state: "needed",
@@ -86,7 +83,6 @@ describe("ItemSheet", () => {
     const tooLongRes = saveItemDetails(store, {
       item: store.getState().domain.items.get(itemId)!,
       name: "Pane di segale",
-      brand: "",
       quantity: "a".repeat(MAX_TEXT + 1),
       unit: "kg",
       state: "needed",
@@ -121,7 +117,6 @@ describe("ItemSheet", () => {
     const failed = saveItemDetails(store, {
       item: store.getState().domain.items.get(itemId)!,
       name: "Latte fresco",
-      brand: "",
       quantity: "",
       unit: "kg",
       state: "needed",
@@ -137,7 +132,6 @@ describe("ItemSheet", () => {
     const succeeded = saveItemDetails(store, {
       item: store.getState().domain.items.get(itemId)!,
       name: "Latte fresco",
-      brand: "",
       quantity: "",
       unit: "kg",
       state: "needed",

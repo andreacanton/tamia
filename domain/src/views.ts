@@ -169,17 +169,15 @@ export function recentlyChecked(events: Iterable<DomainEvent>, limit: number): D
 
 const MAX_RESULTS = 20;
 
-/** Items whose name or brand contains the query, any state, name prefix first. */
+/** Items whose name or note contains the query, any state: name prefix first, then name, then note. */
 export function search(state: DomainState, query: string): Item[] {
   const q = normalizeText(query);
   if (q === "") return [];
   const rank = (item: Item): number => {
     const name = normalizeText(item.name);
-    const brand = item.brand ? normalizeText(item.brand) : "";
     if (name.startsWith(q)) return 0;
     if (name.includes(q)) return 1;
-    if (brand.startsWith(q)) return 2;
-    if (brand.includes(q)) return 3;
+    if (normalizeText(item.note).includes(q)) return 2;
     return -1;
   };
   return [...state.items.values()]

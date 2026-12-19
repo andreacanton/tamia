@@ -82,7 +82,7 @@ describe("prices in the store", () => {
     expect(homeView(store.getState().domain).needed[0]!.place?.id).toBe(a.id);
   });
 
-  test("the cheapest store is suggested unless a preferred place is set", () => {
+  test("the first priced store becomes the preferred one, and the suggestion follows the preferred place", () => {
     const { store, itemId } = setup();
     const a = addPlace(store, "Store A");
     const b = addPlace(store, "Store B");
@@ -90,6 +90,9 @@ describe("prices in the store", () => {
     set(a.id, 240);
     set(b.id, 210);
     const row = () => homeView(store.getState().domain).needed[0]!;
+    expect(row().place?.name).toBe("Store A");
+    expect(row().price?.cents).toBe(240);
+    store.dispatch({ type: "editItem", itemId, fields: { placeId: b.id } });
     expect(row().place?.name).toBe("Store B");
     expect(row().price?.cents).toBe(210);
     store.dispatch({ type: "editItem", itemId, fields: { placeId: a.id } });

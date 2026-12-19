@@ -19,7 +19,7 @@ async function addPrice(page: Page, place: string, amount: string, quantity: str
   await priceForm(page).locator('select[name="price-unit"]').selectOption(unit);
 }
 
-test("places and prices: cheapest store is suggested, preferred place overrides", async ({ page }) => {
+test("places and prices: the first priced store becomes the preferred one, and it can be moved", async ({ page }) => {
   await page.goto("/");
   await addPlace(page, "Store A di prova");
   await addPlace(page, "Store B di prova");
@@ -62,12 +62,14 @@ test("places and prices: cheapest store is suggested, preferred place overrides"
   await expect(sheet.getByRole("listitem").filter({ hasText: "Store B di prova" })).toContainText("2,10 €/kg");
 
   await sheet.getByRole("button", { name: "Salva modifiche" }).click();
-  await expect(needed.getByText("Store B di prova · 2,10 €/kg")).toBeVisible();
+  await expect(needed.getByText("Store A di prova · 2,50 €/kg")).toBeVisible();
 
   await needed.getByRole("button", { name: "Pasta di prova" }).click();
-  await page.getByLabel("Luogo preferito").selectOption({ label: "Store A di prova" });
+  await expect(page.getByLabel("Luogo preferito")).toHaveValue(/.+/);
+  await expect(page.getByLabel("Luogo preferito").locator("option", { hasText: "Nessuno" })).toHaveCount(0);
+  await page.getByLabel("Luogo preferito").selectOption({ label: "Store B di prova" });
   await sheet.getByRole("button", { name: "Salva modifiche" }).click();
-  await expect(needed.getByText("Store A di prova · 2,50 €/kg")).toBeVisible();
+  await expect(needed.getByText("Store B di prova · 2,10 €/kg")).toBeVisible();
 });
 
 test("place and price form: a piece item has no unit choice and counts pieces", async ({ page }) => {
@@ -116,9 +118,12 @@ test("item sheet prices tab: offer badge and removing linked places or prices", 
   await priceForm(page).getByRole("button", { name: "Salva prezzo" }).click();
   await expect(sheet.getByRole("listitem").filter({ hasText: "Store D di prova" })).toContainText("senza prezzo");
 
-  // Rimuovi removes both a priced place and an availability-only place from the list.
+  // Rimuovi removes both a priced place and an availability-only place from the list; the
+  // preferred place (Store O, the first one priced) hands over to the place still linked.
+  await expect(offerRow).toContainText("preferito");
   await sheet.getByRole("button", { name: "Rimuovi Store O di prova" }).click();
   await expect(sheet.getByRole("listitem").filter({ hasText: "Store O di prova" })).toHaveCount(0);
+  await expect(sheet.getByRole("listitem").filter({ hasText: "Store D di prova" })).toContainText("preferito");
   await sheet.getByRole("button", { name: "Rimuovi Store D di prova" }).click();
   await expect(sheet.getByText("Nessun prezzo o negozio collegato.")).toBeVisible();
 });
@@ -161,7 +166,9 @@ test("price form: unit change removes prices after confirmation", async ({ page 
   await sheet.getByRole("button", { name: "Salva modifiche" }).click();
   await needed.getByRole("button", { name: "Latte di prova" }).click();
   await sheet.getByRole("tab", { name: /Prezzi per negozio/ }).click();
-  await expect(sheet.getByText("Nessun prezzo o negozio collegato.")).toBeVisible();
+  // The prices are gone; the preferred place stays.
+  await expect(sheet.getByText("1,50 €/l")).toBeHidden();
+  await expect(sheet.getByRole("listitem").filter({ hasText: "Store C di prova" })).toContainText("senza prezzo");
 });
 
 test("Home chips: a favorite place comes first while Luoghi stays alphabetical", async ({ page }) => {

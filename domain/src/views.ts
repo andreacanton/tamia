@@ -19,10 +19,11 @@ export interface BestPrice {
   price: PriceValue;
 }
 
-/** Lowest recorded unit price for an item across all places, or null if none. */
-export function bestPrice(state: DomainState, itemId: string): BestPrice | null {
+/** Lowest recorded unit price for an item across all places (but `exclude`), or null if none. */
+export function bestPrice(state: DomainState, itemId: string, exclude?: string): BestPrice | null {
   let best: BestPrice | null = null;
   for (const place of state.places.values()) {
+    if (place.id === exclude) continue;
     const price = state.prices.get(priceKey(itemId, place.id));
     if (price && (!best || price.cents < best.price.cents)) {
       best = { place, price };
@@ -31,15 +32,22 @@ export function bestPrice(state: DomainState, itemId: string): BestPrice | null 
   return best;
 }
 
-/** Preferred place if set, else the place with the lowest price, else the first available place by name, else null. */
+/**
+ * The place that stands in for a missing preferred place: the one with the lowest price, else the
+ * first available place by name, else null. `exclude` leaves one place out (the one being unlinked).
+ */
+export function fallbackPlace(state: DomainState, itemId: string, exclude?: string): Place | null {
+  const best = bestPrice(state, itemId, exclude);
+  if (best) return best.place;
+  return linkedPlaces(state, itemId).find((p) => p.id !== exclude && state.available.has(priceKey(itemId, p.id))) ?? null;
+}
+
+/** Preferred place if set, else `fallbackPlace` (only for items not yet given one, see `plan`). */
 export function suggestedPlace(state: DomainState, itemId: string): Place | null {
   const item = state.items.get(itemId);
   if (!item) return null;
   const preferred = item.placeId ? state.places.get(item.placeId) : undefined;
-  if (preferred) return preferred;
-  const best = bestPrice(state, itemId);
-  if (best) return best.place;
-  return linkedPlaces(state, itemId).find((p) => state.available.has(priceKey(itemId, p.id))) ?? null;
+  return preferred ?? fallbackPlace(state, itemId);
 }
 
 const priceAt = (state: DomainState, itemId: string, placeId: string): PriceValue | null =>

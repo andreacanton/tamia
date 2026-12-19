@@ -257,13 +257,6 @@ The container image already includes the import code. Both passes can run inside
 
 The running server notices the new events within about 5 seconds and wakes the open clients. Delete the export and review files from `data/` when done.
 
-### One-off data fixes
-
-When a rule changes, data written before it may need fixing once. These scripts project the log, append the missing events as `maintenance` events (never editing or deleting rows), print counts only and are safe to run twice. With `DATABASE_PATH` set, from the repo root, or inside the container as `docker compose exec tamia bun server/src/maintenance/<script>.ts --author <tailscale-login>`:
-
-- `bun run preferred-places --author <tailscale-login>`: gives every item tied to places but without a preferred place the cheapest one, else the first available one by name. Run it once after updating to the version with the "always one preferred place" rule. A reminder that had only an "available here" place starts showing at that place.
-- `bun run brand-to-note --author <tailscale-login>`: puts every item's brand first in its note (`Acme · bio`, or `Acme` alone) and clears the brand. It reads the brand from the log, so it can run before or after updating to the version without the brand field.
-
 ## Updating & rollback
 
 The CI pipeline (`.github/workflows/ci.yml`) tests every commit and, on push to `main`, builds and pushes `ghcr.io/andreacanton/tamia:latest` and `ghcr.io/andreacanton/tamia:sha-<short>`.

@@ -1920,26 +1920,67 @@ main.app-main {
   flex-direction: column;
   gap: 8px;
 }
+.sheet-places-hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
 .price-place-card {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 12px 14px;
+  flex-direction: column;
   border-radius: 16px;
   background: var(--card);
   border: 1px solid var(--line);
+  overflow: hidden;
+}
+.price-place-card.is-open {
+  border-color: var(--accent-border);
+}
+.price-place-row {
+  display: flex;
+  align-items: center;
+}
+.price-star {
+  flex: none;
+  width: 48px;
+  height: 60px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.price-star.is-on {
+  color: var(--accent);
 }
 .price-place-main {
   flex: 1;
   min-width: 0;
-  padding: 0;
+  min-height: 60px;
+  padding: 10px 14px 10px 0;
   background: transparent;
   color: inherit;
   text-align: left;
   display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.price-place-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
   flex-direction: column;
   gap: 4px;
+}
+.price-place-chevron {
+  flex: none;
+  color: var(--muted-subtle);
+  transform: rotate(-90deg);
+}
+.price-place-card.is-open .price-place-chevron {
+  transform: rotate(90deg);
 }
 .price-place-top {
   display: flex;
@@ -1969,36 +2010,68 @@ main.app-main {
   background: var(--amber-soft);
   color: var(--amber);
 }
-.price-remove-btn {
-  flex-shrink: 0;
-}
-.price-form-card {
-  padding: 16px;
-  border-radius: 16px;
-  background: var(--card);
-  border: 1px solid var(--line);
+.price-editor {
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
-.price-form-card .sheet-field input,
-.price-form-card .sheet-field select {
+.price-editor .sheet-field input,
+.price-editor .sheet-field select {
   height: 40px;
-  background: var(--bg);
+  background: var(--card);
 }
-.price-form-header {
+.price-editor-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
 }
-.price-form-title {
+.price-editor-hint {
   margin: 0;
   font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+.price-editor-actions {
+  display: flex;
+  gap: 8px;
+}
+.price-editor-actions button {
+  height: 44px;
+}
+.price-add-card {
+  border-radius: 16px;
+  border: 1px solid var(--accent-border);
+  overflow: hidden;
+}
+.price-add-card .price-editor {
+  border-top: 0;
+}
+.price-add-btn {
+  height: 48px;
+  border-radius: 16px;
+  border: 1.5px dashed var(--accent-border);
+  background: transparent;
   color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+}
+.price-add-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+.btn-danger-outline {
+  padding: 0 16px;
+  border-radius: 16px;
+  background: var(--card);
+  border: 1px solid var(--danger-border);
+  color: var(--danger);
+  font-size: 14px;
+  font-weight: 600;
+}
+.btn-danger-outline:hover:not(:disabled) {
+  background: var(--danger-soft);
 }
 .price-preview-pill {
   padding: 4px 10px;
@@ -2007,13 +2080,6 @@ main.app-main {
   color: var(--accent);
   font-size: 12px;
   font-weight: 700;
-}
-.price-form-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding-top: 4px;
 }
 .sheet label.price-offer-check {
   display: flex;
@@ -2028,20 +2094,6 @@ main.app-main {
   width: 18px;
   height: 18px;
   accent-color: var(--accent);
-}
-.btn-surface-accent {
-  height: 36px;
-  min-height: 36px;
-  padding: 0 14px;
-  border-radius: 12px;
-  background: var(--surface);
-  border: 1px solid var(--accent-border);
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 600;
-}
-.btn-surface-accent:hover:not(:disabled) {
-  background: var(--surface-hover);
 }
 .sheet-footer {
   padding: 14px 20px;

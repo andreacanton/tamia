@@ -32,13 +32,30 @@ function StrokeIcon({
   );
 }
 
-/** Brand leaf icon. */
-export function LeafIcon(props: IconProps) {
+/** Brand mark: the amphora with three leaves. Colors come from the `.brand-mark-*` classes in style.css. */
+export function BrandMark({ size = 30, class: className }: IconProps) {
   return (
-    <StrokeIcon {...props} strokeWidth={2.2}>
-      <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
-      <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
-    </StrokeIcon>
+    <svg width={size} height={size} viewBox="0 0 48 48" class={className} aria-hidden="true">
+      <g class="brand-mark-leaf">
+        <path d="M24 3c3.2 3 3.2 7.5 0 10.5c-3.2-3-3.2-7.5 0-10.5z" />
+        <path d="M13 9c4.5 0 8 3.2 9 7.5c-4.5 0-8-3.2-9-7.5z" />
+        <path d="M35 9c-4.5 0-8 3.2-9 7.5c4.5 0 8-3.2 9-7.5z" />
+      </g>
+      <path class="brand-mark-line" d="M24 13v6" fill="none" stroke-width="2" />
+      <path
+        class="brand-mark-line"
+        d="M15.5 26c-5-1-6.5 6-1.5 8.5M32.5 26c5-1 6.5 6 1.5 8.5"
+        fill="none"
+        stroke-width="3.2"
+        stroke-linecap="round"
+      />
+      <path
+        class="brand-mark-body"
+        d="M17 19h14c0 2-2 3-2 4.5c5 3 7.5 8 6.5 13c-1 5-5.5 8.5-11.5 8.5s-10.5-3.5-11.5-8.5c-1-5 1.5-10 6.5-13c0-1.5-2-2.5-2-4.5z"
+        stroke-width="2"
+        stroke-linejoin="round"
+      />
+    </svg>
   );
 }
 

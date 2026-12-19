@@ -67,4 +67,4 @@ Unattended deployment on a Linux host uses a systemd user timer that runs `scrip
 
 ## Agents
 
-The same rules apply to coding agents: one branch per issue (or per small change), pull request with `Closes #n` when there is an issue, no real data. Code instructions are in `AGENTS.md`. The `refine-issue` and `implement-issue` skills in `.agents/skills/` write and implement issues following these rules.
+The same rules apply to coding agents: one branch per issue (or per small change), pull request with `Closes #n` when there is an issue, no real data. Code instructions are in `AGENTS.md`.

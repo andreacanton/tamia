@@ -33,7 +33,6 @@ export interface PriceValue {
 /** Field values per entity. A field missing from an entity has never been set. */
 export interface ItemFields {
   name: string;
-  brand: string | null;
   unit: Unit;
   state: ItemState;
   /** Watchlist threshold in euro cents per unit of the item; null when none. */
@@ -138,7 +137,6 @@ const isPrice = (v: unknown): v is PriceValue =>
 const FIELD_CHECKS: { [E in Entity]: { [F in keyof EntityFields[E]]: (v: unknown) => boolean } } = {
   item: {
     name: (v) => isText(v, 1),
-    brand: nullable((v) => isText(v, 1)),
     unit: oneOf(UNITS),
     state: oneOf(ITEM_STATES),
     threshold: nullable(isCents),
@@ -160,6 +158,18 @@ const FIELD_CHECKS: { [E in Entity]: { [F in keyof EntityFields[E]]: (v: unknown
   availability: { available: (v) => typeof v === "boolean" },
 };
 
+/** The fields an item has today (legacy fields aside). */
+export const ITEM_FIELDS = Object.keys(FIELD_CHECKS.item) as (keyof ItemFields)[];
+
+/**
+ * Fields that are no longer part of an entity but still pass validation, so the log keeps its
+ * history and a phone running an older version can still sync. The projection ignores them.
+ * `item.brand` moved into the note.
+ */
+const LEGACY_FIELD_CHECKS: { [E in Entity]?: Record<string, (v: unknown) => boolean> } = {
+  item: { brand: nullable((v) => isText(v, 1)) },
+};
+
 /**
  * Checks an event received from outside (a client, a file). Returns the event without
  * `author` and `seq`, which only the server sets, or an error message.
@@ -172,7 +182,7 @@ export function validateEvent(input: unknown): { event: DomainEvent } | { error:
   if (!isId(clientId)) return { error: "invalid clientId" };
   if (!Number.isInteger(at) || (at as number) <= 0) return { error: "invalid at" };
   if (!oneOf(ENTITIES)(entity)) return { error: "unknown entity" };
-  const checks = FIELD_CHECKS[entity] as Record<string, (v: unknown) => boolean>;
+  const checks = { ...LEGACY_FIELD_CHECKS[entity], ...FIELD_CHECKS[entity] } as Record<string, (v: unknown) => boolean>;
   if (typeof field !== "string" || !Object.hasOwn(checks, field)) return { error: `unknown field for ${entity}` };
   const check = checks[field]!;
   if (!check(value)) return { error: `invalid value for ${entity}.${field}` };

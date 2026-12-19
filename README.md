@@ -157,7 +157,7 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 
 | Entity | Fields | Key |
 |---|---|---|
-| `item` | Name, brand, unit, state, threshold, preferred place, note, quantity (optional free text), last bought (watchlist), reminder order (manual position among reminders) | Item id |
+| `item` | Name, unit, state, threshold, preferred place, note, quantity (optional free text), last bought (watchlist), reminder order (manual position among reminders) | Item id |
 | `place` | Name, kind (store or other), position (optional), radius and favorite flag | Place id |
 | `price` | The latest unit price of an item at a place, with observation day and offer flag | Item × place |
 | `availability` | Whether an item is available at a place, independent of any price (a boolean, true or false) | Item × place |
@@ -170,6 +170,7 @@ The code (`domain/src/model.ts`) is the source of truth for fields and values. T
 1. **Last-write-wins per field, not per item.** A check and a threshold change made at the same time do not overwrite each other. Changes are ordered by the time they were made on the phone, with ties broken by `client_id`. *Why:* an offline check at 10:00 synced at 10:30 must lose to an edit made at 10:15. Phone clocks are network-synced, so skew is negligible for a small household.
 2. **The event log drives everything else.** Every event carries the previous value of its field as the author saw it, so undo is a new event restoring it. "Recently checked" is a query on state and purchase events, newest first. Sync exchanges events.
 3. **One price per item × place**: a new price replaces the old one; the model has no room for history by design.
+4. **No brand field: the brand goes in the note.** It was rarely filled in, and the note already holds this kind of detail (brand, size, packaging); search looks at the note after the name. Old `brand` events stay in the log and still pass validation, so a phone running an older version can sync, but the projection ignores them.
 4. **Amounts are integer euro cents per unit** (per kg, per l or per piece), thresholds included, so comparisons never suffer from rounding.
 5. **Quantity is optional free text (`null` when unset).** When set, it is a non-empty string (1 to 500 characters; blank edits clear it to `null`), scoped to the current trip and independent of unit prices and thresholds. Concurrent quantity edits resolve by the same per-field last-write-wins rule.
 
@@ -235,7 +236,7 @@ What the parser does:
 1. Crossed-out items become catalog items with per-store prices.
 2. Active items become needed, watchlist or reminder.
 3. "max X" becomes a threshold, following the [threshold rules](#thresholds).
-4. Text that cannot be parsed goes into the item's note.
+4. Text that cannot be parsed goes into the item's note, after the `[brand]` if the line has one.
 
 Steps, from the repo root, with the export placed in `data/`:
 
@@ -261,6 +262,7 @@ The running server notices the new events within about 5 seconds and wakes the o
 When a rule changes, data written before it may need fixing once. These scripts project the log, append the missing events as `maintenance` events (never editing or deleting rows), print counts only and are safe to run twice. With `DATABASE_PATH` set, from the repo root, or inside the container as `docker compose exec tamia bun server/src/maintenance/<script>.ts --author <tailscale-login>`:
 
 - `bun run preferred-places --author <tailscale-login>`: gives every item tied to places but without a preferred place the cheapest one, else the first available one by name. Run it once after updating to the version with the "always one preferred place" rule. A reminder that had only an "available here" place starts showing at that place.
+- `bun run brand-to-note --author <tailscale-login>`: puts every item's brand first in its note (`Acme · bio`, or `Acme` alone) and clears the brand. It reads the brand from the log, so it can run before or after updating to the version without the brand field.
 
 ## Updating & rollback
 

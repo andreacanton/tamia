@@ -14,8 +14,7 @@ function makeItem(overrides: Partial<Item> = {}): Item {
   return {
     id: "i1",
     name: "Farina integrale",
-    brand: "Molino Verde",
-    note: "Tipo 2",
+    note: "Molino Verde · Tipo 2",
     quantity: null,
     unit: "kg",
     state: "needed",
@@ -85,7 +84,7 @@ describe("NeededSection", () => {
     let priceClickedId = "";
     const rows: StoreRow[] = [
       {
-        item: makeItem({ id: "i2", name: "Riso Arborio", brand: null, note: undefined }),
+        item: makeItem({ id: "i2", name: "Riso Arborio", note: undefined }),
         price: null,
         missingPrice: true,
       },
@@ -268,7 +267,7 @@ describe("RemindersSection", () => {
   test("renders indigo reminders with drag handle in home mode and without handle in store mode", () => {
     const rows: HomeRow[] = [
       {
-        item: makeItem({ id: "r1", name: "Sacchetti compost", state: "reminder", brand: null, note: "Formato grande" }),
+        item: makeItem({ id: "r1", name: "Sacchetti compost", state: "reminder", note: "Formato grande" }),
         place: samplePlace,
         price: null,
       },

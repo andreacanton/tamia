@@ -5,7 +5,6 @@ export interface ReviewEntry {
   /** Original line, kept for the reviewer. Never printed by the script. */
   text: string;
   name: string;
-  brand: string | null;
   unit: Unit;
   state: ItemState;
   /** Euro cents per unit of the item; null when none. */
@@ -95,7 +94,6 @@ export function validateReview(input: unknown): { review: Review } | { errors: s
     const e = (raw ?? {}) as Record<string, unknown>;
     const bad = (field: string) => errors.push(`entry ${i}: invalid ${field}`);
     if (!isText(e.name, 1) || (e.name as string).trim() === "") bad("name (empty: fix or remove the entry)");
-    if (e.brand !== null && !isText(e.brand, 1)) bad("brand");
     if (!UNITS.includes(e.unit as Unit)) bad("unit");
     if (!ITEM_STATES.includes(e.state as ItemState)) bad("state");
     if (e.threshold !== null && !isCents(e.threshold)) bad("threshold");

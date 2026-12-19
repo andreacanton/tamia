@@ -79,7 +79,7 @@ export function applyReview(db: Database, review: Review, opts: { author: string
     run({
       type: "editItem",
       itemId: item.id,
-      fields: { brand: e.brand, unit: e.unit, state: e.state, threshold: e.threshold, note: e.note, ...(place !== null && { placeId: place }) },
+      fields: { unit: e.unit, state: e.state, threshold: e.threshold, note: e.note, ...(place !== null && { placeId: place }) },
     });
     for (const p of e.prices) {
       if (!p.store) {

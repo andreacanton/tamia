@@ -2,6 +2,7 @@ import { parseEntry, thresholdFor } from "./entry.ts";
 import { DomainError } from "./errors.ts";
 import {
   DEFAULT_RADIUS_M,
+  ITEM_FIELDS,
   MAX_CENTS,
   MAX_TEXT,
   UNITS,
@@ -147,7 +148,6 @@ function add(state: DomainState, ctx: PlanContext, text: string): DomainEvent[] 
   const unit = parsed.threshold?.unit ?? "piece";
   const out = new Emitter(state, ctx);
   out.set("item", id, "name", name);
-  out.set("item", id, "brand", null);
   out.set("item", id, "unit", unit);
   out.set("item", id, "state", "needed");
   out.set("item", id, "threshold", parsed.threshold?.cents ?? null);
@@ -162,12 +162,9 @@ function editItem(state: DomainState, ctx: PlanContext, itemId: string, fields: 
   const changes: [string, unknown][] = [];
   for (const [field, raw] of Object.entries(fields)) {
     if (raw === undefined) continue;
+    if (!(ITEM_FIELDS as string[]).includes(field)) throw new DomainError("Campo dell'articolo sconosciuto.");
     let value: unknown = raw;
     if (field === "name") value = cleanName(raw, "Il nome dell'articolo non può essere vuoto.", "Il nome dell'articolo");
-    if (field === "brand" && raw !== null) {
-      if (typeof raw !== "string" || raw.length < 1) throw new DomainError("La marca non è valida.");
-      value = checkMaxText(raw, "La marca", "lunga");
-    }
     if (field === "note") {
       if (typeof raw !== "string") throw new DomainError("La nota non è valida.");
       value = checkMaxText(raw, "La nota", "lunga");

@@ -96,7 +96,6 @@ export function QuickAddPopover({ text, matches, showAll, onShowAll, onSelect, o
                     <div class="popover-item-info">
                       <p class="popover-item-name">
                         {item.name}
-                        {item.brand ? <span class="popover-item-brand"> {item.brand}</span> : null}
                       </p>
                       <p class="popover-item-meta">
                         {best

@@ -65,7 +65,6 @@ export class DomainState {
         ? {
             id,
             name: f.name,
-            brand: (f.brand as Item["brand"]) ?? null,
             unit: (f.unit as Item["unit"]) ?? "piece",
             state: (f.state as Item["state"]) ?? "catalog",
             threshold: (f.threshold as number | null) ?? null,

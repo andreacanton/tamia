@@ -68,7 +68,7 @@ describe("project", () => {
     step({ type: "checkAt", itemId: pane, placeId: a, index: 2 }, 6, "b");
     step({ type: "setState", itemId: pane, state: "needed" }, 7, "a");
     step({ type: "checkAt", itemId: pane, placeId: a, index: 4 }, 8, "a");
-    step({ type: "editItem", itemId: pane, fields: { note: "integrale", brand: "Marca X" } }, 9, "b");
+    step({ type: "editItem", itemId: pane, fields: { note: "integrale" } }, 9, "b");
     step({ type: "setPrice", itemId: pane, placeId: a, amountCents: 300, quantity: 1, quantityUnit: "piece", offer: false, observedOn: "2026-01-01" }, 10, "a");
     return all;
   })();
@@ -117,7 +117,7 @@ describe("plan", () => {
   test("add creates a needed item with defaults", () => {
     const { state, events } = run(DomainState.empty, { type: "add", text: "Pane" });
     const item = state.items.values().next().value!;
-    expect(item).toMatchObject({ name: "Pane", state: "needed", unit: "piece", note: "", brand: null, threshold: null, quantity: null });
+    expect(item).toMatchObject({ name: "Pane", state: "needed", unit: "piece", note: "", threshold: null, quantity: null });
     expect(events.every((e) => e.prev === undefined)).toBe(true);
   });
 
@@ -507,7 +507,6 @@ describe("plan", () => {
         itemId: id,
         fields: {
           name: `  ${"b".repeat(MAX_TEXT)}  `,
-          brand: "c".repeat(MAX_TEXT),
           note: "d".repeat(MAX_TEXT),
           quantity: `  ${"e".repeat(MAX_TEXT)}  `,
           threshold: 0,
@@ -521,8 +520,8 @@ describe("plan", () => {
 
     // editItem: over-limit and invalid values reject before emitting any event
     expectRejectsWithoutEmitting(edited.state, { type: "editItem", itemId: id, fields: { name: overName } });
-    expectRejectsWithoutEmitting(edited.state, { type: "editItem", itemId: id, fields: { brand: "c".repeat(MAX_TEXT + 1) } });
-    expectRejectsWithoutEmitting(edited.state, { type: "editItem", itemId: id, fields: { brand: "" } });
+    // The brand moved into the note: it is no longer an item field.
+    expectRejectsWithoutEmitting(edited.state, { type: "editItem", itemId: id, fields: { brand: "Acme" } as never });
     expectRejectsWithoutEmitting(edited.state, { type: "editItem", itemId: id, fields: { note: "d".repeat(MAX_TEXT + 1) } });
     expectRejectsWithoutEmitting(edited.state, { type: "editItem", itemId: id, fields: { quantity: "e".repeat(MAX_TEXT + 1) } });
     expectRejectsWithoutEmitting(edited.state, { type: "editItem", itemId: id, fields: { threshold: MAX_CENTS + 1 } });
@@ -1017,11 +1016,23 @@ describe("views", () => {
     expect(recentlyChecked([...added.events, ...watched.events, ...bought.events, ...moved.events], 10)).toEqual([]);
   });
 
-  test("search matches name or brand, prefix first, accent-insensitive", () => {
-    let state = seed({ type: "add", text: "Caffè" }, { type: "add", text: "Decaffeinato" }, { type: "add", text: "Biscotti" });
-    state = run(state, { type: "editItem", itemId: itemId(state, "Biscotti"), fields: { brand: "Caffetteria Z" } }).state;
+  test("search matches name prefix, then name, then note, accent-insensitive", () => {
+    let state = seed({ type: "add", text: "Caffè" }, { type: "add", text: "Decaffeinato" }, { type: "add", text: "Biscotti" }, { type: "add", text: "Olio" });
+    state = run(state, { type: "editItem", itemId: itemId(state, "Biscotti"), fields: { note: "Caffetteria Z" } }).state;
+    state = run(state, { type: "editItem", itemId: itemId(state, "Olio"), fields: { note: "Acme · bio" } }).state;
     expect(search(state, "caffe").map((i) => i.name)).toEqual(["Caffè", "Decaffeinato", "Biscotti"]);
+    expect(search(state, "acme").map((i) => i.name)).toEqual(["Olio"]);
     expect(search(state, "")).toEqual([]);
+  });
+
+  test("a brand event from the log or an older phone is valid but not projected", () => {
+    const state = seed({ type: "add", text: "Olio" });
+    const id = itemId(state, "Olio");
+    const legacy = { id: "legacy-1", entity: "item", entityId: id, field: "brand", value: "Acme", at: 99, clientId: "old-phone" };
+    expect(validateEvent(legacy)).toEqual({ event: legacy as unknown as DomainEvent });
+    const next = applyEvents(state, [legacy as unknown as DomainEvent]);
+    expect(next.items.get(id)).not.toHaveProperty("brand");
+    expect(validateEvent({ ...legacy, field: "colour" })).toEqual({ error: "unknown field for item" });
   });
 });
 

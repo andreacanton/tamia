@@ -16,8 +16,6 @@ describe("ItemSheet", () => {
     const store = createStore({ clientId: "c1", transport: noopTransport, persistence: createMemoryPersistence() });
     await store.start();
     const addEv = store.dispatch({ type: "add", text: "Olio extra" })[0]!;
-    const placeEv = store.dispatch({ type: "addPlace", name: "Bottega Alfa", kind: "store", radius: 100 })[0]!;
-    const placeId = placeEv.entityId;
     store.dispatch({ type: "editItem", itemId: addEv.entityId, fields: { unit: "l" } });
     const item = store.getState().domain.items.get(addEv.entityId)!;
 
@@ -29,7 +27,6 @@ describe("ItemSheet", () => {
       unit: "l",
       state: "watchlist",
       threshold: "8,50",
-      placeId,
       note: "Bottiglia scura",
       stalePlaces: [],
     });
@@ -59,7 +56,6 @@ describe("ItemSheet", () => {
       unit: "kg",
       state: "needed",
       threshold: "",
-      placeId: "",
       note: "",
       stalePlaces: [],
     });
@@ -73,7 +69,6 @@ describe("ItemSheet", () => {
       unit: "kg",
       state: "needed",
       threshold: "",
-      placeId: "",
       note: "",
       stalePlaces: [],
     });
@@ -87,7 +82,6 @@ describe("ItemSheet", () => {
       unit: "kg",
       state: "needed",
       threshold: "",
-      placeId: "",
       note: "",
       stalePlaces: [],
     });
@@ -121,7 +115,6 @@ describe("ItemSheet", () => {
       unit: "kg",
       state: "needed",
       threshold: "",
-      placeId: "",
       note: "n".repeat(MAX_TEXT + 1),
       stalePlaces: [place],
     });
@@ -136,7 +129,6 @@ describe("ItemSheet", () => {
       unit: "kg",
       state: "needed",
       threshold: "",
-      placeId,
       note: "",
       stalePlaces: [place],
     });

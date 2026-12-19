@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 async function addPlace(page: Page, name: string) {
   await page.getByRole("link", { name: "Luoghi" }).click();
@@ -10,16 +10,23 @@ async function addPlace(page: Page, name: string) {
   await page.getByRole("link", { name: "Indietro" }).click();
 }
 
-const priceForm = (page: Page) => page.getByRole("group", { name: "Luogo o prezzo" });
-
-async function addPrice(page: Page, place: string, amount: string, quantity: string, unit: string) {
-  await priceForm(page).locator('select[name="price-place"]').selectOption({ label: place });
-  await priceForm(page).getByLabel("Scaffale (€)").fill(amount);
-  await priceForm(page).getByLabel("Quantità").fill(quantity);
-  await priceForm(page).locator('select[name="price-unit"]').selectOption(unit);
+/** Adds a place to the open item sheet's Luoghi tab, with a shelf price when `amount` is given. */
+async function addItemPlace(sheet: Locator, place: string, amount?: string, quantity?: string, unit?: string) {
+  await sheet.getByRole("button", { name: "+ Aggiungi luogo" }).click();
+  const add = sheet.getByRole("group", { name: "Aggiungi luogo" });
+  await add.locator('select[name="new-place"]').selectOption({ label: place });
+  if (amount) await add.getByLabel("Scaffale (€)").fill(amount);
+  if (quantity) await add.getByLabel(/^(Quantità|Pezzi)$/).fill(quantity);
+  if (unit) await add.locator('select[name="new-unit"]').selectOption(unit);
+  await add.getByRole("button", { name: "Aggiungi", exact: true }).click();
+  await expect(add).toBeHidden();
 }
 
-test("places and prices: the first priced store becomes the preferred one, and it can be moved", async ({ page }) => {
+const star = (sheet: Locator, place: string) => sheet.getByRole("button", { name: `Preferito ${place}` });
+const row = (sheet: Locator, place: string) => sheet.getByRole("listitem").filter({ hasText: place });
+const EMPTY = "Nessun luogo collegato. Il primo che aggiungi diventa il preferito.";
+
+test("places and prices: the first place gets the star, a row opens its price, the star moves the preferred place", async ({ page }) => {
   await page.goto("/");
   await addPlace(page, "Store A di prova");
   await addPlace(page, "Store B di prova");
@@ -30,45 +37,68 @@ test("places and prices: the first priced store becomes the preferred one, and i
   const needed = page.getByRole("region", { name: /Da comprare/ });
   await needed.getByRole("button", { name: "Pasta di prova" }).click();
   const sheet = page.getByRole("dialog", { name: /Articolo Pasta di prova/ });
+  await expect(sheet.getByLabel("Luogo preferito")).toHaveCount(0);
   await sheet.locator('select[name="unit"]').selectOption("kg");
   await sheet.getByRole("button", { name: "Salva modifiche" }).click();
 
   await needed.getByRole("button", { name: "Pasta di prova" }).click();
+  await sheet.getByRole("tab", { name: /Luoghi/ }).click();
+  await expect(sheet.getByText(EMPTY)).toBeVisible();
+
   // A kg item offers only weight units, defaulting to kg.
-  await sheet.getByRole("tab", { name: /Prezzi per negozio/ }).click();
-  await expect(priceForm(page).locator('select[name="price-unit"] option')).toHaveText(["g", "kg"]);
-  await expect(priceForm(page).locator('select[name="price-unit"]')).toHaveValue("kg");
-
-  await addPrice(page, "Store A di prova", "1,20", "500", "g");
+  await sheet.getByRole("button", { name: "+ Aggiungi luogo" }).click();
+  const add = sheet.getByRole("group", { name: "Aggiungi luogo" });
+  await expect(add.locator('select[name="new-unit"] option')).toHaveText(["g", "kg"]);
+  await expect(add.locator('select[name="new-unit"]')).toHaveValue("kg");
+  await add.locator('select[name="new-place"]').selectOption({ label: "Store A di prova" });
+  await add.getByLabel("Scaffale (€)").fill("1,20");
+  await add.getByLabel("Quantità").fill("500");
+  await add.locator('select[name="new-unit"]').selectOption("g");
   await expect(page.getByTestId("price-preview")).toHaveText("2,40 €/kg");
-  await priceForm(page).getByRole("button", { name: "Salva prezzo" }).click();
-  await addPrice(page, "Store B di prova", "2,10", "1", "kg");
-  await priceForm(page).getByRole("button", { name: "Salva prezzo" }).click();
-  await expect(sheet.getByRole("listitem").filter({ hasText: "Store A di prova" })).toContainText("2,40 €/kg");
+  await add.getByRole("button", { name: "Aggiungi", exact: true }).click();
+  await expect(row(sheet, "Store A di prova")).toContainText("2,40 €/kg");
+  await expect(star(sheet, "Store A di prova")).toHaveAttribute("aria-pressed", "true");
+  await expect(sheet.getByText("La stella indica il luogo preferito")).toBeVisible();
 
-  // Tapping a row opens the form on that place, empty; a new price replaces the old one.
+  await addItemPlace(sheet, "Store B di prova", "2,10");
+  await expect(row(sheet, "Store B di prova")).toContainText("2,10 €/kg");
+  await expect(star(sheet, "Store B di prova")).toHaveAttribute("aria-pressed", "false");
+  // Places already linked are not offered again.
+  await sheet.getByRole("button", { name: "+ Aggiungi luogo" }).click();
+  await expect(sheet.locator('select[name="new-place"] option', { hasText: /^Store (A|B) di prova$/ })).toHaveCount(0);
+  await sheet.getByRole("group", { name: "Aggiungi luogo" }).getByRole("button", { name: "Annulla" }).click();
+
+  // Tapping a row opens its editor under it, empty; a new price replaces the old one and closes it.
   await sheet.getByRole("button", { name: /^Modifica Store A di prova/ }).click();
-  await expect(priceForm(page).locator('select[name="price-place"] option:checked')).toHaveText("Store A di prova");
-  await expect(priceForm(page).getByLabel("Scaffale (€)")).toHaveValue("");
-  await expect(priceForm(page).getByLabel("Quantità")).toHaveValue("1");
-  await priceForm(page).getByLabel("Scaffale (€)").fill("2,50");
-  await priceForm(page).getByRole("button", { name: "Salva prezzo" }).click();
-  await expect(sheet.getByRole("listitem").filter({ hasText: "Store A di prova" })).toContainText("2,50 €/kg");
+  const editA = sheet.getByRole("group", { name: "Prezzo Store A di prova" });
+  await expect(editA.getByLabel("Scaffale (€)")).toHaveValue("");
+  await expect(editA.getByLabel("Quantità")).toHaveValue("1");
+  await editA.getByLabel("Scaffale (€)").fill("2,50");
+  await editA.getByRole("button", { name: "Salva prezzo" }).click();
+  await expect(editA).toBeHidden();
+  await expect(row(sheet, "Store A di prova")).toContainText("2,50 €/kg");
   await expect(sheet.getByText("2,40 €/kg")).toBeHidden();
+
+  // One editor at a time; tapping the open row again closes it.
+  await sheet.getByRole("button", { name: /^Modifica Store B di prova/ }).click();
+  await sheet.getByRole("button", { name: /^Modifica Store A di prova/ }).click();
+  await expect(sheet.getByRole("group", { name: "Prezzo Store B di prova" })).toBeHidden();
+  await sheet.getByRole("button", { name: /^Modifica Store A di prova/ }).click();
+  await expect(sheet.getByRole("group", { name: /^Prezzo Store/ })).toHaveCount(0);
 
   // Saving a linked place with no amount changes nothing.
   await sheet.getByRole("button", { name: /^Modifica Store B di prova/ }).click();
-  await priceForm(page).getByRole("button", { name: "Salva prezzo" }).click();
-  await expect(sheet.getByRole("listitem").filter({ hasText: "Store B di prova" })).toContainText("2,10 €/kg");
+  await sheet.getByRole("group", { name: "Prezzo Store B di prova" }).getByRole("button", { name: "Salva prezzo" }).click();
+  await expect(row(sheet, "Store B di prova")).toContainText("2,10 €/kg");
 
-  await sheet.getByRole("button", { name: "Salva modifiche" }).click();
-  await expect(needed.getByText("Store A di prova · 2,50 €/kg")).toBeVisible();
-
-  await needed.getByRole("button", { name: "Pasta di prova" }).click();
-  await expect(page.getByLabel("Luogo preferito")).toHaveValue(/.+/);
-  await expect(page.getByLabel("Luogo preferito").locator("option", { hasText: "Nessuno" })).toHaveCount(0);
-  await page.getByLabel("Luogo preferito").selectOption({ label: "Store B di prova" });
-  await sheet.getByRole("button", { name: "Salva modifiche" }).click();
+  // Tapping the lit star does nothing; another star moves the preferred place at once, no save needed.
+  await star(sheet, "Store A di prova").click();
+  await expect(star(sheet, "Store A di prova")).toHaveAttribute("aria-pressed", "true");
+  await star(sheet, "Store B di prova").click();
+  await expect(star(sheet, "Store B di prova")).toHaveAttribute("aria-pressed", "true");
+  await expect(star(sheet, "Store A di prova")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("button", { name: "Annulla" })).toBeHidden();
+  await sheet.getByRole("button", { name: "Chiudi" }).click();
   await expect(needed.getByText("Store B di prova · 2,10 €/kg")).toBeVisible();
 });
 
@@ -81,17 +111,19 @@ test("place and price form: a piece item has no unit choice and counts pieces", 
   const needed = page.getByRole("region", { name: /Da comprare/ });
   await needed.getByRole("button", { name: "Uova di prova" }).click();
   const sheet = page.getByRole("dialog", { name: /Articolo Uova di prova/ });
-  await sheet.getByRole("tab", { name: /Prezzi per negozio/ }).click();
-  await expect(priceForm(page).locator('select[name="price-unit"]')).toBeDisabled();
-  await priceForm(page).locator('select[name="price-place"]').selectOption({ label: "Store P di prova" });
-  await priceForm(page).getByLabel("Scaffale (€)").fill("3,00");
-  await priceForm(page).getByLabel("Pezzi").fill("6");
+  await sheet.getByRole("tab", { name: /Luoghi/ }).click();
+  await sheet.getByRole("button", { name: "+ Aggiungi luogo" }).click();
+  const add = sheet.getByRole("group", { name: "Aggiungi luogo" });
+  await expect(add.locator('select[name="new-unit"]')).toBeDisabled();
+  await add.locator('select[name="new-place"]').selectOption({ label: "Store P di prova" });
+  await add.getByLabel("Scaffale (€)").fill("3,00");
+  await add.getByLabel("Pezzi").fill("6");
   await expect(page.getByTestId("price-preview")).toHaveText("0,50 €/pz");
-  await priceForm(page).getByRole("button", { name: "Salva prezzo" }).click();
-  await expect(sheet.getByRole("listitem").filter({ hasText: "Store P di prova" })).toContainText("0,50 €/pz");
+  await add.getByRole("button", { name: "Aggiungi", exact: true }).click();
+  await expect(row(sheet, "Store P di prova")).toContainText("0,50 €/pz");
 });
 
-test("item sheet prices tab: offer badge and removing linked places or prices", async ({ page }) => {
+test("item sheet places tab: offer badge, availability only, and Rimuovi handing the star over", async ({ page }) => {
   await page.goto("/");
   await addPlace(page, "Store O di prova");
   await addPlace(page, "Store D di prova");
@@ -102,30 +134,32 @@ test("item sheet prices tab: offer badge and removing linked places or prices", 
   const needed = page.getByRole("region", { name: /Da comprare/ });
   await needed.getByRole("button", { name: "Biscotti di prova" }).click();
   const sheet = page.getByRole("dialog", { name: /Articolo Biscotti di prova/ });
-  await sheet.getByRole("tab", { name: /Prezzi per negozio/ }).click();
+  await sheet.getByRole("tab", { name: /Luoghi/ }).click();
 
   // Saving an offer price shows the offerta badge on the row.
-  await priceForm(page).locator('select[name="price-place"]').selectOption({ label: "Store O di prova" });
-  await priceForm(page).getByLabel("Scaffale (€)").fill("2,00");
-  await priceForm(page).getByLabel("Prezzo in offerta").check();
-  await priceForm(page).getByRole("button", { name: "Salva prezzo" }).click();
-  const offerRow = sheet.getByRole("listitem").filter({ hasText: "Store O di prova" });
-  await expect(offerRow).toContainText("2,00 €/pz");
-  await expect(offerRow).toContainText("offerta");
+  await sheet.getByRole("button", { name: "+ Aggiungi luogo" }).click();
+  const add = sheet.getByRole("group", { name: "Aggiungi luogo" });
+  await add.locator('select[name="new-place"]').selectOption({ label: "Store O di prova" });
+  await add.getByLabel("Scaffale (€)").fill("2,00");
+  await add.getByLabel("Prezzo in offerta").check();
+  await add.getByRole("button", { name: "Aggiungi", exact: true }).click();
+  await expect(row(sheet, "Store O di prova")).toContainText("2,00 €/pz");
+  await expect(row(sheet, "Store O di prova")).toContainText("offerta");
+  await expect(star(sheet, "Store O di prova")).toHaveAttribute("aria-pressed", "true");
 
-  // Adding an availability-only place links it without a price.
-  await priceForm(page).locator('select[name="price-place"]').selectOption({ label: "Store D di prova" });
-  await priceForm(page).getByRole("button", { name: "Salva prezzo" }).click();
-  await expect(sheet.getByRole("listitem").filter({ hasText: "Store D di prova" })).toContainText("senza prezzo");
+  // A place added with no price is linked as available.
+  await addItemPlace(sheet, "Store D di prova");
+  await expect(row(sheet, "Store D di prova")).toContainText("senza prezzo");
+  await expect(row(sheet, "Store D di prova")).toContainText("disponibile");
 
-  // Rimuovi removes both a priced place and an availability-only place from the list; the
-  // preferred place (Store O, the first one priced) hands over to the place still linked.
-  await expect(offerRow).toContainText("preferito");
-  await sheet.getByRole("button", { name: "Rimuovi Store O di prova" }).click();
-  await expect(sheet.getByRole("listitem").filter({ hasText: "Store O di prova" })).toHaveCount(0);
-  await expect(sheet.getByRole("listitem").filter({ hasText: "Store D di prova" })).toContainText("preferito");
-  await sheet.getByRole("button", { name: "Rimuovi Store D di prova" }).click();
-  await expect(sheet.getByText("Nessun prezzo o negozio collegato.")).toBeVisible();
+  // Rimuovi, in the open row, removes the place; the star moves to the place still linked.
+  await sheet.getByRole("button", { name: /^Modifica Store O di prova/ }).click();
+  await sheet.getByRole("group", { name: "Prezzo Store O di prova" }).getByRole("button", { name: "Rimuovi" }).click();
+  await expect(row(sheet, "Store O di prova")).toHaveCount(0);
+  await expect(star(sheet, "Store D di prova")).toHaveAttribute("aria-pressed", "true");
+  await sheet.getByRole("button", { name: /^Modifica Store D di prova/ }).click();
+  await sheet.getByRole("group", { name: "Prezzo Store D di prova" }).getByRole("button", { name: "Rimuovi" }).click();
+  await expect(sheet.getByText(EMPTY)).toBeVisible();
 });
 
 test("price form: unit change removes prices after confirmation", async ({ page }) => {
@@ -141,17 +175,17 @@ test("price form: unit change removes prices after confirmation", async ({ page 
   await sheet.getByRole("button", { name: "Salva modifiche" }).click();
 
   await needed.getByRole("button", { name: "Latte di prova" }).click();
-  await sheet.getByRole("tab", { name: /Prezzi per negozio/ }).click();
-  await expect(sheet.getByText("Nessun prezzo o negozio collegato.")).toBeVisible();
-
-  await addPrice(page, "Store C di prova", "1,50", "1", "l");
-  await priceForm(page).getByRole("button", { name: "Salva prezzo" }).click();
+  await sheet.getByRole("tab", { name: /Luoghi/ }).click();
+  await expect(sheet.getByText(EMPTY)).toBeVisible();
+  await addItemPlace(sheet, "Store C di prova", "1,50", "1", "l");
   await expect(sheet.getByText("1,50 €/l")).toBeVisible();
 
   await sheet.getByRole("tab", { name: "Dettagli" }).click();
   await sheet.locator('select[name="unit"]').selectOption("kg");
-  await sheet.getByRole("tab", { name: /Prezzi per negozio/ }).click();
+  await sheet.getByRole("tab", { name: /Luoghi/ }).click();
   await expect(sheet.getByRole("button", { name: /^Modifica Store C di prova/ })).toBeDisabled();
+  await expect(star(sheet, "Store C di prova")).toBeDisabled();
+  await expect(sheet.getByRole("button", { name: "+ Aggiungi luogo" })).toBeDisabled();
   await expect(sheet.getByText("Salva prima la nuova unità")).toBeVisible();
 
   // Cancelling the confirmation keeps everything.
@@ -165,10 +199,10 @@ test("price form: unit change removes prices after confirmation", async ({ page 
   });
   await sheet.getByRole("button", { name: "Salva modifiche" }).click();
   await needed.getByRole("button", { name: "Latte di prova" }).click();
-  await sheet.getByRole("tab", { name: /Prezzi per negozio/ }).click();
+  await sheet.getByRole("tab", { name: /Luoghi/ }).click();
   // The prices are gone; the preferred place stays.
   await expect(sheet.getByText("1,50 €/l")).toBeHidden();
-  await expect(sheet.getByRole("listitem").filter({ hasText: "Store C di prova" })).toContainText("senza prezzo");
+  await expect(row(sheet, "Store C di prova")).toContainText("senza prezzo");
 });
 
 test("Home chips: a favorite place comes first while Luoghi stays alphabetical", async ({ page }) => {

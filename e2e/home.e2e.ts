@@ -222,7 +222,12 @@ test.describe("reminders order", () => {
       await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name }).click();
       const sheet = page.getByRole("dialog", { name: new RegExp(`Articolo ${name}`) });
       await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Promemoria" }).click();
-      await sheet.getByLabel("Luogo preferito").selectOption({ label: "Store R di prova" });
+      // The first place added becomes the preferred one, where the reminder shows.
+      await sheet.getByRole("tab", { name: /Luoghi/ }).click();
+      await sheet.getByRole("button", { name: "+ Aggiungi luogo" }).click();
+      const add = sheet.getByRole("group", { name: "Aggiungi luogo" });
+      await add.locator('select[name="new-place"]').selectOption({ label: "Store R di prova" });
+      await add.getByRole("button", { name: "Aggiungi", exact: true }).click();
       await sheet.getByRole("button", { name: "Salva modifiche" }).click();
     }
 

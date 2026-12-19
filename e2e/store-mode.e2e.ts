@@ -192,15 +192,15 @@ test.describe("inside the radius", () => {
     await page.goto("/");
     await modeChips(page).getByRole("button", { name: "Casa" }).click();
     await addPlace(page, "Store L di prova", PLACE.lat, PLACE.lon);
-    await addItem(page, "Latte di prova");
-    await page.getByRole("checkbox", { name: "Spunta Latte di prova" }).click();
+    await addItem(page, "Panna di prova");
+    await page.getByRole("checkbox", { name: "Spunta Panna di prova" }).click();
     await page.reload();
     // GPS detection is asynchronous: wait for Store mode before reading the detected place.
     const activeChip = modeChips(page).locator('button[aria-pressed="true"]');
     await expect(activeChip).toHaveText(/^Store . di prova$/);
     const placeName = await activeChip.textContent();
     const needed = page.getByRole("region", { name: /Da comprare/ });
-    await expect(needed.getByText("Latte di prova")).toBeHidden();
+    await expect(needed.getByText("Panna di prova")).toBeHidden();
 
     // A new item lands in "Da comprare" without leaving Store mode.
     await addItem(page, "Farina di prova");
@@ -208,10 +208,10 @@ test.describe("inside the radius", () => {
     await expect(activeChip).toHaveText(placeName ?? "");
 
     // An existing catalog item is reactivated from the suggestions, not duplicated.
-    await page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" }).fill("Latte");
-    await page.getByRole("list", { name: "Risultati" }).getByRole("button", { name: /Latte di prova/ }).click();
-    await expect(needed.getByRole("button", { name: "Latte di prova", exact: true })).toHaveCount(1);
-    await expect(page.getByRole("status")).toContainText("Latte di prova");
+    await page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" }).fill("Panna");
+    await page.getByRole("list", { name: "Risultati" }).getByRole("button", { name: /Panna di prova/ }).click();
+    await expect(needed.getByRole("button", { name: "Panna di prova", exact: true })).toHaveCount(1);
+    await expect(page.getByRole("status")).toContainText("Panna di prova");
   });
 });
 

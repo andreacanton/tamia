@@ -253,6 +253,30 @@ describe("--apply", () => {
     expect(byName(s, "Pane Theta").state).toBe("needed");
   });
 
+  test("every imported item with a price has a preferred place", () => {
+    reviewed();
+    run(["--apply", review, "--author", "alice@example.com"]);
+    const { state: s } = state();
+    const detergent = byName(s, "Detersivo Delta");
+    expect(detergent.placeId).not.toBeNull();
+    for (const item of s.items.values()) {
+      const priced = [...s.places.keys()].some((placeId) => s.prices.has(priceKey(item.id, placeId)));
+      if (priced) expect(item.placeId).not.toBeNull();
+    }
+  });
+
+  test("--replace with an entry without a place keeps the preferred place of an existing priced item", () => {
+    reviewed();
+    run(["--apply", review, "--author", "alice@example.com"]);
+    const before = byName(state().state, "Detersivo Delta").placeId;
+    const file = JSON.parse(readFileSync(review, "utf8"));
+    file.entries = [{ ...file.entries[4], prices: [], place: null }];
+    writeFileSync(review, JSON.stringify(file));
+    const { code } = run(["--apply", review, "--author", "alice@example.com", "--replace"]);
+    expect(code).toBe(0);
+    expect(byName(state().state, "Detersivo Delta").placeId).toBe(before);
+  });
+
   test("catalog items get exactly one state event and nothing shows in recently checked", () => {
     reviewed();
     run(["--apply", review, "--author", "alice@example.com"]);

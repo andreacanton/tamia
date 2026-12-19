@@ -142,7 +142,7 @@ describe("ItemSheet", () => {
       unit: "kg",
       state: "needed",
       threshold: "",
-      placeId: "",
+      placeId,
       note: "",
       stalePlaces: [place],
     });

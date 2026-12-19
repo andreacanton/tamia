@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { parseEntry, plan, project, validateEvent, type DomainEvent, type Intent, type PlaceKind } from "@tamia/domain";
-import { appendEvents, eventsAfter } from "../db/events.ts";
+import { allEvents, appendEvents } from "../db/events.ts";
 import { upsertUser } from "../db/users.ts";
 import type { Review } from "./review.ts";
 
@@ -18,24 +18,13 @@ export interface ApplyCounts {
 
 const normalize = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim().replace(/\s+/g, " ");
 
-function currentEvents(db: Database): DomainEvent[] {
-  const events: DomainEvent[] = [];
-  for (let after = 0; ; ) {
-    const page = eventsAfter(db, after, 1000);
-    events.push(...page.events);
-    if (!page.more) break;
-    after = page.seq;
-  }
-  return events;
-}
-
 /**
  * Imports a validated review through `plan`, in one transaction. Refuses a database that
  * already has items unless `replace` is set, which first moves them to catalog (nothing is deleted).
  * Those moves are real state changes, so they appear in "recently checked"; new items never do.
  */
 export function applyReview(db: Database, review: Review, opts: { author: string; replace: boolean; now?: number }): ApplyCounts {
-  const existing = currentEvents(db);
+  const existing = allEvents(db);
   let state = project(existing);
   if (state.items.size > 0 && !opts.replace) {
     throw new Error("the database already has items: use --replace to import anyway (existing items move to catalog)");
@@ -85,10 +74,12 @@ export function applyReview(db: Database, review: Review, opts: { author: string
     if (!item) throw new Error(`entry ${index}: could not find the item "${e.name}" after adding it`);
     if (!before.has(item.id)) counts.items++;
     const place = e.place ? placeId(e.place, e.state === "reminder" && !storeNames.has(normalize(e.place)) ? "other" : "store") : null;
+    // An entry with no place leaves the preferred place alone: the first priced place becomes
+    // the preferred one, and an existing item tied to places can never lose it.
     run({
       type: "editItem",
       itemId: item.id,
-      fields: { brand: e.brand, unit: e.unit, state: e.state, threshold: e.threshold, note: e.note, placeId: place },
+      fields: { brand: e.brand, unit: e.unit, state: e.state, threshold: e.threshold, note: e.note, ...(place !== null && { placeId: place }) },
     });
     for (const p of e.prices) {
       if (!p.store) {

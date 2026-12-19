@@ -122,7 +122,9 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 "Place" is broader than a supermarket: any place tied to a purchase or a reminder (a tailor, a pharmacy). An item is tied to places in three ways: a preferred place, a price recorded there, or an explicit "available here" mark, which links it to a place without needing a price.
 
 - A needed item shows at every linked place; an item with no linked place is needed everywhere.
-- A place where an item is only linked (not preferred) shows it as an alternative, and the suggested place falls back to an available place when there is no preferred one or price.
+- An item tied to at least one place always has exactly one preferred place, so there is no "no preferred place" case to understand: the first place an item is tied to (a price or "available here") becomes its preferred one, and the preferred place can be moved but not cleared while the item is tied to places.
+- Unlinking the preferred place hands it over to the cheapest remaining place, else to the first available one by name, else to none. Once set, the preferred place does not follow later price changes: only a person moves it.
+- A place where an item is only linked (not preferred) shows it as an alternative.
 - A reminder shows only at its preferred place.
 - A place can be marked as favorite: favorites keep their chips in the Home header before the others, in alphabetical order within favorites and within the others, with Home ("Casa") still first; no other list changes order.
 - There are no product categories: the route and the place already organise the list, and categories would be one more thing to maintain.
@@ -253,6 +255,12 @@ The container image already includes the import code. Both passes can run inside
 4. `docker compose exec tamia bun server/src/import/index.ts --apply /data/keep-review.json --author <tailscale-login>`
 
 The running server notices the new events within about 5 seconds and wakes the open clients. Delete the export and review files from `data/` when done.
+
+### One-off data fixes
+
+When a rule changes, data written before it may need fixing once. These scripts project the log, append the missing events as `maintenance` events (never editing or deleting rows), print counts only and are safe to run twice. With `DATABASE_PATH` set, from the repo root, or inside the container as `docker compose exec tamia bun server/src/maintenance/<script>.ts --author <tailscale-login>`:
+
+- `bun run preferred-places --author <tailscale-login>`: gives every item tied to places but without a preferred place the cheapest one, else the first available one by name. Run it once after updating to the version with the "always one preferred place" rule. A reminder that had only an "available here" place starts showing at that place.
 
 ## Updating & rollback
 

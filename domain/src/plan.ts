@@ -18,7 +18,7 @@ import {
 import { unitPrice, type QuantityUnit } from "./price.ts";
 import type { DomainState, Item, Place } from "./project.ts";
 import { normalizeText } from "./text.ts";
-import { homeView, storeView } from "./views.ts";
+import { fallbackPlace, homeView, storeView } from "./views.ts";
 
 export interface PlanContext {
   now: number;
@@ -48,7 +48,9 @@ export type Intent =
       observedOn: string;
     }
   | { type: "clearPrice"; itemId: string; placeId: string }
-  | { type: "setAvailable"; itemId: string; placeId: string; available: boolean };
+  | { type: "setAvailable"; itemId: string; placeId: string; available: boolean }
+  /** Clears the price and the availability at a place; a preferred place hands over to `fallbackPlace`. */
+  | { type: "unlinkPlace"; itemId: string; placeId: string };
 
 /** Weight of the learned route moves this much towards the new check index. */
 const EMA_ALPHA = 0.3;
@@ -172,6 +174,9 @@ function editItem(state: DomainState, ctx: PlanContext, itemId: string, fields: 
     }
     if (field === "unit" && !UNITS.includes(raw as never)) throw new DomainError("Unità non valida.");
     if (field === "placeId" && raw !== null) placeOf(state, raw as string);
+    if (field === "placeId" && raw === null && item.placeId !== null && isTiedToPlaces(state, itemId)) {
+      throw new DomainError("Un articolo con luoghi collegati ha sempre un luogo preferito.");
+    }
     if (field === "threshold" && raw !== null) value = checkCents(raw, "La soglia", "alta");
     if (field === "quantity") {
       if (raw !== null && typeof raw !== "string") throw new DomainError("Quantità non valida.");
@@ -316,6 +321,9 @@ function undo(state: DomainState, ctx: PlanContext, events: DomainEvent[]): Doma
     else if (e.entity === "item" && e.field === "boughtAt" && e.value !== null) out.set("item", e.entityId, "boughtAt", null);
     else if (e.entity === "route" && e.field === "weight") out.set("route", e.entityId, "weight", null);
     else if (e.entity === "item" && e.field === "reminderOrder") out.set("item", e.entityId, "reminderOrder", null);
+    else if (e.entity === "item" && e.field === "placeId" && e.value !== null) out.set("item", e.entityId, "placeId", null);
+    else if (e.entity === "price" && e.value !== null) out.set("price", e.entityId, "price", null);
+    else if (e.entity === "availability" && e.value === true) out.set("availability", e.entityId, "available", false);
   }
   return out.events;
 }
@@ -354,6 +362,30 @@ function editPlace(state: DomainState, ctx: PlanContext, placeId: string, fields
   return out.events;
 }
 
+/** True when the item has a price or an availability at some place. */
+function isTiedToPlaces(state: DomainState, itemId: string): boolean {
+  return [...state.places.keys()].some((placeId) => {
+    const key = priceKey(itemId, placeId);
+    return state.prices.has(key) || state.available.has(key);
+  });
+}
+
+/** An item tied to its first place makes that place its preferred one. */
+function preferIfNone(out: Emitter, item: Item, placeId: string): void {
+  if (item.placeId === null) out.set("item", item.id, "placeId", placeId);
+}
+
+function unlinkPlace(state: DomainState, ctx: PlanContext, i: Extract<Intent, { type: "unlinkPlace" }>): DomainEvent[] {
+  const item = itemOf(state, i.itemId);
+  placeOf(state, i.placeId);
+  const key = priceKey(i.itemId, i.placeId);
+  const out = new Emitter(state, ctx);
+  if (state.prices.has(key)) out.set("price", key, "price", null);
+  if (state.available.has(key)) out.set("availability", key, "available", false);
+  if (item.placeId === i.placeId) out.set("item", item.id, "placeId", fallbackPlace(state, item.id, i.placeId)?.id ?? null);
+  return out.events;
+}
+
 function setPrice(state: DomainState, ctx: PlanContext, i: Extract<Intent, { type: "setPrice" }>): DomainEvent[] {
   const item = itemOf(state, i.itemId);
   placeOf(state, i.placeId);
@@ -363,6 +395,7 @@ function setPrice(state: DomainState, ctx: PlanContext, i: Extract<Intent, { typ
   const key = priceKey(i.itemId, i.placeId);
   const out = new Emitter(state, ctx);
   out.setIfChanged("price", key, "price", { cents, observedOn: i.observedOn, offer: i.offer }, state.prices.get(key) ?? null);
+  preferIfNone(out, item, i.placeId);
   return out.events;
 }
 
@@ -402,13 +435,16 @@ export function plan(state: DomainState, intent: Intent, ctx: PlanContext): Doma
     case "setPrice":
       return setPrice(state, ctx, intent);
     case "setAvailable": {
-      itemOf(state, intent.itemId);
+      const item = itemOf(state, intent.itemId);
       placeOf(state, intent.placeId);
       const key = priceKey(intent.itemId, intent.placeId);
       const out = new Emitter(state, ctx);
       out.setIfChanged("availability", key, "available", intent.available, state.available.has(key));
+      if (intent.available) preferIfNone(out, item, intent.placeId);
       return out.events;
     }
+    case "unlinkPlace":
+      return unlinkPlace(state, ctx, intent);
     case "clearPrice": {
       itemOf(state, intent.itemId);
       placeOf(state, intent.placeId);

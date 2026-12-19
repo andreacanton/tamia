@@ -38,7 +38,7 @@ export interface ItemFields {
   state: ItemState;
   /** Watchlist threshold in euro cents per unit of the item; null when none. */
   threshold: number | null;
-  /** Preferred place, chosen by hand; null when none. */
+  /** Preferred place; null only while the item is tied to no place (see `plan`). */
   placeId: string | null;
   note: string;
   /** Free-text quantity to buy (e.g. "3", "x2"); null when none. */

@@ -81,3 +81,15 @@ export function eventsAfter(
   const events = rows.slice(0, limit).map(toEvent);
   return { events, seq: events.at(-1)?.seq ?? after, more };
 }
+
+/** The whole log, in log order. */
+export function allEvents(db: Database): DomainEvent[] {
+  const events: DomainEvent[] = [];
+  for (let after = 0; ; ) {
+    const page = eventsAfter(db, after, 1000);
+    events.push(...page.events);
+    if (!page.more) break;
+    after = page.seq;
+  }
+  return events;
+}

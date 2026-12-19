@@ -39,7 +39,8 @@ export interface SaveDetailsInput {
   unit: Unit;
   state: ItemState;
   threshold: string;
-  placeId: string;
+  /** The preferred place picked in the form, or null when left alone ("" picks none). */
+  placeId: string | null;
   note: string;
   stalePlaces: Place[];
 }
@@ -68,7 +69,8 @@ export function saveItemDetails(
         unit,
         state,
         threshold: cents,
-        placeId: placeId === "" ? null : placeId,
+        // Sent only when picked: the domain may have set it meanwhile (first price of the item).
+        placeId: placeId === null ? undefined : placeId === "" ? null : placeId,
         note,
       },
     });
@@ -107,13 +109,14 @@ export function ItemSheet({ store, item, onClose, onStateChanged }: ItemSheetPro
   const [state, setState] = useState<ItemState>(item.state);
   const [threshold, setThreshold] = useState(centsToInput(item.threshold));
   const [note, setNote] = useState(item.note);
-  const [placeId, setPlaceId] = useState(item.placeId ?? "");
+  const [placeId, setPlaceId] = useState<string | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
 
   const [selectedPricePlaceId, setSelectedPricePlaceId] = useState(item.placeId ?? "");
   const priceForm = usePriceForm(item.unit);
 
   const linked = linkedPlaces(domain, item.id);
+  const currentPlaceId = domain.items.get(item.id)?.placeId ?? "";
   const priceRows = linked.map((place) => ({
     place,
     price: domain.prices.get(priceKey(item.id, place.id)),
@@ -166,10 +169,10 @@ export function ItemSheet({ store, item, onClose, onStateChanged }: ItemSheetPro
     priceForm.reset();
   }
 
-  function handleRemovePricePlace(place: Place, hasPrice: boolean, available: boolean) {
+  function handleRemovePricePlace(place: Place) {
     try {
-      if (hasPrice) store.dispatch({ type: "clearPrice", itemId: item.id, placeId: place.id });
-      if (available) store.dispatch({ type: "setAvailable", itemId: item.id, placeId: place.id, available: false });
+      store.dispatch({ type: "unlinkPlace", itemId: item.id, placeId: place.id });
+      if (placeId === place.id) setPlaceId(null);
       priceForm.setError(null);
     } catch (err) {
       priceForm.setError(err instanceof DomainError ? err.message : "Operazione non riuscita.");
@@ -311,8 +314,8 @@ export function ItemSheet({ store, item, onClose, onStateChanged }: ItemSheetPro
                 </label>
                 <label class="sheet-field">
                   <span class="sheet-field-label">Luogo preferito</span>
-                  <select name="placeId" value={placeId} onChange={(e) => setPlaceId(e.currentTarget.value)}>
-                    <option value="">Nessuno (il più conveniente)</option>
+                  <select name="placeId" value={placeId ?? currentPlaceId} onChange={(e) => setPlaceId(e.currentTarget.value)}>
+                    {linked.length === 0 ? <option value="">Nessuno</option> : null}
                     {places.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
@@ -355,8 +358,7 @@ export function ItemSheet({ store, item, onClose, onStateChanged }: ItemSheetPro
               ) : (
                 <ul class="price-places-list">
                   {priceRows.map(({ place, price, available }) => {
-                    const preferred = place.id === item.placeId;
-                    const removable = price !== undefined || (available && !preferred);
+                    const preferred = place.id === currentPlaceId;
                     const summary = price ? formatUnitPrice(price.cents, item.unit) : "senza prezzo";
                     return (
                       <li key={place.id} class="price-place-card">
@@ -384,16 +386,14 @@ export function ItemSheet({ store, item, onClose, onStateChanged }: ItemSheetPro
                             )}
                           </div>
                         </button>
-                        {removable ? (
-                          <button
-                            type="button"
-                            class="chip price-remove-btn"
-                            aria-label={`Rimuovi ${price && preferred ? "prezzo " : ""}${place.name}`}
-                            onClick={() => handleRemovePricePlace(place, price !== undefined, available && !preferred)}
-                          >
-                            Rimuovi
-                          </button>
-                        ) : null}
+                        <button
+                          type="button"
+                          class="chip price-remove-btn"
+                          aria-label={`Rimuovi ${place.name}`}
+                          onClick={() => handleRemovePricePlace(place)}
+                        >
+                          Rimuovi
+                        </button>
                       </li>
                     );
                   })}

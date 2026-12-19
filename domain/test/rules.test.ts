@@ -836,14 +836,17 @@ describe("views", () => {
     expect(suggestedPlace(state, item)!.id).toBe(a);
   });
 
-  test("suggestedPlace picks the lowest price unless a place is preferred", () => {
+  test("suggestedPlace picks the lowest price for an item with no preferred place, else the preferred one", () => {
     let state = seed({ type: "addPlace", name: "Store A", kind: "store" }, { type: "addPlace", name: "Store B", kind: "store" }, { type: "add", text: "Farina max 5 €/kg" });
     const [a, b, item] = [placeId(state, "Store A"), placeId(state, "Store B"), itemId(state, "Farina")] as [string, string, string];
     const price = (placeId: string, amountCents: number) =>
       ({ type: "setPrice", itemId: item, placeId, amountCents, quantity: 1, quantityUnit: "kg", offer: false, observedOn: "2026-01-01" }) as const;
     expect(suggestedPlace(state, item)).toBeNull();
-    state = run(state, price(a, 240)).state;
-    state = run(state, price(b, 210)).state;
+    // Data written before every linked item had a preferred place: prices but no placeId.
+    const withoutPreferred = (intent: Intent) => plan(state, intent, ctxAt(50)).filter((e) => e.field !== "placeId");
+    state = applyEvents(state, withoutPreferred(price(a, 240)));
+    state = applyEvents(state, withoutPreferred(price(b, 210)));
+    expect(state.items.get(item)!.placeId).toBeNull();
     expect(suggestedPlace(state, item)!.id).toBe(b);
     state = run(state, { type: "editItem", itemId: item, fields: { placeId: a } }).state;
     expect(suggestedPlace(state, item)!.id).toBe(a);
@@ -966,13 +969,14 @@ describe("views", () => {
 
     test("a place stays linked while priced or available, and drops out when neither", () => {
       let state = stores();
-      const [b, x] = [placeId(state, "Store B"), itemId(state, "Farina")] as [string, string];
+      const [a, b, x] = [placeId(state, "Store A"), placeId(state, "Store B"), itemId(state, "Farina")] as [string, string, string];
+      state = run(state, { type: "editItem", itemId: x, fields: { placeId: a } }).state;
       state = run(state, price(x, b)).state;
       state = run(state, { type: "setAvailable", itemId: x, placeId: b, available: true }).state;
       state = run(state, { type: "clearPrice", itemId: x, placeId: b }).state;
-      expect(linkedPlaces(state, x).map((p) => p.id)).toEqual([b]);
+      expect(linkedPlaces(state, x).map((p) => p.id)).toEqual([a, b]);
       state = run(state, { type: "setAvailable", itemId: x, placeId: b, available: false }).state;
-      expect(linkedPlaces(state, x)).toEqual([]);
+      expect(linkedPlaces(state, x).map((p) => p.id)).toEqual([a]);
     });
   });
 
@@ -1101,13 +1105,14 @@ describe("availability projection", () => {
 describe("setAvailable", () => {
   const base = () => seed({ type: "add", text: "Latte" }, { type: "addPlace", name: "Mercato", kind: "store" });
 
-  test("emits one availability event keyed by item and place", () => {
+  test("emits one availability event keyed by item and place (plus the preferred place of an unlinked item)", () => {
     const state = base();
     const i = itemId(state, "Latte");
     const p = placeId(state, "Mercato");
     const { state: next, events } = run(state, { type: "setAvailable", itemId: i, placeId: p, available: true });
-    expect(events).toHaveLength(1);
+    expect(events).toHaveLength(2);
     expect(events[0]).toMatchObject({ entity: "availability", entityId: priceKey(i, p), field: "available", value: true });
+    expect(events[1]).toMatchObject({ entity: "item", entityId: i, field: "placeId", value: p });
     expect(next.available.has(priceKey(i, p))).toBe(true);
   });
 
@@ -1130,5 +1135,95 @@ describe("setAvailable", () => {
     const p = placeId(state, "Mercato");
     expect(() => plan(state, { type: "setAvailable", itemId: "nope", placeId: p, available: true }, ctxAt(9))).toThrow(DomainError);
     expect(() => plan(state, { type: "setAvailable", itemId: i, placeId: "nope", available: true }, ctxAt(9))).toThrow(DomainError);
+  });
+});
+
+describe("preferred place", () => {
+  const price = (itemId: string, placeId: string, amountCents: number) =>
+    ({ type: "setPrice", itemId, placeId, amountCents, quantity: 1, quantityUnit: "l", offer: false, observedOn: "2026-01-01" }) as const;
+  const base = () =>
+    seed(...["Store A", "Store B", "Store C", "Store D"].map((name) => ({ type: "addPlace", name, kind: "store" }) as const), { type: "add", text: "Olio max 9 €/l" });
+  const ids = (state: DomainState) =>
+    [itemId(state, "Olio"), ...["Store A", "Store B", "Store C", "Store D"].map((n) => placeId(state, n))] as [string, string, string, string, string];
+
+  test("the first priced place becomes the preferred one, later prices leave it", () => {
+    let state = base();
+    const [item, a, b] = ids(state);
+    const first = run(state, price(item, a, 890));
+    expect(first.events.map((e) => e.field)).toEqual(["price", "placeId"]);
+    state = run(first.state, price(item, b, 795)).state;
+    expect(state.items.get(item)!.placeId).toBe(a);
+  });
+
+  test("the first available place becomes the preferred one", () => {
+    let state = base();
+    const [item, , , c] = ids(state);
+    state = run(state, { type: "setAvailable", itemId: item, placeId: c, available: true }).state;
+    expect(state.items.get(item)!.placeId).toBe(c);
+  });
+
+  test("the preferred place cannot be cleared while the item is tied to places", () => {
+    let state = base();
+    const [item, a] = ids(state);
+    expect(run(state, { type: "editItem", itemId: item, fields: { placeId: a } }).state.items.get(item)!.placeId).toBe(a);
+    const preferredOnly = run(state, { type: "editItem", itemId: item, fields: { placeId: a } }).state;
+    expect(run(preferredOnly, { type: "editItem", itemId: item, fields: { placeId: null } }).state.items.get(item)!.placeId).toBeNull();
+    state = run(state, price(item, a, 890)).state;
+    expect(() => plan(state, { type: "editItem", itemId: item, fields: { placeId: null } }, ctxAt(9))).toThrow(DomainError);
+    // An unchanged null on legacy data (prices, no preferred place) is not a change and stays accepted.
+    const fresh = base();
+    const [freshItem, freshA] = ids(fresh);
+    const legacy = applyEvents(fresh, plan(fresh, price(freshItem, freshA, 890), ctxAt(5)).filter((e) => e.field !== "placeId"));
+    expect(plan(legacy, { type: "editItem", itemId: freshItem, fields: { placeId: null, note: "x" } }, ctxAt(9)).map((e) => e.field)).toEqual(["note"]);
+  });
+
+  test("unlinking the preferred place hands over to the cheapest, then to the first available, then to none", () => {
+    let state = base();
+    const [item, a, b, c, d] = ids(state);
+    state = run(state, price(item, a, 890)).state;
+    state = run(state, price(item, b, 795)).state;
+    state = run(state, price(item, c, 840)).state;
+    state = run(state, { type: "setAvailable", itemId: item, placeId: d, available: true }).state;
+    state = run(state, { type: "unlinkPlace", itemId: item, placeId: a }).state;
+    expect(state.items.get(item)!.placeId).toBe(b);
+    expect(linkedPlaces(state, item).map((p) => p.id)).toEqual([b, c, d]);
+    state = run(state, { type: "unlinkPlace", itemId: item, placeId: b }).state;
+    state = run(state, { type: "unlinkPlace", itemId: item, placeId: c }).state;
+    expect(state.items.get(item)!.placeId).toBe(d);
+    state = run(state, { type: "unlinkPlace", itemId: item, placeId: d }).state;
+    expect(state.items.get(item)!.placeId).toBeNull();
+    expect(linkedPlaces(state, item)).toEqual([]);
+  });
+
+  test("unlinking another place leaves the preferred one", () => {
+    let state = base();
+    const [item, a, b] = ids(state);
+    state = run(state, price(item, a, 890)).state;
+    state = run(state, price(item, b, 795)).state;
+    const { state: next, events } = run(state, { type: "unlinkPlace", itemId: item, placeId: b });
+    expect(events.map((e) => e.field)).toEqual(["price"]);
+    expect(next.items.get(item)!.placeId).toBe(a);
+  });
+
+  test("one undo of an unlink restores price, availability and preferred place", () => {
+    let state = base();
+    const [item, a, b] = ids(state);
+    state = run(state, price(item, a, 890)).state;
+    state = run(state, { type: "setAvailable", itemId: item, placeId: a, available: true }).state;
+    state = run(state, price(item, b, 795)).state;
+    const unlinked = run(state, { type: "unlinkPlace", itemId: item, placeId: a }, 2000);
+    const restored = run(unlinked.state, { type: "undo", events: unlinked.events }, 3000).state;
+    expect(restored.items.get(item)!.placeId).toBe(a);
+    expect(restored.prices.get(priceKey(item, a))).toMatchObject({ cents: 890 });
+    expect(restored.available.has(priceKey(item, a))).toBe(true);
+  });
+
+  test("one undo of a first price removes both the price and the preferred place", () => {
+    const state = base();
+    const [item, a] = ids(state);
+    const priced = run(state, price(item, a, 890), 2000);
+    const undone = run(priced.state, { type: "undo", events: priced.events }, 3000).state;
+    expect(undone.items.get(item)!.placeId).toBeNull();
+    expect(undone.prices.has(priceKey(item, a))).toBe(false);
   });
 });

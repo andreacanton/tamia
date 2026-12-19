@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   BookmarkIcon,
+  BrandMark,
   CheckIcon,
   ChevronLeftIcon,
   CloseIcon,
@@ -11,7 +12,6 @@ import {
   GripIcon,
   HistoryIcon,
   HomeIcon,
-  LeafIcon,
   MapIcon,
   PinIcon,
   PlusIcon,
@@ -23,7 +23,6 @@ const webRoot = resolve(import.meta.dir, "..");
 
 describe("inline SVG icon helpers", () => {
   const icons = [
-    ["LeafIcon", LeafIcon],
     ["HistoryIcon", HistoryIcon],
     ["PinIcon", PinIcon],
     ["ChevronLeftIcon", ChevronLeftIcon],
@@ -54,6 +53,14 @@ describe("inline SVG icon helpers", () => {
       expect(node.props.class, name).toBe("custom-cls");
     }
   });
+
+  test("the brand mark is a decorative svg on its own 48px grid", () => {
+    const node = BrandMark({ size: 30 });
+    expect(node.type).toBe("svg");
+    expect(node.props.viewBox).toBe("0 0 48 48");
+    expect(node.props.width).toBe(30);
+    expect(node.props["aria-hidden"]).toBe("true");
+  });
 });
 
 describe("adaptive theme and zero external CDN requests", () => {
@@ -73,13 +80,17 @@ describe("adaptive theme and zero external CDN requests", () => {
     expect(css).not.toMatch(/@import\b/i);
   });
 
-  test("style.css defines light palette and dark obsidian/mint palette tokens", () => {
+  test("style.css defines the Mediterranean blue and gold palette, light and dark", () => {
     expect(css).toContain(":root");
     expect(css).toContain("@media (prefers-color-scheme: dark)");
-    expect(css).toContain("#0b120e");
-    expect(css).toContain("#5ee0a0");
-    expect(css).toContain("#f4b860");
-    expect(css).toContain("#8ea8ff");
-    expect(css).toContain("#f29b9b");
+    expect(css).toContain("--accent: #1e4e79");
+    expect(css).toContain("--gold: #e0a83b");
+    expect(css).toContain("--bg: #f5f3ec");
+    expect(css).toContain("--bg: #0b1b2c");
+  });
+
+  test("fonts are self-hosted, not loaded from a CDN", () => {
+    expect(css).toContain('url("./fonts/dm-sans-latin.woff2")');
+    expect(css).toContain('url("./fonts/fraunces-latin.woff2")');
   });
 });

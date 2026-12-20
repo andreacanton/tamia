@@ -1,72 +1,3 @@
-:root {
-  color-scheme: light dark;
-  --outer-bg: #e7f0ea;
-  --bg: #f5f9f6;
-  --card: #ffffff;
-  --surface: #ebf3ee;
-  --surface-hover: #dfece4;
-  --sheet-bg: #ffffff;
-  --popover-bg: #ffffff;
-  --toast-bg: #16241d;
-  --toast-text: #eef7f2;
-  --text: #111c16;
-  --text-secondary: #384b40;
-  --muted: #556b5e;
-  --muted-subtle: #73897c;
-  --line: rgba(17, 28, 22, 0.1);
-  --border-strong: rgba(17, 28, 22, 0.18);
-  --accent: #1f7a53;
-  --accent-hover: #196645;
-  --on-accent: #ffffff;
-  --accent-soft: rgba(31, 122, 83, 0.11);
-  --accent-border: rgba(31, 122, 83, 0.28);
-  --amber: #b36b00;
-  --amber-soft: rgba(179, 107, 0, 0.1);
-  --amber-border: rgba(179, 107, 0, 0.25);
-  --indigo: #465cd6;
-  --indigo-soft: rgba(70, 92, 214, 0.1);
-  --indigo-border: rgba(70, 92, 214, 0.24);
-  --danger: #c62828;
-  --danger-soft: rgba(198, 40, 40, 0.1);
-  --danger-border: rgba(198, 40, 40, 0.28);
-  --backdrop: rgba(11, 18, 14, 0.45);
-  --shadow-lg: 0 16px 40px rgba(11, 18, 14, 0.14);
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --outer-bg: #060a08;
-    --bg: #0b120e;
-    --card: #131e18;
-    --surface: #1a2921;
-    --surface-hover: #21342a;
-    --sheet-bg: #101a15;
-    --popover-bg: #14221b;
-    --toast-bg: #1b2c23;
-    --toast-text: #e7f3ec;
-    --text: #eef7f2;
-    --text-secondary: #b7cbc0;
-    --muted: #839e8f;
-    --muted-subtle: #6f897b;
-    --line: rgba(255, 255, 255, 0.08);
-    --border-strong: rgba(255, 255, 255, 0.15);
-    --accent: #5ee0a0;
-    --accent-hover: #6fe9ad;
-    --on-accent: #072215;
-    --accent-soft: rgba(94, 224, 160, 0.14);
-    --accent-border: rgba(94, 224, 160, 0.28);
-    --amber: #f4b860;
-    --amber-soft: rgba(244, 184, 96, 0.14);
-    --amber-border: rgba(244, 184, 96, 0.28);
-    --indigo: #8ea8ff;
-    --indigo-soft: rgba(142, 168, 255, 0.14);
-    --indigo-border: rgba(142, 168, 255, 0.26);
-    --danger: #f29b9b;
-    --danger-soft: rgba(242, 155, 155, 0.12);
-    --danger-border: rgba(242, 155, 155, 0.3);
-    --backdrop: rgba(0, 0, 0, 0.65);
-    --shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.55);
-  }
-}
 * {
   box-sizing: border-box;
 }
@@ -76,7 +7,7 @@ body {
   padding: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--font-body);
   line-height: 1.4;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
@@ -174,7 +105,7 @@ body {
 
 select.custom-select {
   appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23839e8f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: var(--select-chevron);
   background-repeat: no-repeat;
   background-position: right 12px center;
   padding-right: 36px;
@@ -196,7 +127,7 @@ header p {
   font-size: 0.875rem;
 }
 h1 {
-  color: var(--accent);
+  color: var(--accent-text);
   margin: 0 0 0.5rem;
 }
 h2 {
@@ -246,7 +177,7 @@ button.secondary,
 button.chip,
 button.link {
   background: transparent;
-  color: var(--accent);
+  color: var(--accent-text);
   border: 1px solid var(--line);
 }
 button.link {
@@ -347,7 +278,7 @@ button.chip {
 }
 .popover-badge--reactivate {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .popover-badge--in-list {
   background: var(--surface);
@@ -361,7 +292,7 @@ button.chip {
   border-bottom: 1px solid var(--line);
   border-radius: 0;
   background: transparent;
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 12px;
   font-weight: 600;
   text-align: left;
@@ -373,7 +304,7 @@ button.chip {
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: var(--accent);
+  color: var(--accent-text);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -435,7 +366,7 @@ input.quick-add-input {
   transition: border-color 0.15s ease;
 }
 input.quick-add-input::placeholder {
-  color: var(--muted-subtle);
+  color: var(--muted);
 }
 input.quick-add-input:focus {
   outline: none;
@@ -466,17 +397,17 @@ button.quick-add-submit {
   min-height: 48px;
   padding: 0;
   border-radius: 16px;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--gold);
+  color: var(--on-gold);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  box-shadow: 0 6px 16px var(--accent-soft);
+  box-shadow: 0 6px 16px var(--amber-soft);
   transition: background-color 0.15s ease, transform 0.1s ease;
 }
 button.quick-add-submit:hover {
-  background: var(--accent-hover);
+  background: var(--gold-hover);
 }
 button.quick-add-submit:active {
   transform: scale(0.95);
@@ -550,7 +481,7 @@ button.quick-add-submit:active {
 .toast {
   background: var(--toast-bg);
   color: var(--toast-text);
-  border: 1px solid var(--accent-border);
+  border: 1px solid var(--line);
   border-radius: 16px;
   padding: 12px 16px;
   display: flex;
@@ -569,8 +500,8 @@ button.quick-add-submit:active {
   width: 24px;
   height: 24px;
   border-radius: 9999px;
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--amber-soft);
+  color: var(--toast-icon);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -589,14 +520,14 @@ button.toast-undo {
   height: 32px;
   padding: 0 12px;
   border-radius: 12px;
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--gold);
+  color: var(--on-gold);
   font-size: 12px;
   font-weight: 600;
   transition: background-color 0.15s ease, transform 0.1s ease;
 }
 button.toast-undo:hover {
-  background: var(--accent-border);
+  background: var(--gold-hover);
 }
 button.toast-undo:active {
   transform: scale(0.95);
@@ -605,7 +536,7 @@ button.toast-undo:active {
 .sheet-backdrop {
   position: fixed;
   inset: 0;
-  background: rgb(0 0 0 / 0.45);
+  background: var(--backdrop);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -642,7 +573,7 @@ nav {
   margin: 0.25rem 0 0.5rem;
 }
 nav a {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .prices {
   border: 1px solid var(--line);
@@ -756,13 +687,13 @@ button.drag-handle:hover {
   flex-shrink: 0;
 }
 .section-dot--needed {
-  background: var(--accent);
+  background: var(--accent-text);
 }
 .section-dot--watchlist {
-  background: var(--amber);
+  background: var(--gold);
 }
 .section-dot--reminder {
-  background: var(--indigo);
+  background: var(--reminder);
 }
 h2.section-title {
   margin: 0;
@@ -775,10 +706,10 @@ h2.section-title--needed {
   color: var(--text-secondary);
 }
 h2.section-title--watchlist {
-  color: var(--amber);
+  color: var(--amber-text);
 }
 h2.section-title--reminder {
-  color: var(--indigo);
+  color: var(--reminder);
 }
 .section-count {
   padding: 2px 8px;
@@ -789,15 +720,15 @@ h2.section-title--reminder {
 }
 .section-count--needed {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .section-count--watchlist {
   background: var(--amber-soft);
-  color: var(--amber);
+  color: var(--amber-text);
 }
 .section-count--reminder {
-  background: var(--indigo-soft);
-  color: var(--indigo);
+  background: var(--reminder-soft);
+  color: var(--reminder);
 }
 .section-hint {
   font-size: 11px;
@@ -805,11 +736,11 @@ h2.section-title--reminder {
   white-space: nowrap;
 }
 .section-hint--watchlist {
-  color: var(--amber);
+  color: var(--amber-text);
   opacity: 0.85;
 }
 .section-hint--reminder {
-  color: var(--indigo);
+  color: var(--reminder);
   opacity: 0.85;
 }
 
@@ -864,20 +795,20 @@ h2.section-title--reminder {
   width: 4px;
 }
 .item-card--watchlist::before {
-  background: var(--amber);
+  background: var(--gold);
 }
 .item-card--watchlist.is-below {
   border-color: var(--accent-border);
   background: color-mix(in srgb, var(--accent-soft) 55%, var(--card));
 }
 .item-card--watchlist.is-below::before {
-  background: var(--accent);
+  background: var(--accent-text);
 }
 .item-card--reminder {
-  border-color: var(--indigo-border);
+  border-color: var(--reminder-border);
 }
 .item-card--reminder::before {
-  background: var(--indigo);
+  background: var(--reminder);
 }
 
 input.item-check {
@@ -888,7 +819,7 @@ input.item-check {
   height: 22px;
   margin: 0;
   border-radius: 8px;
-  border: 2px solid var(--accent-border);
+  border: 2px solid var(--accent-text);
   background: transparent;
   flex-shrink: 0;
   cursor: pointer;
@@ -900,12 +831,12 @@ input.item-check::before {
   inset: -11px;
 }
 input.item-check:hover {
-  border-color: var(--accent);
+  border-color: var(--accent-text);
   background: var(--accent-soft);
 }
 input.item-check:checked {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-text);
+  border-color: var(--accent-text);
 }
 
 button.check-icon-btn {
@@ -926,21 +857,21 @@ button.check-icon-btn:active {
 }
 button.check-icon-btn--watchlist {
   background: var(--amber-soft);
-  color: var(--amber);
+  color: var(--amber-text);
 }
 button.check-icon-btn--watchlist:hover {
   background: var(--amber-border);
 }
 .item-card--watchlist.is-below button.check-icon-btn--watchlist {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 button.check-icon-btn--reminder {
-  background: var(--indigo-soft);
-  color: var(--indigo);
+  background: var(--reminder-soft);
+  color: var(--reminder);
 }
 button.check-icon-btn--reminder:hover {
-  background: var(--indigo-border);
+  background: var(--reminder-border);
 }
 
 button.item-main {
@@ -1003,7 +934,8 @@ button.item-main {
   color: var(--text);
 }
 .price-pill.is-place-only {
-  color: var(--muted);
+  background: var(--place-bg);
+  color: var(--place-text);
 }
 
 button.store-price-btn {
@@ -1031,18 +963,18 @@ button.store-price-btn:active {
 button.store-price-btn.is-missing {
   background: var(--accent-soft);
   border: 1px dashed var(--accent-border);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 button.store-price-btn.is-missing-watch {
   background: var(--amber-soft);
   border: 1px dashed var(--amber-border);
-  color: var(--amber);
+  color: var(--amber-text);
 }
 .offer-dot {
   width: 6px;
   height: 6px;
   border-radius: 9999px;
-  background: var(--accent);
+  background: var(--accent-text);
 }
 .qty-stepper {
   flex-shrink: 0;
@@ -1099,9 +1031,9 @@ button.qty-btn:disabled {
   text-overflow: ellipsis;
   padding: 3px 8px;
   border-radius: 9999px;
-  background: var(--accent-soft);
+  background: var(--qty-bg);
   border: 1px solid var(--accent-border);
-  color: var(--accent);
+  color: var(--qty-text);
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
@@ -1131,7 +1063,7 @@ button.qty-btn:disabled {
 .watch-pill--threshold {
   background: var(--amber-soft);
   border: 1px solid var(--amber-border);
-  color: var(--amber);
+  color: var(--amber-text);
 }
 .watch-pill--price {
   background: var(--surface);
@@ -1151,8 +1083,8 @@ button.qty-btn:disabled {
 .reminder-place-pill {
   padding: 2px 8px;
   border-radius: 6px;
-  background: var(--indigo-soft);
-  color: var(--indigo);
+  background: var(--place-bg);
+  color: var(--place-text);
   font-size: 11px;
   font-weight: 500;
 }
@@ -1274,7 +1206,7 @@ details.elsewhere-box[open] .elsewhere-chevron {
   pointer-events: none;
 }
 .map-radius {
-  border: 2px solid var(--accent);
+  border: 2px solid var(--accent-text);
   border-radius: 50%;
   background: var(--accent-soft);
 }
@@ -1366,7 +1298,7 @@ details.elsewhere-box[open] .elsewhere-chevron {
   align-items: stretch;
   gap: 0;
   flex-shrink: 0;
-  background: var(--bg);
+  background: var(--card);
   border-bottom: 1px solid var(--line);
   z-index: 20;
 }
@@ -1383,23 +1315,19 @@ details.elsewhere-box[open] .elsewhere-chevron {
   gap: 8px;
   min-width: 0;
 }
-.brand-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 12px;
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-border);
-  color: var(--accent);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.brand-mark {
+  color: var(--brand-mark);
   flex-shrink: 0;
+}
+.brand-mark rect {
+  fill: var(--gold);
 }
 .brand-title {
   margin: 0;
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
   line-height: 1;
   color: var(--text);
 }
@@ -1414,13 +1342,18 @@ details.elsewhere-box[open] .elsewhere-chevron {
   font-size: 11px;
   font-weight: 500;
   white-space: nowrap;
-  border: 1px solid var(--accent-border);
-  background: var(--accent-soft);
-  color: var(--accent);
+  border: 1px solid var(--ok-border);
+  background: var(--ok-soft);
+  color: var(--ok);
   transition: transform 0.1s ease, background-color 0.15s ease;
 }
 .sync-pill:active {
   transform: scale(0.95);
+}
+.sync-pill.is-syncing {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
 }
 .sync-pill.is-offline,
 .sync-pill.is-error {
@@ -1504,7 +1437,7 @@ details.elsewhere-box[open] .elsewhere-chevron {
   transform: scale(0.95);
 }
 .places-btn svg {
-  color: var(--accent);
+  color: var(--accent-text);
   flex-shrink: 0;
 }
 .places-nav {
@@ -1512,7 +1445,7 @@ details.elsewhere-box[open] .elsewhere-chevron {
   top: 0;
   flex-shrink: 0;
   padding: calc(14px + env(safe-area-inset-top)) 16px 14px;
-  background: var(--bg);
+  background: var(--card);
   border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
@@ -1550,19 +1483,19 @@ details.elsewhere-box[open] .elsewhere-chevron {
   transform: scale(0.95);
 }
 .mode-chip.is-active {
-  background: var(--accent);
-  color: var(--on-accent);
-  border-color: var(--accent);
+  background: var(--chip-active-bg);
+  color: var(--chip-active-text);
+  border-color: var(--chip-active-bg);
 }
 .mode-chip-gps {
   width: 8px;
   height: 8px;
   border-radius: 9999px;
-  background: var(--accent);
+  background: var(--gold);
   flex-shrink: 0;
 }
 .mode-chip.is-active .mode-chip-gps {
-  background: var(--on-accent);
+  background: var(--chip-active-text);
 }
 
 .store-banner {
@@ -1585,7 +1518,7 @@ details.elsewhere-box[open] .elsewhere-chevron {
   width: 8px;
   height: 8px;
   border-radius: 9999px;
-  background: var(--accent);
+  background: var(--accent-text);
   flex-shrink: 0;
 }
 .store-banner-text {
@@ -1602,7 +1535,7 @@ details.elsewhere-box[open] .elsewhere-chevron {
   padding: 4px 6px;
   border: 0;
   background: transparent;
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 11px;
   font-weight: 600;
 }
@@ -1667,7 +1600,8 @@ main.app-main {
 .sheet-title {
   margin: 0;
   font-size: 17px;
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-weight: 400;
   color: var(--text);
 }
 .sheet-subtitle {
@@ -1748,7 +1682,7 @@ main.app-main {
   padding: 0 14px;
   border-radius: 12px;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 12px;
   font-weight: 600;
 }
@@ -1806,15 +1740,15 @@ main.app-main {
 }
 .state-seg-btn.is-active[data-state="needed"] {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .state-seg-btn.is-active[data-state="watchlist"] {
   background: var(--amber-soft);
-  color: var(--amber);
+  color: var(--amber-text);
 }
 .state-seg-btn.is-active[data-state="reminder"] {
-  background: var(--indigo-soft);
-  color: var(--indigo);
+  background: var(--reminder-soft);
+  color: var(--reminder);
 }
 .state-seg-btn.is-active[data-state="catalog"] {
   background: var(--surface);
@@ -1841,8 +1775,8 @@ main.app-main {
   transition: color 0.15s ease, border-color 0.15s ease;
 }
 .sheet-tab.is-active {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
+  color: var(--accent-text);
+  border-bottom-color: var(--accent-text);
 }
 .sheet-tab-badge {
   padding: 2px 6px;
@@ -1953,7 +1887,7 @@ main.app-main {
   justify-content: center;
 }
 .price-star.is-on {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .price-place-main {
   flex: 1;
@@ -2000,15 +1934,15 @@ main.app-main {
   font-size: 12px;
 }
 .price-place-amount {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .badge--mint {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .badge--amber {
   background: var(--amber-soft);
-  color: var(--amber);
+  color: var(--amber-text);
 }
 .price-editor {
   padding: 12px 14px 14px;
@@ -2054,7 +1988,7 @@ main.app-main {
   border-radius: 16px;
   border: 1.5px dashed var(--accent-border);
   background: transparent;
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 14px;
   font-weight: 600;
 }
@@ -2077,7 +2011,7 @@ main.app-main {
   padding: 4px 10px;
   border-radius: 8px;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 12px;
   font-weight: 700;
 }
@@ -2152,8 +2086,8 @@ main.app-main {
 .qp-store-badge {
   padding: 2px 8px;
   border-radius: 6px;
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--place-bg);
+  color: var(--place-text);
   font-size: 11px;
   font-weight: 600;
 }
@@ -2193,12 +2127,12 @@ main.app-main {
 .qp-threshold-hint {
   margin: 2px 0 0;
   font-size: 11px;
-  color: var(--amber);
+  color: var(--amber-text);
 }
 .qp-preview-value {
   font-size: 20px;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .sheet label.qp-offer-check {
   display: flex;
@@ -2234,7 +2168,8 @@ main.app-main {
 .places-title {
   margin: 0;
   font-size: 18px;
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-weight: 400;
   color: var(--text);
   line-height: 1.2;
 }
@@ -2321,13 +2256,13 @@ main.app-main {
 }
 .place-favorite-btn:hover {
   background: var(--surface);
-  color: var(--amber);
+  color: var(--amber-text);
 }
 .place-favorite-btn:active {
   transform: scale(0.92);
 }
 .place-favorite-btn.is-favorite {
-  color: var(--amber);
+  color: var(--amber-text);
 }
 .place-favorite-btn.is-favorite:hover {
   background: var(--amber-soft);
@@ -2352,7 +2287,7 @@ main.app-main {
 }
 .place-card-icon.is-gps {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .place-card-info {
   display: flex;
@@ -2379,8 +2314,8 @@ main.app-main {
   font-weight: 600;
 }
 .place-kind-badge.is-other {
-  background: var(--indigo-soft);
-  color: var(--indigo);
+  background: var(--reminder-soft);
+  color: var(--reminder);
 }
 .place-card-status {
   flex-shrink: 0;
@@ -2396,7 +2331,7 @@ main.app-main {
   border-radius: 9999px;
   background: var(--accent-soft);
   border: 1px solid var(--accent-border);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 11px;
   font-weight: 600;
 }
@@ -2404,7 +2339,7 @@ main.app-main {
   width: 6px;
   height: 6px;
   border-radius: 9999px;
-  background: var(--accent);
+  background: var(--gold);
 }
 .place-manual-badge {
   display: inline-flex;
@@ -2455,7 +2390,7 @@ main.app-main {
 .place-loc-btn.is-accent {
   background: var(--accent-soft);
   border-color: var(--accent-border);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .place-loc-btn.is-accent:hover:not(:disabled) {
   background: var(--accent-border);
@@ -2493,4 +2428,16 @@ main.app-main {
 .place-name-row .place-favorite-btn.is-favorite {
   border-color: var(--amber-border);
   background: var(--amber-soft);
+}
+
+/* Prices line up digit by digit. */
+.price-pill,
+.store-price-btn,
+.watch-pill,
+.price-place-amount,
+.price-preview-pill,
+.qp-preview-value,
+.qp-fields-grid input,
+.price-editor input {
+  font-variant-numeric: tabular-nums;
 }

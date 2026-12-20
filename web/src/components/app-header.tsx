@@ -2,7 +2,7 @@
 import type { Place } from "@tamia/domain";
 import type { Mode } from "../mode.ts";
 import type { SyncStatus } from "../store/index.ts";
-import { HistoryIcon, HomeIcon, LeafIcon, PinIcon } from "./icons.tsx";
+import { BrandMark, HistoryIcon, HomeIcon, PinIcon } from "./icons.tsx";
 
 export type SyncPillTone = "ok" | "syncing" | "offline" | "error";
 
@@ -56,9 +56,7 @@ export function AppHeader({
     <header class="app-header">
       <div class="header-top">
         <div class="header-brand">
-          <div class="brand-icon">
-            <LeafIcon size={16} />
-          </div>
+          <BrandMark />
           <h1 class="brand-title">Tamia</h1>
           <button
             type="button"

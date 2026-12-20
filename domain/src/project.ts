@@ -73,6 +73,7 @@ export class DomainState {
             quantity: (f.quantity as string | null) ?? null,
             boughtAt: (f.boughtAt as number | null) ?? null,
             reminderOrder: (f.reminderOrder as number | null) ?? null,
+            checkPlace: (f.checkPlace as string | null) ?? null,
           }
         : undefined,
     );

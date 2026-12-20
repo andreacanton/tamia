@@ -5,7 +5,9 @@ import {
   MAX_CENTS,
   MAX_TEXT,
   applyEvents,
+  VISIT_GAP_MS,
   bestPrice,
+  cartView,
   comparePlaces,
   homeView,
   linkedPlaces,
@@ -1236,5 +1238,124 @@ describe("preferred place", () => {
     const undone = run(priced.state, { type: "undo", events: priced.events }, 3000).state;
     expect(undone.items.get(item)!.placeId).toBeNull();
     expect(undone.prices.has(priceKey(item, a))).toBe(false);
+  });
+});
+
+describe("shared cart", () => {
+  const HOUR = 3_600_000;
+  const T0 = 1_000_000_000;
+
+  /** Two places, items needed; every step goes through `plan` and is kept in the log. */
+  function setup(names: string[]) {
+    let state = DomainState.empty;
+    const log: DomainEvent[] = [];
+    const step = (intent: Intent, now: number, client = "phone-a") => {
+      const r = run(state, intent, now, client);
+      state = r.state;
+      log.push(...r.events);
+      return r.events;
+    };
+    step({ type: "addPlace", name: "Store A", kind: "store" }, 1);
+    step({ type: "addPlace", name: "Store B", kind: "store" }, 2);
+    names.forEach((name, k) => step({ type: "add", text: name }, 3 + k));
+    const a = placeId(state, "Store A");
+    const b = placeId(state, "Store B");
+    const id = (name: string) => itemId(state, name);
+    const cart = (place: string, now: number) => cartView(state, log, place, now).map((r) => r.item.name);
+    const check = (name: string, place: string, now: number, client = "phone-a") =>
+      step({ type: "checkAt", itemId: id(name), placeId: place, index: cartView(state, log, place, now).length }, now, client);
+    return { step, check, cart, id, a, b, get state() { return state; }, log };
+  }
+
+  test("checkAt writes checkPlace with the state and the route weight, also when it is unchanged", () => {
+    const s = setup(["Pane"]);
+    const first = s.check("Pane", s.a, T0);
+    expect(first.map((e) => `${e.entity}.${e.field}`).sort()).toEqual(["item.checkPlace", "item.state", "route.weight"]);
+    expect(first.find((e) => e.field === "checkPlace")).toMatchObject({ value: s.a });
+    expect(first.find((e) => e.field === "checkPlace")!.prev).toBeUndefined();
+    s.step({ type: "setState", itemId: s.id("Pane"), state: "needed" }, T0 + 1);
+    const again = s.check("Pane", s.a, T0 + 2);
+    expect(again.find((e) => e.field === "checkPlace")).toMatchObject({ value: s.a, prev: s.a });
+  });
+
+  test("editItem refuses to write checkPlace", () => {
+    const s = setup(["Pane"]);
+    expect(() => s.step({ type: "editItem", itemId: s.id("Pane"), fields: { checkPlace: s.a } }, T0)).toThrow(DomainError);
+  });
+
+  test("the cart holds this visit's checks at the place, newest first, and its size is the next route index", () => {
+    const s = setup(["Arance", "Burro", "Cipolle"]);
+    s.check("Burro", s.a, T0);
+    s.check("Arance", s.a, T0 + 10 * 60_000);
+    const third = s.check("Cipolle", s.a, T0 + 20 * 60_000);
+    expect(third.find((e) => e.entity === "route")).toMatchObject({ value: 2 });
+    expect(s.cart(s.a, T0 + 30 * 60_000)).toEqual(["Cipolle", "Arance", "Burro"]);
+    expect(s.cart(s.b, T0 + 30 * 60_000)).toEqual([]);
+  });
+
+  test("a visit ends after a gap over two hours between checks, or two hours after its last check", () => {
+    const s = setup(["Arance", "Burro", "Cipolle"]);
+    s.check("Arance", s.a, T0);
+    s.check("Burro", s.a, T0 + VISIT_GAP_MS);
+    expect(s.cart(s.a, T0 + VISIT_GAP_MS)).toEqual(["Burro", "Arance"]);
+    s.check("Cipolle", s.a, T0 + 2 * VISIT_GAP_MS + 1);
+    expect(s.cart(s.a, T0 + 2 * VISIT_GAP_MS + 1)).toEqual(["Cipolle"]);
+    expect(s.cart(s.a, T0 + 3 * VISIT_GAP_MS + 1)).toEqual(["Cipolle"]);
+    expect(s.cart(s.a, T0 + 3 * VISIT_GAP_MS + 2)).toEqual([]);
+  });
+
+  test("everyone at the place sees the same cart, checks by other devices included", () => {
+    const s = setup(["Arance", "Burro"]);
+    s.check("Arance", s.a, T0, "phone-a");
+    const second = s.check("Burro", s.a, T0 + 60_000, "phone-b");
+    expect(second.find((e) => e.entity === "route")).toMatchObject({ value: 1 });
+    expect(s.cart(s.a, T0 + 2 * 60_000)).toEqual(["Burro", "Arance"]);
+    // Same answer whatever order the log arrived in.
+    expect(cartView(s.state, [...s.log].reverse(), s.a, T0 + 2 * 60_000).map((r) => r.item.name)).toEqual(["Burro", "Arance"]);
+  });
+
+  test("an item leaves the cart when it is needed again or checked again without a place", () => {
+    const s = setup(["Arance", "Burro"]);
+    s.check("Arance", s.a, T0);
+    s.check("Burro", s.a, T0 + 1);
+    s.step({ type: "setState", itemId: s.id("Arance"), state: "needed" }, T0 + 2);
+    expect(s.cart(s.a, T0 + 3)).toEqual(["Burro"]);
+    s.step({ type: "check", itemId: s.id("Arance") }, T0 + 4);
+    expect(s.cart(s.a, T0 + 5)).toEqual(["Burro"]);
+    s.step({ type: "setState", itemId: s.id("Arance"), state: "needed" }, T0 + 5);
+    s.check("Arance", s.b, T0 + 6);
+    expect(s.cart(s.a, T0 + 7)).toEqual(["Burro"]);
+    expect(s.cart(s.b, T0 + 7)).toEqual(["Arance"]);
+  });
+
+  test("putting back undoes the check: state, quantity, route weight and checkPlace", () => {
+    const s = setup(["Arance", "Burro"]);
+    s.step({ type: "editItem", itemId: s.id("Arance"), fields: { quantity: "2" } }, T0 - 2);
+    // An earlier visit at B leaves a weight there; a first check at A then has no weight or place before it.
+    s.check("Arance", s.b, T0 - HOUR * 24);
+    s.step({ type: "setState", itemId: s.id("Arance"), state: "needed" }, T0 - 1);
+    s.step({ type: "editItem", itemId: s.id("Arance"), fields: { quantity: "2" } }, T0);
+    s.check("Burro", s.a, T0 + 1);
+    s.check("Arance", s.a, T0 + 2);
+    const row = cartView(s.state, s.log, s.a, T0 + 3).find((r) => r.item.name === "Arance")!;
+    expect(row.checkedAt).toBe(T0 + 2);
+    expect(row.events.map((e) => `${e.entity}.${e.field}`).sort()).toEqual(["item.checkPlace", "item.quantity", "item.state", "route.weight"]);
+    s.step({ type: "undo", events: row.events }, T0 + 4, "phone-b");
+    expect(s.state.items.get(s.id("Arance"))).toMatchObject({ state: "needed", quantity: "2", checkPlace: s.b });
+    expect(s.state.routes.has(routeKey(s.id("Arance"), s.a))).toBe(false);
+    expect(s.state.routes.has(routeKey(s.id("Arance"), s.b))).toBe(true);
+    expect(s.cart(s.a, T0 + 5)).toEqual(["Burro"]);
+    // A first-ever check put back leaves no check place.
+    const burro = cartView(s.state, s.log, s.a, T0 + 5)[0]!;
+    s.step({ type: "undo", events: burro.events }, T0 + 6);
+    expect(s.state.items.get(s.id("Burro"))).toMatchObject({ state: "needed", checkPlace: null });
+    expect(s.cart(s.a, T0 + 7)).toEqual([]);
+  });
+
+  test("a check without checkPlace (an older phone) never shows in a cart", () => {
+    const s = setup(["Arance"]);
+    const events = plan(s.state, { type: "checkAt", itemId: s.id("Arance"), placeId: s.a, index: 0 }, ctxAt(T0));
+    const old = events.filter((e) => e.field !== "checkPlace");
+    expect(cartView(applyEvents(s.state, old), [...s.log, ...old], s.a, T0)).toEqual([]);
   });
 });

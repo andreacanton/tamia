@@ -167,6 +167,68 @@ export function recentlyChecked(events: Iterable<DomainEvent>, limit: number): D
   return checks.sort(newerFirst).slice(0, limit);
 }
 
+/** A visit to a place lasts while its checks follow each other with no gap longer than this. */
+export const VISIT_GAP_MS = 2 * 60 * 60 * 1000;
+
+export interface CartRow {
+  item: Item;
+  /** Price at this place. */
+  price: PriceValue | null;
+  /** Time of the check that put the item in the cart. */
+  checkedAt: number;
+  /** The events of that check (state, quantity, route weight, `checkPlace`): putting the item back undoes exactly these. */
+  events: DomainEvent[];
+}
+
+/**
+ * The shared cart of a place, newest check first: the items whose winning check was a Store mode check
+ * (`checkAt`) at this place, still checked (the winning `item.state` event is that check's), and checked
+ * during the current visit. A visit is the run of such checks with no gap over `VISIT_GAP_MS`, ending
+ * less than `VISIT_GAP_MS` before `now`; a longer gap starts a new one. Checks by every device count, so
+ * everyone at the place sees the same cart. Its size is the route index of the next check there.
+ */
+export function cartView(state: DomainState, log: readonly DomainEvent[], placeId: string, now: number): CartRow[] {
+  const winners = new Map<string, DomainEvent>();
+  for (const e of log) {
+    if (e.entity !== "item" || (e.field !== "state" && e.field !== "checkPlace")) continue;
+    const key = `${e.entityId}\u0000${e.field}`;
+    const current = winners.get(key);
+    if (!current || newerFirst(e, current) < 0) winners.set(key, e);
+  }
+  const candidates: { item: Item; check: DomainEvent }[] = [];
+  for (const check of winners.values()) {
+    if (check.field !== "checkPlace" || check.value !== placeId) continue;
+    const item = state.items.get(check.entityId);
+    const stateEvent = winners.get(`${check.entityId}\u0000state`);
+    if (item?.state !== "catalog" || stateEvent?.at !== check.at || stateEvent.clientId !== check.clientId) continue;
+    candidates.push({ item, check });
+  }
+  candidates.sort((a, b) => newerFirst(a.check, b.check));
+  const latest = candidates[0];
+  if (!latest || now - latest.check.at > VISIT_GAP_MS) return [];
+  let start = latest.check.at;
+  for (const { check } of candidates) {
+    if (start - check.at > VISIT_GAP_MS) break;
+    start = Math.min(start, check.at);
+  }
+  // The events of one intent share its time and device, so they identify the check's batch.
+  const batchKey = (e: DomainEvent) => `${e.at}\u0000${e.clientId}`;
+  const rows: CartRow[] = [];
+  const byBatch = new Map<string, CartRow>();
+  for (const { item, check } of candidates) {
+    if (check.at < start) continue;
+    const row: CartRow = { item, price: priceAt(state, item.id, placeId), checkedAt: check.at, events: [] };
+    rows.push(row);
+    byBatch.set(batchKey(check), row);
+  }
+  for (const e of log) {
+    const row = byBatch.get(batchKey(e));
+    if (!row) continue;
+    if ((e.entity === "item" && e.entityId === row.item.id) || (e.entity === "route" && e.entityId === routeKey(row.item.id, placeId))) row.events.push(e);
+  }
+  return rows;
+}
+
 const MAX_RESULTS = 20;
 
 /** Items whose name or note contains the query, any state: name prefix first, then name, then note. */

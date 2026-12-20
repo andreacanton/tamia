@@ -1,6 +1,6 @@
 /** @jsxImportSource preact */
 import type { ElsewhereRow, Item, Place, PriceValue } from "@tamia/domain";
-import type { ButtonHTMLAttributes, LiHTMLAttributes } from "preact";
+import type { ButtonHTMLAttributes, ComponentChildren, LiHTMLAttributes } from "preact";
 import { formatThreshold, formatUnitPrice } from "../format.ts";
 import type { UndoToast } from "../use-undo-toast.ts";
 import { BookmarkIcon, CheckIcon, EyeIcon, GripIcon } from "./icons.tsx";
@@ -53,6 +53,8 @@ export interface NeededSectionProps<T extends NeededListRow> {
   onQuantityChange?(item: Item, quantity: string | null): void;
   dragRowProps?: DragRowPropsFn;
   dragHandleProps?: DragHandlePropsFn;
+  /** Shown at the end of the section, under the list (the cart in Store mode). */
+  children?: ComponentChildren;
 }
 
 /**
@@ -77,6 +79,7 @@ export function NeededSection<T extends NeededListRow>({
   onQuantityChange,
   dragRowProps,
   dragHandleProps,
+  children,
 }: NeededSectionProps<T>) {
   return (
     <section aria-labelledby="section-needed" class="list-section">
@@ -169,6 +172,7 @@ export function NeededSection<T extends NeededListRow>({
           })}
         </ul>
       )}
+      {children}
     </section>
   );
 }

@@ -189,6 +189,15 @@ test.describe("inside the radius", () => {
     await expect(page.getByRole("status")).toContainText("Spuntato: Olio di prova");
     await expect.poll(names).toEqual(order);
 
+    // A check puts the item in the shared cart; tapping it there puts it back on the list.
+    await needed.getByRole("checkbox", { name: "Spunta Burro di prova" }).click();
+    const cart = needed.locator("details.cart-box");
+    await expect(cart).toContainText("Nel carrello");
+    await expect(needed.locator("li .item-name").filter({ hasText: "Burro di prova" })).toHaveCount(0);
+    await cart.getByRole("button", { name: "Rimetti in lista Burro di prova" }).click();
+    await expect(cart).toBeHidden();
+    await expect.poll(names).toEqual(order);
+
     // The switch can go back to Home by hand.
     await modeChips(page).getByRole("button", { name: "Casa" }).click();
     await expect(page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" })).toBeVisible();

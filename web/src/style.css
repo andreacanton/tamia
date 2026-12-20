@@ -2441,3 +2441,99 @@ main.app-main {
 .price-editor input {
   font-variant-numeric: tabular-nums;
 }
+
+/* Store mode "Nel carrello": the shared cart of the current visit, under "Da comprare". */
+details.cart-box {
+  margin-top: 10px;
+  border-radius: 14px;
+  background: var(--place-bg);
+  padding: 2px 6px 6px;
+}
+summary.cart-summary {
+  list-style: none;
+  cursor: pointer;
+  min-height: 44px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--place-text);
+}
+summary.cart-summary::-webkit-details-marker {
+  display: none;
+}
+.cart-summary-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.cart-count {
+  padding: 1px 8px;
+  border-radius: 9999px;
+  background: var(--card);
+  color: var(--place-text);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.cart-chevron {
+  transition: transform 0.15s ease;
+}
+details.cart-box[open] .cart-chevron {
+  transform: rotate(180deg);
+}
+.cart-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+button.cart-row {
+  width: 100%;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--card) 55%, transparent);
+  color: var(--text-secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cart-tick {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--muted-subtle);
+  color: var(--on-accent);
+  display: grid;
+  place-items: center;
+}
+.cart-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  text-decoration: line-through;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cart-price {
+  flex: none;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.cart-hint {
+  margin: 6px 8px 2px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}

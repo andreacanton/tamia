@@ -97,6 +97,17 @@ export function CheckIcon(props: IconProps) {
   );
 }
 
+/** Shopping cart icon. */
+export function CartIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <circle cx="9" cy="20" r="1.4" />
+      <circle cx="18" cy="20" r="1.4" />
+      <path d="M2 3h3l2.6 12.2a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1L21 8H6" />
+    </StrokeIcon>
+  );
+}
+
 /** Search magnifier icon. */
 export function SearchIcon(props: IconProps) {
   return (

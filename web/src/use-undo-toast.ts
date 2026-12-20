@@ -8,8 +8,6 @@ export interface UndoToast {
   label: string;
   /** What "Annulla" undoes: exactly the events of the dispatch the toast describes. */
   events: readonly DomainEvent[];
-  /** Runs after a successful undo (Store mode takes the visit count back). */
-  onUndo?: () => void;
   /** The store's dispatch count right after that dispatch. */
   at: number;
 }
@@ -30,16 +28,16 @@ export function useUndoToast(store: Store) {
   };
 
   /** Shows the toast for `events`, the result of the dispatch just made. Nothing to undo shows nothing. */
-  function offer(label: string, events: readonly DomainEvent[], onUndo?: () => void) {
+  function offer(label: string, events: readonly DomainEvent[]) {
     clearTimeout(timer.current);
     if (events.length === 0) return setToast(null);
-    setToast({ label, events, onUndo, at: store.getState().dispatchCount });
+    setToast({ label, events, at: store.getState().dispatchCount });
     timer.current = setTimeout(() => setToast(null), TOAST_MS);
   }
 
   function undo() {
     if (!toast) return;
-    if (store.undo(toast.events).length > 0) toast.onUndo?.();
+    store.undo(toast.events);
     hide();
   }
 

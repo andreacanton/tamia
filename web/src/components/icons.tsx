@@ -97,6 +97,17 @@ export function CheckIcon(props: IconProps) {
   );
 }
 
+/** Shopping cart icon. */
+export function CartIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <circle cx="9" cy="20" r="1.4" />
+      <circle cx="18" cy="20" r="1.4" />
+      <path d="M2 3h3l2.6 12.2a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1L21 8H6" />
+    </StrokeIcon>
+  );
+}
+
 /** Search magnifier icon. */
 export function SearchIcon(props: IconProps) {
   return (
@@ -126,17 +137,6 @@ export function CrosshairIcon(props: IconProps) {
       <path d="M12 19v3" />
       <path d="M2 12h3" />
       <path d="M19 12h3" />
-    </StrokeIcon>
-  );
-}
-
-/** Folded map icon. */
-export function MapIcon(props: IconProps) {
-  return (
-    <StrokeIcon {...props}>
-      <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" />
-      <line x1="9" x2="9" y1="3" y2="18" />
-      <line x1="15" x2="15" y1="6" y2="21" />
     </StrokeIcon>
   );
 }

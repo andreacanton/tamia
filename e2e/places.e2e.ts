@@ -333,6 +333,31 @@ test.describe("place editor map", () => {
     await expect(page.getByRole("listitem").filter({ hasText: "Drogheria di prova" }).getByText("GPS · 200 m")).toBeVisible();
   });
 
+  test("a radius outside the steps shows in the list, opens on the nearest step and is saved on it", async ({ page }) => {
+    await page.route(TILES, (route) => route.fulfill({ status: 200, contentType: "image/png", body: TILE }));
+    // Seeded through the API: the editor itself can only write the four steps.
+    const id = crypto.randomUUID();
+    const at = Date.now();
+    const field = (name: string, value: unknown) => ({ id: crypto.randomUUID(), entity: "place", entityId: id, field: name, value, at, clientId: "e2e-seed" });
+    const res = await page.request.post("/api/events", {
+      data: { events: [field("name", "Ipermercato di prova"), field("position", { lat: 44.2, lon: 11.1 }), field("radius", 300), field("favorite", false)] },
+    });
+    expect(res.ok()).toBe(true);
+
+    await page.goto("/");
+    await page.getByRole("link", { name: "Luoghi" }).click();
+    const row = page.getByRole("listitem").filter({ hasText: "Ipermercato di prova" });
+    await expect(row.getByText("GPS · 300 m")).toBeVisible();
+
+    await page.getByRole("button", { name: /Ipermercato di prova/ }).click();
+    const edit = page.getByRole("dialog", { name: "Luogo Ipermercato di prova" });
+    await expect(edit.getByLabel("Raggio di rilevamento")).toHaveValue("200");
+    await expect(edit.getByText("Raggio 200 m")).toBeVisible();
+    await edit.getByRole("button", { name: "Salva" }).click();
+    await expect(edit).toBeHidden();
+    await expect(row.getByText("GPS · 200 m")).toBeVisible();
+  });
+
   test("typed coordinates move the map and stay as typed", async ({ page }) => {
     await page.route(TILES, (route) => route.fulfill({ status: 200, contentType: "image/png", body: TILE }));
     const sheet = await openNewPlace(page, "Edicola di prova");
@@ -416,9 +441,15 @@ test.describe("place editor map", () => {
     expect(tileRequests).toEqual([]);
     await page.getByRole("button", { name: "Aggiungi luogo" }).click();
     await expect.poll(() => tileRequests.length).toBeGreaterThan(0);
-    await page.getByRole("dialog", { name: "Nuovo luogo" }).getByRole("button", { name: "Annulla" }).click();
+    const editor = page.getByRole("dialog", { name: "Nuovo luogo" });
+    await editor.getByRole("button", { name: "Annulla" }).click();
+    await expect(editor).toBeHidden();
+    // Once the editor is closed no more tiles are requested.
+    const afterClose = tileRequests.length;
+    await page.waitForTimeout(500);
     await page.getByRole("link", { name: "Torna a Casa" }).click();
     await expect(page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" })).toBeVisible();
+    expect(tileRequests.length).toBe(afterClose);
   });
 });
 

@@ -1,6 +1,7 @@
 /** @jsxImportSource preact */
-import { DomainError, type DomainEvent, storeView, type Item } from "@tamia/domain";
-import { useMemo, useRef, useState } from "preact/hooks";
+import { cartView, DomainError, type CartRow, type DomainEvent, storeView, type Item } from "@tamia/domain";
+import { useMemo, useState } from "preact/hooks";
+import { CartSection } from "../components/cart-section.tsx";
 import {
   ElsewhereSection,
   FloatingUndoToast,
@@ -13,31 +14,26 @@ import { QuickPriceSheet } from "../components/quick-price-sheet.tsx";
 import { useRowDrag } from "../components/row-drag.ts";
 import { useStore, type Store } from "../store/index.ts";
 import { useUndoToast } from "../use-undo-toast.ts";
-import { nextCheckIndex, openVisit, recordCheck, undoCheck } from "../visit.ts";
 import { ItemSheet } from "./item-sheet.tsx";
 
 const message = (err: unknown) => (err instanceof DomainError ? err.message : "Operazione non riuscita.");
 
 /** Store mode: what to buy at one place, in the order of the route. */
 export function StoreMode({ store, placeId }: { store: Store; placeId: string }) {
-  const { domain } = useStore(store);
+  const { domain, log } = useStore(store);
   const place = domain.places.get(placeId);
   const view = useMemo(() => storeView(domain, placeId), [domain, placeId]);
+  // Read at render: the visit is over for good once its last check is 2 h old, and any change renders again.
+  const cart = useMemo(() => cartView(domain, log, placeId, Date.now()), [domain, log, placeId]);
 
   const [error, setError] = useState<string | null>(null);
   const { toast, offer, undo } = useUndoToast(store);
   const [sheet, setSheet] = useState<{ kind: "detail" | "price"; itemId: string } | null>(null);
-  const openedFor = useRef<string | null>(null);
-  if (openedFor.current !== placeId) {
-    openedFor.current = placeId;
-    openVisit(placeId);
-  }
-
-  function run(action: () => DomainEvent[], undoLabel?: string, onUndo?: () => void) {
+  function run(action: () => DomainEvent[], undoLabel?: string) {
     try {
       const events = action();
       setError(null);
-      if (undoLabel) offer(undoLabel, events, onUndo);
+      if (undoLabel) offer(undoLabel, events);
       return events;
     } catch (err) {
       setError(message(err));
@@ -45,14 +41,15 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
     }
   }
 
-  const checkHere = (item: Item) => {
-    const events = run(
-      () => store.dispatch({ type: "checkAt", itemId: item.id, placeId, index: nextCheckIndex(placeId) }),
-      `Spuntato: ${item.name}`,
-      () => undoCheck(placeId),
-    );
-    if (events.length > 0) recordCheck(placeId);
-  };
+  // The route learns the order of a visit: the index of a check is the size of the cart before it.
+  const checkHere = (item: Item) =>
+    run(() => {
+      const current = store.getState();
+      const index = cartView(current.domain, current.log, placeId, Date.now()).length;
+      return store.dispatch({ type: "checkAt", itemId: item.id, placeId, index });
+    }, `Spuntato: ${item.name}`);
+
+  const putBack = (row: CartRow) => run(() => store.undo(row.events));
 
   const checkPlain = (item: Item) => run(() => store.dispatch({ type: "check", itemId: item.id }), `Spuntato: ${item.name}`);
 
@@ -85,7 +82,9 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
       }
       dragRowProps={drag.rowProps}
       dragHandleProps={drag.handleProps}
-    />
+    >
+      <CartSection rows={cart} onPutBack={putBack} />
+    </NeededSection>
   );
   const watchlistEl = (
     <WatchlistSection

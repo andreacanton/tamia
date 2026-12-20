@@ -293,6 +293,7 @@ function PlaceSheet({ store, place, onClose }: { store: Store; place?: Place; on
                 max={RADIUS_STEPS[RADIUS_STEPS.length - 1]}
                 step={RADIUS_STEPS[1] - RADIUS_STEPS[0]}
                 value={radius}
+                aria-valuetext={`${radius} m`}
                 onInput={(e) => setRadius(nearestRadiusStep(Number(e.currentTarget.value)))}
               />
               <div class="place-radius-ticks" aria-hidden="true">

@@ -22,6 +22,7 @@ function makeItem(overrides: Partial<Item> = {}): Item {
     threshold: null,
     boughtAt: null,
     reminderOrder: null,
+    checkPlace: null,
     ...overrides,
   };
 }

@@ -32,13 +32,19 @@ function StrokeIcon({
   );
 }
 
-/** Brand leaf icon. */
-export function LeafIcon(props: IconProps) {
+/** Brand mark: a square meander with a gold centre, on its own 120px grid. Colours come from `.brand-mark`. */
+export function BrandMark({ size = 24 }: { size?: number }) {
   return (
-    <StrokeIcon {...props} strokeWidth={2.2}>
-      <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
-      <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
-    </StrokeIcon>
+    <svg width={size} height={size} viewBox="0 0 120 120" class="brand-mark" aria-hidden="true">
+      <path
+        d="M20 100V20H100V100H40V40H80V80H60"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="10"
+        stroke-linecap="square"
+      />
+      <rect x="55" y="55" width="10" height="10" />
+    </svg>
   );
 }
 

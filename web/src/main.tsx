@@ -19,6 +19,7 @@ import {
   useStore,
   type Store,
 } from "./store/index.ts";
+import "./tokens.css";
 import "./style.css";
 
 interface Me {

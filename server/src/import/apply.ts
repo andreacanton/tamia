@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { parseEntry, plan, project, validateEvent, type DomainEvent, type Intent, type PlaceKind } from "@tamia/domain";
+import { parseEntry, plan, project, validateEvent, type DomainEvent, type Intent } from "@tamia/domain";
 import { allEvents, appendEvents } from "../db/events.ts";
 import { upsertUser } from "../db/users.ts";
 import type { Review } from "./review.ts";
@@ -50,13 +50,11 @@ export function applyReview(db: Database, review: Review, opts: { author: string
     }
   }
 
-  // Stores only used as the place of a reminder are not shops.
-  const storeNames = new Set(review.entries.flatMap((e) => e.prices.map((p) => p.store).filter((s): s is string => !!s)).map(normalize));
-  const placeId = (name: string, kind: PlaceKind): string => {
+  const placeId = (name: string): string => {
     const key = normalize(name);
     const found = [...state.places.values()].find((p) => normalize(p.name) === key);
     if (found) return found.id;
-    const out = run({ type: "addPlace", name, kind });
+    const out = run({ type: "addPlace", name });
     counts.places++;
     return out[0]!.entityId;
   };
@@ -73,7 +71,7 @@ export function applyReview(db: Database, review: Review, opts: { author: string
     const item = [...state.items.values()].find((i) => normalize(i.name) === key);
     if (!item) throw new Error(`entry ${index}: could not find the item "${e.name}" after adding it`);
     if (!before.has(item.id)) counts.items++;
-    const place = e.place ? placeId(e.place, e.state === "reminder" && !storeNames.has(normalize(e.place)) ? "other" : "store") : null;
+    const place = e.place ? placeId(e.place) : null;
     // An entry with no place leaves the preferred place alone: the first priced place becomes
     // the preferred one, and an existing item tied to places can never lose it.
     run({
@@ -89,7 +87,7 @@ export function applyReview(db: Database, review: Review, opts: { author: string
       run({
         type: "setPrice",
         itemId: item.id,
-        placeId: placeId(p.store, "store"),
+        placeId: placeId(p.store),
         amountCents: p.cents,
         quantity: 1,
         quantityUnit: e.unit,

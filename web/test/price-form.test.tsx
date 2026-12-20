@@ -23,7 +23,7 @@ function setup() {
 
 const priceOf = (store: Store, itemId: string, placeId: string) => store.getState().domain.prices.get(`${itemId}|${placeId}`);
 const addPlace = (store: Store, name: string) => {
-  store.dispatch({ type: "addPlace", name, kind: "store", position: null });
+  store.dispatch({ type: "addPlace", name, position: null });
   return [...store.getState().domain.places.values()].find((p) => p.name === name)!;
 };
 

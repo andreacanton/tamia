@@ -83,7 +83,6 @@ export class DomainState {
         ? {
             id,
             name: f.name,
-            kind: (f.kind as Place["kind"]) ?? "store",
             position: (f.position as Place["position"]) ?? null,
             radius: (f.radius as number) ?? DEFAULT_RADIUS_M,
             favorite: (f.favorite as boolean) ?? false,

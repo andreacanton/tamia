@@ -3,12 +3,11 @@ import { comparePlaces, recentlyChecked } from "@tamia/domain";
 import { render } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { AppHeader } from "./components/app-header.tsx";
-import { ChevronLeftIcon } from "./components/icons.tsx";
 import { RECENT_LIMIT, RecentlyCheckedSheet } from "./components/recently-checked-sheet.tsx";
 import { useMode } from "./mode.ts";
 import { registerServiceWorker } from "./pwa.ts";
 import { Home } from "./screens/home.tsx";
-import { Places } from "./screens/places.tsx";
+import { Places, PlacesHeader, alphabeticalPlaces, type PlaceEditing } from "./screens/places.tsx";
 import { StoreMode } from "./screens/store-mode.tsx";
 import {
   createHttpTransport,
@@ -81,8 +80,13 @@ function App() {
   const [me, setMe] = useState<Me | null>(null);
   const [update, setUpdate] = useState<(() => void) | null>(null);
   const [recentOpen, setRecentOpen] = useState(false);
+  const [placeEditing, setPlaceEditing] = useState<PlaceEditing>(null);
+  useEffect(() => {
+    if (!onPlaces) setPlaceEditing(null);
+  }, [onPlaces]);
 
   const places = useMemo(() => [...domain.places.values()].sort(comparePlaces), [domain]);
+  const placesByName = useMemo(() => alphabeticalPlaces(domain.places.values()), [domain]);
   const recentCount = useMemo(() => recentlyChecked(log, RECENT_LIMIT).length, [log]);
 
   useEffect(() => registerServiceWorker((apply) => setUpdate(() => apply)), []);
@@ -98,12 +102,7 @@ function App() {
   return (
     <div class="app-shell">
       {onPlaces ? (
-        <nav class="places-nav">
-          <a href="#/" class="places-btn" aria-label="Indietro">
-            <ChevronLeftIcon size={18} />
-            <span>Indietro</span>
-          </a>
-        </nav>
+        <PlacesHeader places={placesByName} onAdd={() => setPlaceEditing("new")} />
       ) : (
         <AppHeader
           mode={mode}
@@ -133,7 +132,9 @@ function App() {
             </button>
           </p>
         ) : null}
-        {onPlaces ? <Places store={store} /> : mode === "home" ? <Home store={store} /> : <StoreMode key={mode.placeId} store={store} placeId={mode.placeId} />}
+        {onPlaces ? (
+          <Places store={store} editing={placeEditing} onEditing={setPlaceEditing} />
+        ) : mode === "home" ? <Home store={store} /> : <StoreMode key={mode.placeId} store={store} placeId={mode.placeId} />}
       </main>
 
       <RecentlyCheckedSheet store={store} open={recentOpen} onClose={() => setRecentOpen(false)} />

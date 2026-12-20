@@ -9,7 +9,7 @@ test("add, check, undo, check again and restore from recently checked", async ({
 
   await openRecent.click();
   await expect(recent.getByText("Nessun articolo spuntato di recente.")).toBeVisible();
-  await recent.getByRole("button", { name: "Chiudi", exact: true }).click();
+  await recent.getByRole("button", { name: "Chiudi" }).click();
 
   await quickAdd.fill("Latte di prova");
   await quickAdd.press("Enter");
@@ -19,20 +19,20 @@ test("add, check, undo, check again and restore from recently checked", async ({
   await expect(needed.getByText("Latte di prova")).toBeHidden();
   await openRecent.click();
   await expect(recent.getByText("Latte di prova")).toBeVisible();
-  await recent.getByRole("button", { name: "Chiudi", exact: true }).click();
+  await recent.getByRole("button", { name: "Chiudi" }).click();
 
-  await page.getByRole("status").getByRole("button", { name: "Annulla", exact: true }).click();
+  await page.getByRole("status").getByRole("button", { name: "Annulla" }).click();
   await expect(needed.getByText("Latte di prova")).toBeVisible();
   await openRecent.click();
   await expect(recent.getByText("Latte di prova")).toBeHidden();
   await expect(recent.getByText("Nessun articolo spuntato di recente.")).toBeVisible();
-  await recent.getByRole("button", { name: "Chiudi", exact: true }).click();
+  await recent.getByRole("button", { name: "Chiudi" }).click();
 
   await needed.getByRole("checkbox", { name: "Spunta Latte di prova" }).click();
   await expect(needed.getByText("Latte di prova")).toBeHidden();
 
   await openRecent.click();
-  await recent.getByRole("button", { name: "Rimetti Latte di prova com'era", exact: true }).click();
+  await recent.getByRole("button", { name: "Rimetti Latte di prova com'era" }).click();
   await expect(needed.getByText("Latte di prova")).toBeVisible();
 
   // The state survives a reload: it is on the server, not only in this page.
@@ -54,7 +54,7 @@ test("item sheet details: edit quantity persists and Archivia moves item to cata
   await needed.getByRole("button", { name: "Yogurt di prova", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: /Articolo Yogurt di prova/ });
   await sheet.getByRole("textbox", { name: "Quantità", exact: true }).fill("4 vasetti");
-  await sheet.getByRole("button", { name: "Salva modifiche", exact: true }).click();
+  await sheet.getByRole("button", { name: "Salva modifiche" }).click();
   await expect(sheet).toBeHidden();
 
   await page.reload();
@@ -62,12 +62,12 @@ test("item sheet details: edit quantity persists and Archivia moves item to cata
   await expect(sheet.getByRole("textbox", { name: "Quantità", exact: true })).toHaveValue("4 vasetti");
 
   // Archivia moves the item to catalog and offers an undo toast.
-  await sheet.getByRole("button", { name: "Archivia", exact: true }).click();
+  await sheet.getByRole("button", { name: "Archivia" }).click();
   await expect(sheet).toBeHidden();
   await expect(needed.getByText("Yogurt di prova")).toBeHidden();
   const toast = page.getByRole("status");
   await expect(toast).toContainText("Yogurt di prova");
-  await toast.getByRole("button", { name: "Annulla", exact: true }).click();
+  await toast.getByRole("button", { name: "Annulla" }).click();
   await expect(needed.getByText("Yogurt di prova")).toBeVisible();
 
   // When an open item moves to catalog, Archivia becomes disabled.
@@ -108,12 +108,12 @@ test("mobile viewport 390x844 keeps full-width header rows and scrollable chips 
 
   await page.getByRole("link", { name: "Luoghi" }).click();
   for (const name of ["Al", "Bottega Alfa", "Mercato Beta", "Negozio Gamma", "Emporio Delta"]) {
-    await page.getByRole("button", { name: "Aggiungi luogo", exact: true }).click();
+    await page.getByRole("button", { name: "Aggiungi luogo" }).click();
     const place = page.getByRole("dialog", { name: "Nuovo luogo" });
     await place.getByLabel("Nome").fill(name);
-    await place.getByRole("button", { name: "Salva", exact: true }).click();
+    await place.getByRole("button", { name: "Salva" }).click();
   }
-  await page.getByRole("link", { name: "Indietro" }).click();
+  await page.getByRole("link", { name: "Torna a Casa" }).click();
 
   const headerTopBox = (await page.locator(".header-top").boundingBox())!;
   expect(headerTopBox.width).toBe(390);
@@ -137,11 +137,11 @@ test("mobile viewport 390x844 pins header during Home and Store scroll and lets 
   await page.goto("/");
 
   await page.getByRole("link", { name: "Luoghi" }).click();
-  await page.getByRole("button", { name: "Aggiungi luogo", exact: true }).click();
+  await page.getByRole("button", { name: "Aggiungi luogo" }).click();
   const place = page.getByRole("dialog", { name: "Nuovo luogo" });
   await place.getByLabel("Nome").fill("Store A");
-  await place.getByRole("button", { name: "Salva", exact: true }).click();
-  await page.getByRole("link", { name: "Indietro" }).click();
+  await place.getByRole("button", { name: "Salva" }).click();
+  await page.getByRole("link", { name: "Torna a Casa" }).click();
 
   const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" });
   const needed = page.getByRole("region", { name: /Da comprare/ });
@@ -163,7 +163,7 @@ test("mobile viewport 390x844 pins header during Home and Store scroll and lets 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 
   // Header controls stay clickable while scrolled and the opened bottom sheet overlays the sticky header.
-  await page.getByRole("button", { name: "Spuntati di recente", exact: true }).click();
+  await page.getByRole("button", { name: "Spuntati di recente" }).click();
   const recent = page.getByRole("dialog", { name: "Spuntati di recente" });
   await expect(recent).toBeVisible();
   const topHitOverlaysHeader = await page.evaluate(() => {
@@ -174,7 +174,7 @@ test("mobile viewport 390x844 pins header during Home and Store scroll and lets 
     return hit !== null && !h.contains(hit) && Boolean(hit.closest(".sheet-backdrop"));
   });
   expect(topHitOverlaysHeader).toBe(true);
-  await recent.getByRole("button", { name: "Chiudi", exact: true }).click();
+  await recent.getByRole("button", { name: "Chiudi" }).click();
   await expect(recent).toBeHidden();
 
   // Switch to Store mode from the sticky header and verify full header including banner stays pinned.
@@ -203,17 +203,17 @@ test.describe("reminders order", () => {
   test("drag a reminder, undo it, and Store mode follows the same order without handles", async ({ page }) => {
     await page.goto("/");
     const modeChips = page.getByRole("group", { name: "Modalità e luoghi" });
-    await modeChips.getByRole("button", { name: "Casa", exact: true }).click();
+    await modeChips.getByRole("button", { name: "Casa" }).click();
 
     await page.getByRole("link", { name: "Luoghi" }).click();
-    await page.getByRole("button", { name: "Aggiungi luogo", exact: true }).click();
+    await page.getByRole("button", { name: "Aggiungi luogo" }).click();
     const place = page.getByRole("dialog", { name: "Nuovo luogo" });
     await place.getByLabel("Nome").fill("Store R di prova");
     await place.getByLabel("Latitudine").fill("40");
     await place.getByLabel("Longitudine").fill("5");
-    await place.getByLabel("Raggio (metri)").fill("150");
-    await place.getByRole("button", { name: "Salva", exact: true }).click();
-    await page.getByRole("link", { name: "Indietro" }).click();
+    await place.getByLabel("Raggio di rilevamento").fill("150");
+    await place.getByRole("button", { name: "Salva" }).click();
+    await page.getByRole("link", { name: "Torna a Casa" }).click();
 
     const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" });
     for (const name of ["Ricordo A di prova", "Ricordo B di prova", "Ricordo C di prova"]) {
@@ -221,14 +221,14 @@ test.describe("reminders order", () => {
       await quickAdd.press("Enter");
       await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name, exact: true }).click();
       const sheet = page.getByRole("dialog", { name: new RegExp(`Articolo ${name}`) });
-      await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Promemoria", exact: true }).click();
+      await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Promemoria" }).click();
       // The first place added becomes the preferred one, where the reminder shows.
       await sheet.getByRole("tab", { name: /Luoghi/ }).click();
-      await sheet.getByRole("button", { name: "+ Aggiungi luogo", exact: true }).click();
+      await sheet.getByRole("button", { name: "+ Aggiungi luogo" }).click();
       const add = sheet.getByRole("group", { name: "Aggiungi luogo" });
       await add.locator('select[name="new-place"]').selectOption({ label: "Store R di prova" });
       await add.getByRole("button", { name: "Aggiungi", exact: true }).click();
-      await sheet.getByRole("button", { name: "Salva modifiche", exact: true }).click();
+      await sheet.getByRole("button", { name: "Salva modifiche" }).click();
     }
 
     const reminders = page.getByRole("region", { name: /Promemoria/ });
@@ -248,7 +248,7 @@ test.describe("reminders order", () => {
     await expect.poll(names).toEqual(moved);
     await expect(page.getByRole("status")).toContainText("Spostato: Ricordo A di prova");
 
-    await page.getByRole("status").getByRole("button", { name: "Annulla", exact: true }).click();
+    await page.getByRole("status").getByRole("button", { name: "Annulla" }).click();
     await expect.poll(names).toEqual(initial);
 
     // Move again, then check Store mode shows the same order and no handle.

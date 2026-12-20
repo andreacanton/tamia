@@ -20,8 +20,8 @@ describe("quickAddMatches", () => {
     const store = createStore({ clientId: "c1", transport: noopTransport, persistence: createMemoryPersistence() });
     await store.start();
 
-    store.dispatch({ type: "addPlace", name: "Supermercato Nord", kind: "store", radius: 100 });
-    store.dispatch({ type: "addPlace", name: "Bottega Centro", kind: "store", radius: 100 });
+    store.dispatch({ type: "addPlace", name: "Supermercato Nord", radius: 100 });
+    store.dispatch({ type: "addPlace", name: "Bottega Centro", radius: 100 });
     const places = [...store.getState().domain.places.values()];
     const north = places.find((p) => p.name === "Supermercato Nord")!;
     const center = places.find((p) => p.name === "Bottega Centro")!;
@@ -51,7 +51,7 @@ describe("QuickAddPopover", () => {
     const store = createStore({ clientId: "c1", transport: noopTransport, persistence: createMemoryPersistence() });
     await store.start();
 
-    store.dispatch({ type: "addPlace", name: "Mercato Sud", kind: "store", radius: 100 });
+    store.dispatch({ type: "addPlace", name: "Mercato Sud", radius: 100 });
     const place = [...store.getState().domain.places.values()][0]!;
 
     store.dispatch({ type: "add", text: "Pane integrale" });

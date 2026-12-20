@@ -131,6 +131,7 @@ export function storeView(state: DomainState, placeId: string): StoreView {
       .filter((i) => !isHere(i))
       .map((item) => ({ item, place: suggestedPlace(state, item.id) })),
     watchlist: itemsIn(state, "watchlist")
+      .filter(isHere)
       .map((item) => {
         const row = priced(item);
         return { ...row, belowThreshold: row.price !== null && item.threshold !== null && row.price.cents <= item.threshold };

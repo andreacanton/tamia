@@ -71,7 +71,6 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
   const sheetItem = sheet ? domain.items.get(sheet.itemId) : undefined;
   const openItem = (itemId: string) => setSheet({ kind: "detail", itemId });
   const openPrice = (item: Item) => setSheet({ kind: "price", itemId: item.id });
-  const isStore = place.kind === "store";
 
   const neededEl = (
     <NeededSection
@@ -101,7 +100,6 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
     <RemindersSection
       rows={view.reminders}
       storeMode
-      emptyMessage={!isStore ? "Nessun promemoria per questo luogo." : undefined}
       onCheck={(r) => checkPlain(r.item)}
       onOpen={openItem}
     />
@@ -117,19 +115,9 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
       ) : null}
 
       <div class="sections-stack">
-        {isStore ? (
-          <>
-            {neededEl}
-            {watchlistEl}
-            {remindersEl}
-          </>
-        ) : (
-          <>
-            {remindersEl}
-            {view.needed.length > 0 ? neededEl : null}
-            {view.watchlist.length > 0 ? watchlistEl : null}
-          </>
-        )}
+        {neededEl}
+        {watchlistEl}
+        {remindersEl}
         <ElsewhereSection rows={view.elsewhere} />
       </div>
 

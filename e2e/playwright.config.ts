@@ -18,6 +18,9 @@ export default defineConfig({
     trace: "retain-on-failure",
     // Stands in for the identity `tailscale serve` adds; a test context can override it.
     extraHTTPHeaders: { "Tailscale-User-Login": "alice@example.com" },
+    // The place editor shows the map inline: no test may reach the real OpenStreetMap tile server.
+    // Tests that need tiles fulfil them with page.route, which runs before name resolution.
+    launchOptions: { args: ["--host-resolver-rules=MAP tile.openstreetmap.org ~NOTFOUND"] },
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
 });

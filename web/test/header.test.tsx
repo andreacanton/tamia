@@ -21,20 +21,20 @@ describe("syncPillState", () => {
 });
 
 describe("storeBannerText", () => {
-  const storePlace: Place = { id: "p1", name: "Supermercato Nord", kind: "store", radius: 120, position: null, favorite: false };
-  const otherPlace: Place = { id: "p2", name: "Farmacia Centro", kind: "other", radius: 100, position: null, favorite: false };
+  const storePlace: Place = { id: "p1", name: "Supermercato Nord", radius: 120, position: null, favorite: false };
+  const pharmacy: Place = { id: "p2", name: "Farmacia Centro", radius: 100, position: null, favorite: false };
 
-  test("formats store and non-store place context banner copy", () => {
+  test("formats the same banner copy for every place", () => {
     expect(storeBannerText(storePlace, false)).toBe("Modalità Negozio · Supermercato Nord · Ordine percorso");
     expect(storeBannerText(storePlace, true)).toBe("Modalità Negozio · Supermercato Nord (GPS) · Ordine percorso");
-    expect(storeBannerText(otherPlace, false)).toBe("Farmacia Centro · Promemoria del luogo");
+    expect(storeBannerText(pharmacy, false)).toBe("Modalità Negozio · Farmacia Centro · Ordine percorso");
   });
 });
 
 describe("AppHeader", () => {
   const places: Place[] = [
-    { id: "p1", name: "Bottega Alfa", kind: "store", radius: 100, position: null, favorite: false },
-    { id: "p2", name: "Mercato Beta", kind: "store", radius: 150, position: null, favorite: false },
+    { id: "p1", name: "Bottega Alfa", radius: 100, position: null, favorite: false },
+    { id: "p2", name: "Mercato Beta", radius: 150, position: null, favorite: false },
   ];
 
   test("renders brand, sync pill, history badge, Luoghi link, mode chips, and hides banner in home mode", () => {

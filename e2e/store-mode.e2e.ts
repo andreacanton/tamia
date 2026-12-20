@@ -9,10 +9,10 @@ async function addPlace(page: Page, name: string, lat: number, lon: number) {
   await sheet.getByLabel("Nome").fill(name);
   await sheet.getByLabel("Latitudine").fill(String(lat));
   await sheet.getByLabel("Longitudine").fill(String(lon));
-  await sheet.getByLabel("Raggio (metri)").fill("150");
+  await sheet.getByLabel("Raggio di rilevamento").fill("150");
   await sheet.getByRole("button", { name: "Salva" }).click();
   await expect(page.getByRole("button", { name })).toBeVisible();
-  await page.getByRole("link", { name: "Indietro" }).click();
+  await page.getByRole("link", { name: "Torna a Casa" }).click();
 }
 
 async function addItem(page: Page, text: string) {
@@ -188,6 +188,12 @@ test.describe("inside the radius", () => {
     await watch.getByRole("listitem").filter({ hasText: "Olio di prova" }).getByRole("checkbox").click();
     await expect(page.getByRole("status")).toContainText("Spuntato: Olio di prova");
     await expect.poll(names).toEqual(order);
+
+    // Every place filters the watchlist like Needed: Olio is linked to Store G only, Aceto to no place.
+    await modeChips(page).getByRole("button", { name: "Store H di prova" }).click();
+    await expect(watch.getByRole("listitem").filter({ hasText: "Aceto di prova" })).toBeVisible();
+    await expect(watch.getByRole("listitem").filter({ hasText: "Olio di prova" })).toHaveCount(0);
+    await expect(reminders.getByText("Ricordo H di prova")).toBeVisible();
 
     // The switch can go back to Home by hand.
     await modeChips(page).getByRole("button", { name: "Casa" }).click();

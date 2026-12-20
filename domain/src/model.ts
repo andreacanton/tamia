@@ -12,9 +12,6 @@ export const UNITS = ["kg", "l", "piece"] as const;
 /** Unit an item is priced in: €/kg, €/l or €/piece. */
 export type Unit = (typeof UNITS)[number];
 
-export const PLACE_KINDS = ["store", "other"] as const;
-export type PlaceKind = (typeof PLACE_KINDS)[number];
-
 export interface Position {
   lat: number;
   lon: number;
@@ -50,7 +47,6 @@ export interface ItemFields {
 
 export interface PlaceFields {
   name: string;
-  kind: PlaceKind;
   /** Null for places with no coordinates: they are never detected by GPS, only chosen by hand. */
   position: Position | null;
   /** Detection radius in metres. */
@@ -86,6 +82,15 @@ export type Entity = keyof EntityFields;
 export const ENTITIES = ["item", "place", "price", "route", "availability"] as const satisfies readonly Entity[];
 
 export const DEFAULT_RADIUS_M = 100;
+/** Radii offered by the place editor, in metres. Validation still accepts any radius from 10 to 5000. */
+export const RADIUS_STEPS = [50, 100, 150, 200] as const;
+
+/** The step closest to `radius`; a radius halfway between two steps goes to the smaller one. */
+export function nearestRadiusStep(radius: number): number {
+  let best: number = RADIUS_STEPS[0];
+  for (const step of RADIUS_STEPS) if (Math.abs(step - radius) < Math.abs(best - radius)) best = step;
+  return best;
+}
 
 export const priceKey = (itemId: string, placeId: string) => `${itemId}|${placeId}`;
 export const routeKey = priceKey;
@@ -148,7 +153,6 @@ const FIELD_CHECKS: { [E in Entity]: { [F in keyof EntityFields[E]]: (v: unknown
   },
   place: {
     name: (v) => isText(v, 1),
-    kind: oneOf(PLACE_KINDS),
     position: nullable(isPosition),
     radius: (v) => Number.isInteger(v) && (v as number) >= 10 && (v as number) <= 5000,
     favorite: (v) => typeof v === "boolean",
@@ -164,10 +168,11 @@ export const ITEM_FIELDS = Object.keys(FIELD_CHECKS.item) as (keyof ItemFields)[
 /**
  * Fields that are no longer part of an entity but still pass validation, so the log keeps its
  * history and a phone running an older version can still sync. The projection ignores them.
- * `item.brand` moved into the note.
+ * `item.brand` moved into the note; `place.kind` (store or other) was dropped: every place works the same way.
  */
 const LEGACY_FIELD_CHECKS: { [E in Entity]?: Record<string, (v: unknown) => boolean> } = {
   item: { brand: nullable((v) => isText(v, 1)) },
+  place: { kind: oneOf(["store", "other"]) },
 };
 
 /**

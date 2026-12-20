@@ -73,6 +73,14 @@
   --toast-text: #ffffff;
   --toast-icon: #e0a83b;
 
+  /* Map overlays sit on OpenStreetMap tiles, which stay light: the dark theme keeps these values. */
+  --map-ink: #0f2840;
+  --map-overlay: rgba(255, 255, 255, 0.92);
+  --map-overlay-text: #1e4e79;
+  --map-radius-border: #1e4e79;
+  --map-radius-fill: rgba(30, 78, 121, 0.14);
+  --map-shadow: 0 1px 4px rgba(15, 40, 64, 0.2);
+
   --backdrop: rgba(15, 40, 64, 0.45);
   --shadow-lg: 0 16px 40px rgba(15, 40, 64, 0.14);
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235b6676' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");

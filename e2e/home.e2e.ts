@@ -113,7 +113,7 @@ test("mobile viewport 390x844 keeps full-width header rows and scrollable chips 
     await place.getByLabel("Nome").fill(name);
     await place.getByRole("button", { name: "Salva" }).click();
   }
-  await page.getByRole("link", { name: "Indietro" }).click();
+  await page.getByRole("link", { name: "Torna a Casa" }).click();
 
   const headerTopBox = (await page.locator(".header-top").boundingBox())!;
   expect(headerTopBox.width).toBe(390);
@@ -141,7 +141,7 @@ test("mobile viewport 390x844 pins header during Home and Store scroll and lets 
   const place = page.getByRole("dialog", { name: "Nuovo luogo" });
   await place.getByLabel("Nome").fill("Store A");
   await place.getByRole("button", { name: "Salva" }).click();
-  await page.getByRole("link", { name: "Indietro" }).click();
+  await page.getByRole("link", { name: "Torna a Casa" }).click();
 
   const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" });
   const needed = page.getByRole("region", { name: /Da comprare/ });
@@ -211,9 +211,9 @@ test.describe("reminders order", () => {
     await place.getByLabel("Nome").fill("Store R di prova");
     await place.getByLabel("Latitudine").fill("40");
     await place.getByLabel("Longitudine").fill("5");
-    await place.getByLabel("Raggio (metri)").fill("150");
+    await place.getByLabel("Raggio di rilevamento").fill("150");
     await place.getByRole("button", { name: "Salva" }).click();
-    await page.getByRole("link", { name: "Indietro" }).click();
+    await page.getByRole("link", { name: "Torna a Casa" }).click();
 
     const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" });
     for (const name of ["Ricordo A di prova", "Ricordo B di prova", "Ricordo C di prova"]) {

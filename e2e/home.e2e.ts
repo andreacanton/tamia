@@ -53,13 +53,13 @@ test("item sheet details: edit quantity persists and Archivia moves item to cata
   await quickAdd.press("Enter");
   await needed.getByRole("button", { name: "Yogurt di prova" }).click();
   const sheet = page.getByRole("dialog", { name: /Articolo Yogurt di prova/ });
-  await sheet.getByLabel("Quantità").fill("4 vasetti");
+  await sheet.getByRole("textbox", { name: "Quantità", exact: true }).fill("4 vasetti");
   await sheet.getByRole("button", { name: "Salva modifiche" }).click();
   await expect(sheet).toBeHidden();
 
   await page.reload();
   await needed.getByRole("button", { name: "Yogurt di prova" }).click();
-  await expect(sheet.getByLabel("Quantità")).toHaveValue("4 vasetti");
+  await expect(sheet.getByRole("textbox", { name: "Quantità", exact: true })).toHaveValue("4 vasetti");
 
   // Archivia moves the item to catalog and offers an undo toast.
   await sheet.getByRole("button", { name: "Archivia" }).click();

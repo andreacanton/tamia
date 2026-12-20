@@ -7,3 +7,4 @@ export * from "./price.ts";
 export * from "./entry.ts";
 export * from "./geo.ts";
 export * from "./text.ts";
+export * from "./quantity.ts";

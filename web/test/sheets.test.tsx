@@ -2,9 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { MAX_TEXT, priceKey } from "@tamia/domain";
 import { createMemoryPersistence, createStore, type Transport } from "../src/store/index.ts";
 import {
+  QuantityField,
   archiveItem,
   saveItemDetails,
 } from "../src/screens/item-sheet.tsx";
+import { collectNodes } from "./vnode.ts";
 
 const noopTransport: Transport = {
   push: async () => {},
@@ -135,5 +137,33 @@ describe("ItemSheet", () => {
     expect(succeeded.ok).toBe(true);
     expect(store.getState().domain.items.get(itemId)!.unit).toBe("kg");
     expect(store.getState().domain.prices.get(priceKey(itemId, placeId))).toBeUndefined();
+  });
+
+  test("QuantityField steps the draft count and disables − and + on free text", () => {
+    const field = (value: string) => {
+      const changes: string[] = [];
+      const nodes = collectNodes(QuantityField({ value, onChange: (next) => changes.push(next) }));
+      const btn = (label: string) => nodes.find((n) => n.type === "button" && n.props["aria-label"] === label)!;
+      const input = nodes.find((n) => n.type === "input")!;
+      return { changes, input, dec: btn("Diminuisci quantità"), inc: btn("Aumenta quantità") };
+    };
+    const click = (n: { props: Record<string, unknown> }) => (n.props.onClick as () => void)();
+
+    const empty = field("");
+    expect(empty.dec.props.disabled).toBe(true);
+    click(empty.inc);
+    expect(empty.changes).toEqual(["2"]);
+
+    const two = field("x2");
+    expect(two.input.props.value).toBe("x2");
+    click(two.dec);
+    click(two.inc);
+    expect(two.changes).toEqual(["", "3"]);
+
+    const text = field("500 g");
+    expect(text.dec.props.disabled).toBe(true);
+    expect(text.inc.props.disabled).toBe(true);
+    (text.input.props.onInput as (e: unknown) => void)({ currentTarget: { value: "600 g" } });
+    expect(text.changes).toEqual(["600 g"]);
   });
 });

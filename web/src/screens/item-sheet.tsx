@@ -24,7 +24,7 @@ import {
   usePriceForm,
   type PriceFormState,
 } from "../components/price-form.tsx";
-import { centsToInput, formatDay, formatUnitPrice, inputToCents, unitLabel } from "../format.ts";
+import { centsToInput, formatDay, formatUnitPrice, inputToCents, stepQuantity, unitLabel } from "../format.ts";
 import { useStore, type Store } from "../store/index.ts";
 
 const SEGMENT_LABELS: Record<ItemState, string> = {
@@ -249,19 +249,13 @@ export function ItemSheet({ store, item, onClose, onStateChanged }: ItemSheetPro
                 </label>
               </div>
 
-              <label class="sheet-field">
-                <span class="sheet-field-label">Quantità</span>
-                <input
-                  name="quantity"
-                  placeholder="es. 2, 500g"
-                  maxLength={MAX_TEXT}
-                  value={quantity}
-                  onInput={(e) => {
-                    setQuantity(e.currentTarget.value);
-                    if (detailError) setDetailError(null);
-                  }}
-                />
-              </label>
+              <QuantityField
+                value={quantity}
+                onChange={(next) => {
+                  setQuantity(next);
+                  if (detailError) setDetailError(null);
+                }}
+              />
 
               <label class="sheet-field">
                 <span class="sheet-field-label">Nota</span>
@@ -300,6 +294,52 @@ export function ItemSheet({ store, item, onClose, onStateChanged }: ItemSheetPro
           </button>
         </div>
       </section>
+    </div>
+  );
+}
+
+/**
+ * Quantity in the sheet: − and + step a count ("2", "x2", empty = 1) by one; on other text
+ * ("500 g") they are disabled and the text is edited in the field between them. Only the draft changes.
+ */
+export function QuantityField({ value, onChange }: { value: string; onChange(next: string): void }) {
+  const draft = value.trim() === "" ? null : value;
+  const down = stepQuantity(draft, -1);
+  const up = stepQuantity(draft, 1);
+  return (
+    <div class="sheet-field">
+      <label class="sheet-field-label" for="item-quantity">
+        Quantità
+      </label>
+      <div class="qty-field">
+        <button
+          type="button"
+          class="qty-field-btn"
+          aria-label="Diminuisci quantità"
+          disabled={down === undefined}
+          onClick={() => down !== undefined && onChange(down ?? "")}
+        >
+          −
+        </button>
+        <input
+          id="item-quantity"
+          name="quantity"
+          class="qty-field-input"
+          placeholder="1"
+          maxLength={MAX_TEXT}
+          value={value}
+          onInput={(e) => onChange(e.currentTarget.value)}
+        />
+        <button
+          type="button"
+          class="qty-field-btn"
+          aria-label="Aumenta quantità"
+          disabled={up === undefined}
+          onClick={() => up !== undefined && onChange(up ?? "")}
+        >
+          +
+        </button>
+      </div>
     </div>
   );
 }

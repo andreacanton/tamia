@@ -65,6 +65,10 @@ Issues, pull requests, commits and tests never contain the real Keep note: no re
 
 Unattended deployment on a Linux host uses a systemd user timer that runs `scripts/update.sh` every 10 minutes: it runs `docker compose pull` and recreates the container only when the image ID changed (recording the healthy image ID in `$DATA_DIR/.update-applied`). The GHCR image is public, so no credentials are needed. Setup and rollback are in the README ("Self-hosting (Docker + Tailscale)", "Updating & rollback").
 
+## Dependency updates
+
+`.github/dependabot.yml` opens weekly version update pull requests that include `bun.lock`. Dependabot security updates do not support Bun: their pull requests change only `package.json` and fail on `--frozen-lockfile`. Run `bun install` on the branch and commit `bun.lock`.
+
 ## Agents
 
 The same rules apply to coding agents: one branch per issue (or per small change), pull request with `Closes #n` when there is an issue, no real data. Code instructions are in `AGENTS.md`.

@@ -23,6 +23,7 @@ Issues, pull requests, commits and tests never contain the real Keep note: no re
 ## Issues
 
 - Work to do is a GitHub issue, in English. An issue becomes a branch and a pull request, which closes it with `Closes #n`.
+- Work too large for one pull request can be one epic issue with several pull requests, listed as a checklist in the issue. Each has its own branch from `main` and says `Part of #n`; only the last one says `Closes #n`.
 - Small, self-contained changes (documentation, rules, tweaks with no design choice) can go in a pull request without an issue, still on their own branch.
 - Issues without a milestone are the backlog; a milestone groups the issues of one step of work.
 - Every issue has one `area/…` label and one `type/…` label; `blocked` marks an external wait.
@@ -71,4 +72,4 @@ Unattended deployment on a Linux host uses a systemd user timer that runs `scrip
 
 ## Agents
 
-The same rules apply to coding agents: one branch per issue (or per small change), pull request with `Closes #n` when there is an issue, no real data. Code instructions are in `AGENTS.md`.
+The same rules apply to coding agents: one branch per issue (per pull request of an epic, or per small change), pull request with `Closes #n` when there is an issue (`Part of #n` for all but the last pull request of an epic), no real data. Code instructions are in `AGENTS.md`.

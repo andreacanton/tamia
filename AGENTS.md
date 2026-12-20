@@ -6,7 +6,7 @@ This file provides guidance to coding agents working with code in this repositor
 
 Released: v0.1.0 is live. New work is tracked as GitHub issues. The code is the source of truth for structure, schema and API. The README holds design decisions and their reasons, and operational procedures; update it when a decision changes, but do not mirror code details there.
 
-Workflow rules (branches, issues, pull requests, pipeline) are in `CONTRIBUTING.md`: one branch per GitHub issue (small, self-contained changes may skip the issue but still get their own branch and PR), never commit to `main` directly.
+Workflow rules (branches, issues, pull requests, pipeline) are in `CONTRIBUTING.md`: one branch per GitHub issue, or per pull request of an epic issue (small, self-contained changes may skip the issue but still get their own branch and PR), never commit to `main` directly.
 
 Tamia is a self-hosted shared grocery list for a small household. Checking an item never deletes it: it only changes its state.
 

@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
 import type { ElsewhereRow, Item, Place, PriceValue } from "@tamia/domain";
 import type { ButtonHTMLAttributes, LiHTMLAttributes } from "preact";
-import { formatThreshold, formatUnitPrice } from "../format.ts";
+import { formatThreshold, formatUnitPrice, quantityLabel, stepQuantity } from "../format.ts";
 import type { UndoToast } from "../use-undo-toast.ts";
 import { BookmarkIcon, CheckIcon, EyeIcon, GripIcon } from "./icons.tsx";
 
@@ -55,17 +55,6 @@ export interface NeededSectionProps<T extends NeededListRow> {
   dragHandleProps?: DragHandlePropsFn;
 }
 
-/**
- * Returns the positive integer quantity for stepper controls (treating `null` as 1),
- * or `undefined` when non-numeric / < 1 so the stepper is hidden.
- */
-function stepperQuantity(quantity: string | null): number | undefined {
-  if (quantity === null) return 1;
-  if (!/^\d+$/.test(quantity)) return undefined;
-  const n = Number(quantity);
-  return n >= 1 ? n : undefined;
-}
-
 /** Renders the "Da comprare" section with mint accent and optional route drag handles. */
 export function NeededSection<T extends NeededListRow>({
   rows,
@@ -94,7 +83,9 @@ export function NeededSection<T extends NeededListRow>({
           {rows.map((row, i) => {
             const rp = dragRowProps?.(i);
             const meta = row.item.note;
-            const qtyStep = stepperQuantity(row.item.quantity);
+            const qtyLabel = quantityLabel(row.item.quantity);
+            const qtyDown = stepQuantity(row.item.quantity, -1);
+            const qtyUp = stepQuantity(row.item.quantity, 1);
             return (
               <li key={row.item.id} {...rp} class={["item-card item-card--needed", rp?.class].filter(Boolean).join(" ")}>
                 <input
@@ -108,29 +99,41 @@ export function NeededSection<T extends NeededListRow>({
                   <span class="item-name">{row.item.name}</span>
                   {meta ? <span class="item-meta">{meta}</span> : null}
                 </button>
-                {onQuantityChange && qtyStep !== undefined ? (
+                {onQuantityChange ? (
                   <div class="qty-stepper" role="group" aria-label={`Quantità ${row.item.name}`}>
                     <button
                       type="button"
                       class="qty-btn"
                       aria-label="Diminuisci quantità"
-                      disabled={qtyStep <= 1}
-                      onClick={() => onQuantityChange(row.item, qtyStep <= 2 ? null : String(qtyStep - 1))}
+                      disabled={qtyDown === undefined}
+                      onClick={() => qtyDown !== undefined && onQuantityChange(row.item, qtyDown)}
                     >
                       −
                     </button>
-                    {row.item.quantity !== null ? <span class="qty-value">{row.item.quantity}</span> : null}
+                    {qtyUp === undefined ? (
+                      <button
+                        type="button"
+                        class="qty-value qty-text"
+                        aria-label={`Modifica quantità: ${qtyLabel}`}
+                        onClick={() => onOpen(row.item.id)}
+                      >
+                        {qtyLabel}
+                      </button>
+                    ) : qtyLabel !== null ? (
+                      <span class="qty-value">{qtyLabel}</span>
+                    ) : null}
                     <button
                       type="button"
                       class="qty-btn"
                       aria-label="Aumenta quantità"
-                      onClick={() => onQuantityChange(row.item, String(qtyStep + 1))}
+                      disabled={qtyUp === undefined}
+                      onClick={() => qtyUp !== undefined && onQuantityChange(row.item, qtyUp)}
                     >
                       +
                     </button>
                   </div>
-                ) : row.item.quantity !== null ? (
-                  <span class="qty-badge">{row.item.quantity}</span>
+                ) : qtyLabel !== null ? (
+                  <span class="qty-badge">{qtyLabel}</span>
                 ) : null}
                 {storeMode && onPriceClick ? (
                   row.price ? (

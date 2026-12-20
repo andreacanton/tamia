@@ -1,4 +1,23 @@
-import type { QuantityUnit, Unit } from "@tamia/domain";
+import { quantityCount, type QuantityUnit, type Unit } from "@tamia/domain";
+
+/** Row label of a quantity: "× 2" from 2 up, free text as is, nothing for 1 (or no quantity). */
+export function quantityLabel(quantity: string | null): string | null {
+  const count = quantityCount(quantity);
+  if (count === null) return quantity!.trim();
+  return count >= 2 ? `× ${count}` : null;
+}
+
+/**
+ * The quantity after one stepper step (`delta` 1 or -1): 1 is stored as no quantity (null).
+ * Returns undefined when the text is not a count, or the step would go below 1.
+ */
+export function stepQuantity(quantity: string | null, delta: 1 | -1): string | null | undefined {
+  const count = quantityCount(quantity);
+  if (count === null) return undefined;
+  const next = count + delta;
+  if (next < 1) return undefined;
+  return next === 1 ? null : String(next);
+}
 
 const UNIT_LABELS: Record<Unit, string> = { kg: "kg", l: "l", piece: "pz" };
 

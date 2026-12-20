@@ -11,7 +11,7 @@ Issues, pull requests, commits and tests never contain the real Keep note: no re
 ## Branches
 
 - `main` is the main branch.
-- Every feature or fix is developed on its own branch, created from `main`.
+- Every feature or fix is developed on its own branch, created from `main` (parts of an epic: from the epic branch, see [Epics](#epics)).
 - Branch names are short, descriptive, in English and in kebab-case.
 - Never use folders or type prefixes (`feature/`, `fix/`, `chore/`…).
 
@@ -23,7 +23,7 @@ Issues, pull requests, commits and tests never contain the real Keep note: no re
 ## Issues
 
 - Work to do is a GitHub issue, in English. An issue becomes a branch and a pull request, which closes it with `Closes #n`.
-- Work too large for one pull request can be one epic issue with several pull requests, listed as a checklist in the issue. Each has its own branch from `main` and says `Part of #n`; only the last one says `Closes #n`.
+- Work too large for one pull request can be one epic issue with several pull requests, listed as a checklist in the issue (see [Epics](#epics)).
 - Small, self-contained changes (documentation, rules, tweaks with no design choice) can go in a pull request without an issue, still on their own branch.
 - Issues without a milestone are the backlog; a milestone groups the issues of one step of work.
 - Every issue has one `area/…` label and one `type/…` label; `blocked` marks an external wait.
@@ -48,9 +48,19 @@ Issues, pull requests, commits and tests never contain the real Keep note: no re
 | `type/refactor` | Restructuring with no behavior change |
 | `blocked` | Waiting on something external (a check on a device, an answer from a user) |
 
+## Epics
+
+An epic has one branch and one main pull request; its parts are merged into that branch, not into `main`.
+
+- The epic branch is created from `main`, with a short name for the whole work (e.g. `redesign`).
+- The main pull request goes from the epic branch to `main`. It is opened as a draft at the start (an empty commit is enough to open it), says `Closes #n`, and stays a draft until every item of the checklist is in.
+- Each part has its own branch from the epic branch and a pull request whose base is the epic branch. It says `Part of #n`, and ticks its checklist item when merged.
+- To bring in changes from `main`, merge `main` into the epic branch through a pull request: the branch is shared, so do not rebase it.
+- `main` receives the whole epic as one squashed commit, so nothing half-done is published.
+
 ## Pull requests
 
-- Every branch enters `main` through a pull request.
+- Every branch enters `main` through a pull request, directly or through its epic branch.
 - A draft pull request (`gh pr create --draft`) marks work not ready yet; mark it ready (`gh pr ready`) when it is ready for review.
 - Before opening it: `bun run typecheck` and `bun test` pass. If the Keep import parser changes, rerun it on the real export and write in the description only whether the parsed and unparsed counts got better, worse or stayed the same, without numbers.
 - A change to the design updates the README in the same pull request.
@@ -72,4 +82,4 @@ Unattended deployment on a Linux host uses a systemd user timer that runs `scrip
 
 ## Agents
 
-The same rules apply to coding agents: one branch per issue (per pull request of an epic, or per small change), pull request with `Closes #n` when there is an issue (`Part of #n` for all but the last pull request of an epic), no real data. Code instructions are in `AGENTS.md`.
+The same rules apply to coding agents: one branch per issue (per part of an epic, or per small change), pull request with `Closes #n` when there is an issue (`Part of #n` for the parts of an epic, merged into the epic branch), no real data. Code instructions are in `AGENTS.md`.

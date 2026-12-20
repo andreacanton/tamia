@@ -4,6 +4,6 @@
   "type": "module",
   "dependencies": {
     "@tamia/domain": "workspace:*",
-    "hono": "4.13.16"
+    "hono": "5.0.3"
   }
 }

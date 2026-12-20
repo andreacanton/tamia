@@ -8,7 +8,7 @@ function setup(names: string[]) {
   let t = 1_000;
   const store = createStore({ clientId: "a", transport: createMemoryServer().connect(), now: () => (t += 10), newId: () => `id-${++n}` });
   for (const name of names) store.dispatch({ type: "add", text: name });
-  store.dispatch({ type: "addPlace", name: "Store A", kind: "store" });
+  store.dispatch({ type: "addPlace", name: "Store A" });
   const placeId = [...store.getState().domain.places.keys()][0]!;
   const id = (name: string) => [...store.getState().domain.items.values()].find((i) => i.name === name)!.id;
   const order = () => storeView(store.getState().domain, placeId).needed.map((r) => r.item.name);

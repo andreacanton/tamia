@@ -37,7 +37,7 @@ test("saving a price hides the toast and shows none", async ({ page }) => {
   const place = page.getByRole("dialog", { name: "Nuovo luogo" });
   await place.getByLabel("Nome").fill("Negozio toast");
   await place.getByRole("button", { name: "Salva" }).click();
-  await page.getByRole("link", { name: "Indietro" }).click();
+  await page.getByRole("link", { name: "Torna a Casa" }).click();
   await add(page, "Olio toast");
   await add(page, "Sale toast");
   await needed(page).getByRole("checkbox", { name: "Spunta Sale toast" }).click();
@@ -72,7 +72,7 @@ test("saving a first-time quick price in store mode shows no undo toast, while u
   const place = page.getByRole("dialog", { name: "Nuovo luogo" });
   await place.getByLabel("Nome").fill("Bottega rapida");
   await place.getByRole("button", { name: "Salva" }).click();
-  await page.getByRole("link", { name: "Indietro" }).click();
+  await page.getByRole("link", { name: "Torna a Casa" }).click();
 
   await add(page, "Farro rapido");
   await page.getByRole("group", { name: "Modalità e luoghi" }).getByRole("button", { name: "Bottega rapida" }).click();

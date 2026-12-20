@@ -30,7 +30,7 @@ function makeItem(overrides: Partial<Item> = {}): Item {
 const samplePlace: Place = {
   id: "p1",
   name: "Bottega Alfa",
-  kind: "store",
+ 
   radius: 120,
   position: null,
   favorite: false,

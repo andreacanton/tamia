@@ -223,7 +223,8 @@ describe("--apply", () => {
     expect(byName(s, "Biscotti Alfa").note).toBe("Marca X");
     const tailor = byName(s, "Sarto Epsilon");
     expect(tailor.state).toBe("reminder");
-    expect(s.places.get(tailor.placeId!)).toMatchObject({ name: "Store C", kind: "other", position: null });
+    expect(s.places.get(tailor.placeId!)).toMatchObject({ name: "Store C", position: null });
+    expect(events.some((e) => e.entity === "place" && (e.field as string) === "kind")).toBe(false);
   });
 
   test("a second apply without --replace is refused", () => {

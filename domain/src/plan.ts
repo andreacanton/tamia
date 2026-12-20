@@ -13,7 +13,6 @@ import {
   type ItemFields,
   type ItemState,
   type PlaceFields,
-  type PlaceKind,
   type Position,
 } from "./model.ts";
 import { unitPrice, type QuantityUnit } from "./price.ts";
@@ -37,7 +36,7 @@ export type Intent =
   | { type: "move"; placeId: string; itemId: string; to: number }
   | { type: "moveReminder"; itemId: string; to: number }
   | { type: "undo"; events: DomainEvent[] }
-  | { type: "addPlace"; name: string; kind: PlaceKind; position?: Position | null; radius?: number; favorite?: boolean }
+  | { type: "addPlace"; name: string; position?: Position | null; radius?: number; favorite?: boolean }
   | { type: "editPlace"; placeId: string; fields: Partial<PlaceFields> }
   | {
       type: "setPrice";
@@ -334,7 +333,6 @@ function addPlace(state: DomainState, ctx: PlanContext, i: Extract<Intent, { typ
   const id = ctx.newId();
   const out = new Emitter(state, ctx);
   out.set("place", id, "name", name);
-  out.set("place", id, "kind", i.kind);
   out.set("place", id, "position", i.position ? { lat: i.position.lat, lon: i.position.lon } : null);
   out.set("place", id, "radius", radius);
   out.set("place", id, "favorite", i.favorite ?? false);

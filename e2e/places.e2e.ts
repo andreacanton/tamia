@@ -7,7 +7,7 @@ async function addPlace(page: Page, name: string) {
   await sheet.getByLabel("Nome").fill(name);
   await sheet.getByRole("button", { name: "Salva" }).click();
   await expect(page.getByRole("button", { name })).toBeVisible();
-  await page.getByRole("link", { name: "Indietro" }).click();
+  await page.getByRole("link", { name: "Torna a Casa" }).click();
 }
 
 /** Adds a place to the open item sheet's Luoghi tab, with a shelf price when `amount` is given. */
@@ -241,7 +241,7 @@ test("Home chips: a favorite place comes first while Luoghi stays alphabetical",
   await expect(placeNames).toHaveText(["Alfa di prova", "Zeta di prova"]);
 
   // On Home the favorite chip comes before the other one, though it is last alphabetically.
-  await page.getByRole("link", { name: "Indietro" }).click();
+  await page.getByRole("link", { name: "Torna a Casa" }).click();
   const chips = page
     .getByRole("group", { name: "Modalità e luoghi" })
     .getByRole("button")
@@ -256,7 +256,7 @@ const TILE = Buffer.from(
 );
 const TILES = "https://tile.openstreetmap.org/**";
 
-test.describe("map picker", () => {
+test.describe("place editor map", () => {
   // The service worker would hide tile requests from page.route.
   test.use({ serviceWorkers: "block", geolocation: { latitude: 45.07, longitude: 7.68 }, permissions: ["geolocation"] });
 
@@ -269,23 +269,29 @@ test.describe("map picker", () => {
     return sheet;
   }
 
-  test("picking a point after panning fills the coordinates and saves a position", async ({ page }) => {
+  async function dragMap(page: Page, map: Locator, dx: number, dy: number) {
+    // The sheet body scrolls: on a short viewport the map can start below the fold.
+    await map.scrollIntoViewIfNeeded();
+    const box = (await map.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + dx, box.y + box.height / 2 + dy, { steps: 5 });
+    await page.mouse.up();
+  }
+
+  test("the map is inline: dragging it fills the coordinates and saves a position", async ({ page }) => {
     await page.route(TILES, (route) => route.fulfill({ status: 200, contentType: "image/png", body: TILE }));
     const sheet = await openNewPlace(page, "Mercato di prova");
-    await sheet.getByRole("button", { name: "Scegli sulla mappa" }).click();
     const map = sheet.getByRole("application", { name: "Mappa" });
     await expect(map).toBeVisible();
     await expect(sheet.getByText("© OpenStreetMap contributors")).toBeVisible();
     await expect(map.locator("img").first()).toBeAttached();
+    await expect(map.getByText("Raggio 100 m")).toBeVisible();
+    // The device position only centres the map: the fields stay empty until the map is moved.
+    await expect(sheet.getByLabel("Latitudine")).toHaveValue("");
 
-    const box = (await map.boundingBox())!;
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2 - 80, box.y + box.height / 2 + 40, { steps: 5 });
-    await page.mouse.up();
-    await sheet.getByRole("button", { name: "Usa questo punto" }).click();
-    await expect(map).toBeHidden();
-
+    await dragMap(page, map, -80, 40);
+    await expect(sheet.getByLabel("Latitudine")).toHaveValue(/^\d+\.\d{6}$/);
     const lat = await sheet.getByLabel("Latitudine").inputValue();
     const lon = await sheet.getByLabel("Longitudine").inputValue();
     expect(lat).toMatch(/^\d+\.\d{6}$/);
@@ -300,25 +306,75 @@ test.describe("map picker", () => {
     await expect(row.getByText("Manuale")).toHaveCount(0);
   });
 
-  test("Annulla closes the map and leaves the coordinates unchanged", async ({ page }) => {
+  test("a new place saved without moving the map stays manual", async ({ page }) => {
     await page.route(TILES, (route) => route.fulfill({ status: 200, contentType: "image/png", body: TILE }));
-    const sheet = await openNewPlace(page, "Edicola di prova");
-    await sheet.getByLabel("Latitudine").fill("44.5");
-    await sheet.getByLabel("Longitudine").fill("11.3");
-    await sheet.getByRole("button", { name: "Scegli sulla mappa" }).click();
-    const map = sheet.getByRole("application", { name: "Mappa" });
-    const box = (await map.boundingBox())!;
-    await page.mouse.move(box.x + 50, box.y + 50);
-    await page.mouse.down();
-    await page.mouse.move(box.x + 150, box.y + 120, { steps: 5 });
-    await page.mouse.up();
-    await sheet.getByRole("button", { name: "Annulla" }).click();
-    await expect(map).toBeHidden();
-    await expect(sheet.getByLabel("Latitudine")).toHaveValue("44.5");
-    await expect(sheet.getByLabel("Longitudine")).toHaveValue("11.3");
+    const sheet = await openNewPlace(page, "Sartoria di prova");
+    await expect(sheet.getByRole("application", { name: "Mappa" })).toBeVisible();
+    await sheet.getByRole("button", { name: "Salva" }).click();
+    await expect(page.getByRole("listitem").filter({ hasText: "Sartoria di prova" }).getByText("Manuale")).toBeVisible();
   });
 
-  test("with a saved position the map opens centred on it", async ({ page }) => {
+  test("the radius slider has four steps and the map label follows it", async ({ page }) => {
+    await page.route(TILES, (route) => route.fulfill({ status: 200, contentType: "image/png", body: TILE }));
+    const sheet = await openNewPlace(page, "Drogheria di prova");
+    const slider = sheet.getByLabel("Raggio di rilevamento");
+    await expect(slider).toHaveValue("100");
+    await slider.fill("150");
+    await expect(sheet.getByText("Raggio 150 m")).toBeVisible();
+    await expect(sheet.locator("output")).toHaveText("150 m");
+    await slider.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(slider).toHaveValue("200");
+    await page.keyboard.press("ArrowRight");
+    await expect(slider).toHaveValue("200");
+    await sheet.getByLabel("Latitudine").fill("44.1");
+    await sheet.getByLabel("Longitudine").fill("11.2");
+    await sheet.getByRole("button", { name: "Salva" }).click();
+    await expect(page.getByRole("listitem").filter({ hasText: "Drogheria di prova" }).getByText("GPS · 200 m")).toBeVisible();
+  });
+
+  test("a radius outside the steps shows in the list, opens on the nearest step and is saved on it", async ({ page }) => {
+    await page.route(TILES, (route) => route.fulfill({ status: 200, contentType: "image/png", body: TILE }));
+    // Seeded through the API: the editor itself can only write the four steps.
+    const id = crypto.randomUUID();
+    const at = Date.now();
+    const field = (name: string, value: unknown) => ({ id: crypto.randomUUID(), entity: "place", entityId: id, field: name, value, at, clientId: "e2e-seed" });
+    const res = await page.request.post("/api/events", {
+      data: { events: [field("name", "Ipermercato di prova"), field("position", { lat: 44.2, lon: 11.1 }), field("radius", 300), field("favorite", false)] },
+    });
+    expect(res.ok()).toBe(true);
+
+    await page.goto("/");
+    await page.getByRole("link", { name: "Luoghi" }).click();
+    const row = page.getByRole("listitem").filter({ hasText: "Ipermercato di prova" });
+    await expect(row.getByText("GPS · 300 m")).toBeVisible();
+
+    await page.getByRole("button", { name: /Ipermercato di prova/ }).click();
+    const edit = page.getByRole("dialog", { name: "Luogo Ipermercato di prova" });
+    await expect(edit.getByLabel("Raggio di rilevamento")).toHaveValue("200");
+    await expect(edit.getByText("Raggio 200 m")).toBeVisible();
+    await edit.getByRole("button", { name: "Salva" }).click();
+    await expect(edit).toBeHidden();
+    await expect(row.getByText("GPS · 200 m")).toBeVisible();
+  });
+
+  test("typed coordinates move the map and stay as typed", async ({ page }) => {
+    await page.route(TILES, (route) => route.fulfill({ status: 200, contentType: "image/png", body: TILE }));
+    const sheet = await openNewPlace(page, "Edicola di prova");
+    const map = sheet.getByRole("application", { name: "Mappa" });
+    await sheet.getByLabel("Latitudine").fill("44.5");
+    await sheet.getByLabel("Longitudine").fill("11.3");
+    // The tiles shown are around the typed point (zoom 17, tile 69650/47406).
+    await expect(map.locator('img[src*="/17/69650/47406.png"]').first()).toBeAttached();
+    await expect(sheet.getByLabel("Latitudine")).toHaveValue("44.5");
+    await expect(sheet.getByLabel("Longitudine")).toHaveValue("11.3");
+    // A drag from there continues from the typed point.
+    await dragMap(page, map, 0, 40);
+    expect(Number(await sheet.getByLabel("Latitudine").inputValue())).toBeGreaterThan(44.5);
+    expect(Number(await sheet.getByLabel("Longitudine").inputValue())).toBeCloseTo(11.3, 5);
+  });
+
+  test("with a saved position the editor opens on it and leaves the fields alone", async ({ page }) => {
     await page.route(TILES, (route) => route.fulfill({ status: 200, contentType: "image/png", body: TILE }));
     const sheet = await openNewPlace(page, "Forno di prova");
     await sheet.getByLabel("Latitudine").fill("43.123456");
@@ -327,23 +383,21 @@ test.describe("map picker", () => {
 
     await page.getByRole("button", { name: "Forno di prova" }).click();
     const edit = page.getByRole("dialog", { name: "Luogo Forno di prova" });
-    await edit.getByRole("button", { name: "Scegli sulla mappa" }).click();
     await expect(edit.getByRole("application", { name: "Mappa" })).toBeVisible();
-    await edit.getByRole("button", { name: "Usa questo punto" }).click();
     await expect(edit.getByLabel("Latitudine")).toHaveValue("43.123456");
     await expect(edit.getByLabel("Longitudine")).toHaveValue("10.654321");
+    await edit.getByRole("button", { name: "Annulla" }).click();
+    await expect(edit).toBeHidden();
   });
 
-  test("a latitude beyond the map's reach opens at its edge and gives back the point shown", async ({ page }) => {
+  test("a latitude beyond the map's reach shows the map at its edge and keeps the typed value", async ({ page }) => {
     await page.route(TILES, (route) => route.fulfill({ status: 200, contentType: "image/png", body: TILE }));
     const sheet = await openNewPlace(page, "Rifugio di prova");
     await sheet.getByLabel("Latitudine").fill("89");
     await sheet.getByLabel("Longitudine").fill("10");
-    await sheet.getByRole("button", { name: "Scegli sulla mappa" }).click();
     await expect(sheet.getByRole("application", { name: "Mappa" })).toBeVisible();
-    await sheet.getByRole("button", { name: "Usa questo punto" }).click();
-    await expect(sheet.getByLabel("Latitudine")).toHaveValue("85.051129");
-    await expect(sheet.getByLabel("Longitudine")).toHaveValue("10.000000");
+    await expect(sheet.getByLabel("Latitudine")).toHaveValue("89");
+    await expect(sheet.getByLabel("Longitudine")).toHaveValue("10");
   });
 
   test("a single late tile failure does not cover a drawn map", async ({ page }) => {
@@ -357,7 +411,6 @@ test.describe("map picker", () => {
       return route.fulfill({ status: 200, contentType: "image/png", body: TILE });
     });
     const sheet = await openNewPlace(page, "Panetteria di prova");
-    await sheet.getByRole("button", { name: "Scegli sulla mappa" }).click();
     const map = sheet.getByRole("application", { name: "Mappa" });
     await expect.poll(() => served).toBeGreaterThan(2);
     await page.waitForTimeout(600);
@@ -367,7 +420,6 @@ test.describe("map picker", () => {
   test("without tiles the map says so and the place can still be saved by hand", async ({ page }) => {
     await page.route(TILES, (route) => route.abort("internetdisconnected"));
     const sheet = await openNewPlace(page, "Bottega di prova");
-    await sheet.getByRole("button", { name: "Scegli sulla mappa" }).click();
     await expect(sheet.getByText("Mappa non disponibile senza rete.")).toBeVisible();
     await sheet.getByLabel("Latitudine").fill("42.5");
     await sheet.getByLabel("Longitudine").fill("12.5");
@@ -376,18 +428,28 @@ test.describe("map picker", () => {
     await expect(row.getByText(/100 m/)).toBeVisible();
   });
 
-  test("Home and the place sheet request no map tiles while the map stays closed", async ({ page }) => {
+  test("Home and the Places list request no map tiles; only the editor does", async ({ page }) => {
     const tileRequests: string[] = [];
     page.on("request", (r) => {
       if (new URL(r.url()).hostname === "tile.openstreetmap.org") tileRequests.push(r.url());
     });
     await page.route(TILES, (route) => route.abort());
-    const sheet = await openNewPlace(page, "Chiosco di prova");
-    await expect(sheet.getByRole("button", { name: "Scegli sulla mappa" })).toBeVisible();
-    await sheet.getByRole("button", { name: "Chiudi" }).first().click();
-    await page.getByRole("link", { name: "Indietro" }).click();
+    await page.goto("/");
     await expect(page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" })).toBeVisible();
+    await page.getByRole("link", { name: "Luoghi" }).click();
+    await expect(page.getByRole("button", { name: "Aggiungi luogo" })).toBeVisible();
     expect(tileRequests).toEqual([]);
+    await page.getByRole("button", { name: "Aggiungi luogo" }).click();
+    await expect.poll(() => tileRequests.length).toBeGreaterThan(0);
+    const editor = page.getByRole("dialog", { name: "Nuovo luogo" });
+    await editor.getByRole("button", { name: "Annulla" }).click();
+    await expect(editor).toBeHidden();
+    // Once the editor is closed no more tiles are requested.
+    const afterClose = tileRequests.length;
+    await page.waitForTimeout(500);
+    await page.getByRole("link", { name: "Torna a Casa" }).click();
+    await expect(page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" })).toBeVisible();
+    expect(tileRequests.length).toBe(afterClose);
   });
 });
 
@@ -432,7 +494,7 @@ test("mobile viewport 390x844 pins places nav during Places scroll", async ({ pa
 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 
-  const backLink = page.getByRole("link", { name: "Indietro" });
+  const backLink = page.getByRole("link", { name: "Torna a Casa" });
   await expect(backLink).toBeVisible();
   await backLink.click();
   await expect(page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" })).toBeVisible();

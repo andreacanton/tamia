@@ -94,7 +94,7 @@ describe("ItemSheet", () => {
     const store = createStore({ clientId: "c1", transport: noopTransport, persistence: createMemoryPersistence() });
     await store.start();
     const addEv = store.dispatch({ type: "add", text: "Latte fresco" })[0]!;
-    const placeEv = store.dispatch({ type: "addPlace", name: "Bottega Alfa", kind: "store", radius: 100 })[0]!;
+    const placeEv = store.dispatch({ type: "addPlace", name: "Bottega Alfa", radius: 100 })[0]!;
     const itemId = addEv.entityId;
     const placeId = placeEv.entityId;
     store.dispatch({ type: "editItem", itemId, fields: { unit: "l" } });

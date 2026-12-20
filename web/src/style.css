@@ -1182,16 +1182,13 @@ details.elsewhere-box[open] .elsewhere-chevron {
   flex-wrap: wrap;
   gap: 0.5rem;
 }
-.map-picker {
-  display: grid;
-  gap: 10px;
-}
 .map-viewport {
   position: relative;
-  height: 14rem;
+  height: 214px;
+  flex-shrink: 0;
   overflow: hidden;
-  border: 1px solid var(--accent-border);
-  border-radius: 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
   background: var(--surface);
   cursor: grab;
   /* The map owns its pointer: no page scrolling or text selection while panning. */
@@ -1217,87 +1214,93 @@ details.elsewhere-box[open] .elsewhere-chevron {
   pointer-events: none;
 }
 .map-radius {
-  border: 2px solid var(--accent-text);
+  box-sizing: border-box;
+  border: 2px solid var(--map-radius-border);
   border-radius: 50%;
-  background: var(--accent-soft);
+  background: var(--map-radius-fill);
 }
-.map-crosshair {
-  width: 1.5rem;
-  height: 1.5rem;
-  background:
-    linear-gradient(var(--text), var(--text)) center / 2px 100% no-repeat,
-    linear-gradient(var(--text), var(--text)) center / 100% 2px no-repeat;
+.map-crosshair path {
+  fill: none;
+  stroke: var(--map-ink);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+.map-crosshair circle {
+  fill: var(--gold);
+  stroke: var(--map-ink);
+  stroke-width: 2;
+}
+.map-radius-label {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--map-overlay);
+  color: var(--map-overlay-text);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }
 .map-status {
   position: absolute;
-  left: 0.5rem;
-  right: 0.5rem;
-  top: 0.5rem;
+  left: 8px;
+  right: 60px;
+  top: 40px;
   margin: 0;
   padding: 0.4rem 0.6rem;
   border-radius: 10px;
-  background: var(--sheet-bg);
-  border: 1px solid var(--line);
-  color: var(--text);
+  background: var(--map-overlay);
+  color: var(--map-ink);
   font-size: 0.8125rem;
   text-align: center;
 }
 .map-zoom {
   position: absolute;
-  right: 0.5rem;
-  bottom: 2rem;
-  display: grid;
-  gap: 0.35rem;
+  right: 8px;
+  top: 8px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: var(--map-shadow);
 }
 .map-zoom button {
-  width: 36px;
-  height: 36px;
-  min-width: 36px;
-  min-height: 36px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
-  border-radius: 10px;
-  background: var(--card);
-  border: 1px solid var(--border-strong);
-  color: var(--text);
-  font-size: 1.125rem;
-  font-weight: 700;
+  border: 0;
+  border-radius: 0;
+  background: var(--map-overlay);
+  color: var(--map-ink);
+  font-size: 22px;
+  font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: center;
+}
+.map-zoom button + button {
+  border-top: 1px solid var(--line);
+}
+.map-zoom button:disabled {
+  opacity: 0.5;
 }
 .map-attribution {
   position: absolute;
   right: 0;
   bottom: 0;
   margin: 0;
-  padding: 2px 6px;
-  border-top-left-radius: 8px;
-  font-size: 0.6875rem;
-  background: var(--sheet-bg);
-  opacity: 0.9;
+  padding: 3px 6px;
+  border-top-left-radius: 6px;
+  font-size: 10.5px;
+  background: var(--map-overlay);
 }
 .map-attribution a {
-  color: var(--text-secondary);
-}
-.map-picker .actions {
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
-}
-.map-picker .actions button {
-  height: 40px;
-  min-height: 40px;
-  padding: 0 14px;
-  border-radius: 12px;
-  font-size: 13px;
-  font-weight: 600;
-  background: var(--accent);
-  color: var(--on-accent);
-}
-.map-picker .actions button.secondary {
-  background: var(--card);
-  border: 1px solid var(--line);
-  color: var(--text-secondary);
+  color: var(--map-ink);
+  text-decoration: none;
 }
 
 /* Compact header, mode/place chips, store banner, and bottom sheet */
@@ -1455,12 +1458,23 @@ details.elsewhere-box[open] .elsewhere-chevron {
   position: sticky;
   top: 0;
   flex-shrink: 0;
-  padding: calc(14px + env(safe-area-inset-top)) 16px 14px;
+  padding: calc(18px + env(safe-area-inset-top)) 16px 14px;
   background: var(--card);
   border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
+  gap: 10px;
   z-index: 20;
+}
+.places-back {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  display: grid;
+  place-items: center;
 }
 
 .mode-chips {
@@ -2211,41 +2225,43 @@ button.qty-field-btn:disabled {
   flex-direction: column;
   gap: 14px;
 }
-.places-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
 .places-header-info {
+  flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 .places-title {
   margin: 0;
-  font-size: 18px;
   font-family: var(--font-display);
+  font-size: 24px;
   font-weight: 400;
+  line-height: 1.1;
   color: var(--text);
-  line-height: 1.2;
 }
 .places-subtitle {
-  margin: 2px 0 0;
-  font-size: 12px;
-  color: var(--muted);
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 .places-add-btn {
-  height: 40px;
-  min-height: 40px;
+  flex: none;
+  height: 44px;
+  min-height: 44px;
   padding: 0 14px;
   border-radius: 12px;
   background: var(--accent);
   color: var(--on-accent);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  flex-shrink: 0;
+}
+.places-add-btn svg {
+  color: var(--gold);
 }
 .places-add-btn:hover {
   background: var(--accent-hover);
@@ -2259,48 +2275,51 @@ button.qty-field-btn:disabled {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+}
+.places-hint {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-secondary);
 }
 .place-card {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 0 0 0 6px;
-  border-radius: 16px;
+  gap: 6px;
+  padding: 8px 8px 8px 6px;
+  border-radius: 14px;
   background: var(--card);
   border: 1px solid var(--line);
-  transition: background-color 0.15s ease;
-}
-.place-card:hover {
-  background: var(--surface);
+  box-shadow: 0 1px 3px var(--line);
 }
 .place-card-main {
   flex: 1;
   min-width: 0;
+  min-height: 52px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  padding: 14px 14px 14px 4px;
+  padding: 0;
   background: transparent;
   border: none;
-  border-radius: 0 16px 16px 0;
   text-align: left;
-  color: inherit;
+  color: var(--text);
   transition: transform 0.1s ease;
 }
 .place-card-main:active {
   transform: scale(0.99);
 }
 .place-favorite-btn {
-  width: 40px;
-  height: 40px;
-  min-width: 40px;
-  min-height: 40px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
   border: none;
-  border-radius: 12px;
+  border-radius: 10px;
   background: transparent;
   color: var(--muted-subtle);
   display: inline-flex;
@@ -2311,104 +2330,70 @@ button.qty-field-btn:disabled {
 }
 .place-favorite-btn:hover {
   background: var(--surface);
-  color: var(--amber-text);
 }
 .place-favorite-btn:active {
   transform: scale(0.92);
 }
 .place-favorite-btn.is-favorite {
-  color: var(--amber-text);
-}
-.place-favorite-btn.is-favorite:hover {
-  background: var(--amber-soft);
-}
-.place-card-left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  flex: 1;
+  color: var(--gold);
 }
 .place-card-icon {
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   border-radius: 12px;
-  background: var(--surface);
-  color: var(--muted);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  background: var(--bg);
+  color: var(--text-secondary);
+  display: grid;
+  place-items: center;
   flex-shrink: 0;
 }
 .place-card-icon.is-gps {
-  background: var(--accent-soft);
-  color: var(--accent-text);
-}
-.place-card-info {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  min-width: 0;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 .place-card-name {
-  font-size: 14.5px;
-  font-weight: 500;
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 600;
   color: var(--text);
-  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.place-kind-badge {
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text-secondary);
-  font-size: 10px;
-  font-weight: 600;
-}
-.place-kind-badge.is-other {
-  background: var(--reminder-soft);
-  color: var(--reminder);
-}
-.place-card-status {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
 .place-gps-badge {
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
   border-radius: 9999px;
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-border);
-  color: var(--accent-text);
-  font-size: 11px;
-  font-weight: 600;
+  background: var(--qty-bg);
+  color: var(--qty-text);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 .place-gps-dot {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 9999px;
   background: var(--gold);
+  box-shadow: 0 0 0 3px var(--amber-soft);
 }
 .place-manual-badge {
+  flex: none;
   display: inline-flex;
   align-items: center;
   padding: 4px 10px;
   border-radius: 9999px;
-  background: var(--bg);
-  border: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 500;
+  background: var(--place-bg);
+  color: var(--place-text);
+  font-size: 12px;
+  font-weight: 600;
 }
 .sheet.bottom-sheet.place-editor-sheet {
-  max-height: 90%;
+  max-height: 96%;
 }
 .place-editor-form {
   display: contents;
@@ -2416,73 +2401,104 @@ button.qty-field-btn:disabled {
 .place-sheet-body {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
-.place-location-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+.place-name-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.place-name-row .sheet-field {
+  flex: 1;
+  min-width: 0;
+}
+.place-name-row .place-favorite-btn {
+  width: 46px;
+  height: 46px;
+  min-width: 46px;
+  min-height: 46px;
+  border-radius: 12px;
+  background: var(--surface);
+}
+.place-name-row .place-favorite-btn.is-favorite {
+  background: var(--accent);
+  color: var(--gold);
+}
+.place-radius-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.place-radius-head,
+.place-position-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.place-radius-head {
+  align-items: baseline;
+}
+.place-radius-value {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--accent-text);
+  font-variant-numeric: tabular-nums;
+}
+.place-radius-field input[type="range"] {
+  width: 100%;
+  /* 44px hit area for the thumb and track. */
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  accent-color: var(--accent);
+}
+.place-radius-ticks {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 2px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.place-radius-ticks .is-current {
+  color: var(--accent-text);
+  font-weight: 700;
 }
 .place-loc-btn {
   height: 44px;
   min-height: 44px;
   padding: 0 12px;
-  border-radius: 12px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 600;
+  border: 0;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 700;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   gap: 6px;
 }
 .place-loc-btn:hover:not(:disabled) {
-  background: var(--surface);
-  color: var(--text);
-}
-.place-loc-btn.is-accent {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
-  color: var(--accent-text);
-}
-.place-loc-btn.is-accent:hover:not(:disabled) {
-  background: var(--accent-border);
+  background: var(--surface-hover);
 }
 .place-loc-btn:active:not(:disabled) {
   transform: scale(0.97);
 }
 .place-coord-input {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 .place-gps-hint {
   margin: 0;
-  font-size: 11px;
-  color: var(--muted);
-  line-height: 1.45;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-secondary);
 }
-.place-name-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.place-name-row input {
-  flex: 1;
-  min-width: 0;
-}
-.place-name-row .place-favorite-btn {
-  width: 44px;
-  height: 44px;
-  min-width: 44px;
-  min-height: 44px;
-  border: 1px solid var(--line);
-  background: var(--card);
-}
-.place-name-row .place-favorite-btn.is-favorite {
-  border-color: var(--amber-border);
-  background: var(--amber-soft);
+.place-save-btn {
+  flex: 2;
 }
 
 /* Prices line up digit by digit. */

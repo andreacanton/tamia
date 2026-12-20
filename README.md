@@ -121,7 +121,8 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 
 "Place" is broader than a supermarket: any place tied to a purchase or a reminder (a tailor, a pharmacy). An item is tied to places in three ways: a preferred place, a price recorded there, or an explicit "available here" mark, which links it to a place without needing a price.
 
-- A needed item shows at every linked place; an item with no linked place is needed everywhere.
+- A needed item shows at every linked place; an item with no linked place is needed everywhere. The watchlist in Store mode follows the same rule.
+- **Places have no kind.** Every place works the same way in Store mode: Needed, then watchlist, then the reminders of that place. *Why:* the store/other split only changed the order of the sections, and the watchlist listed every watched item at every store; the link rule above already keeps a pharmacy's list short. Old `place.kind` events stay in the log and still pass validation, like `item.brand`, but the projection ignores them and nothing writes them any more (place editor, `addPlace`, Keep import).
 - An item tied to at least one place always has exactly one preferred place, so there is no "no preferred place" case to understand: the first place an item is tied to (a price or "available here") becomes its preferred one, and the preferred place can be moved but not cleared while the item is tied to places.
 - Unlinking the preferred place hands it over to the cheapest remaining place, else to the first available one by name, else to none. Once set, the preferred place does not follow later price changes: only a person moves it.
 - A place where an item is only linked (not preferred) shows it as an alternative.
@@ -159,7 +160,7 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 | Entity | Fields | Key |
 |---|---|---|
 | `item` | Name, unit, state, threshold, preferred place, note, quantity (optional free text), last bought (watchlist), reminder order (manual position among reminders), check place (where the last Store mode check happened) | Item id |
-| `place` | Name, kind (store or other), position (optional), radius and favorite flag | Place id |
+| `place` | Name, position (optional), radius and favorite flag | Place id |
 | `price` | The latest unit price of an item at a place, with observation day and offer flag | Item × place |
 | `availability` | Whether an item is available at a place, independent of any price (a boolean, true or false) | Item × place |
 | `route` | Learned position of an item in a place's route | Item × place |
@@ -182,7 +183,7 @@ Stack: Bun, Hono, SQLite (`bun:sqlite`), Preact + Vite PWA, accessed over Tailsc
 1. **Client**: a PWA that works without network, applying checks, prices and reorders locally.
 2. **Server**: serves the PWA, stores the data and is the authority when devices disagree. It reapplies the same events.
 3. **Identity**: delegated to Tailscale — no passwords, users created on first request, server bound to `127.0.0.1` only, cross-site writes refused.
-4. **Privacy**: no telemetry and no external calls, with one exception: while the place map picker is open, the browser loads OpenStreetMap tiles from `tile.openstreetmap.org`, only for the visible area. The tile requests reveal the approximate area being looked at and the browser's IP address; nothing else leaves the device, and no coordinates are sent anywhere else.
+4. **Privacy**: no telemetry and no external calls, with one exception: while the place editor is open, its inline map loads OpenStreetMap tiles from `tile.openstreetmap.org`, only for the visible area. The tile requests reveal the approximate area being looked at and the browser's IP address; nothing else leaves the device, and no coordinates are sent anywhere else.
 
 ### Domain module
 
@@ -211,9 +212,9 @@ Signal is poor in supermarkets, so sync is real time and offline-first.
 
 GPS is read only on open: find the nearest place within its radius and open Store mode. There is no background geofencing and no notifications. It is simpler, costs no battery and needs no permission beyond the foreground one.
 
-1. **Each place has a radius, 100 m by default**, editable per place. 100 m covers a supermarket and its car park, given indoor GPS errors of a few tens of metres.
+1. **Each place has a radius, 100 m by default**, set per place with a four-step slider: 50, 100, 150 or 200 m. 100 m covers a supermarket and its car park, given indoor GPS errors of a few tens of metres. *Why steps:* nobody can tell 120 m from 130 m on a phone, and four steps cover a kiosk to a large store. Validation still accepts 10–5000 m, so older values stay valid; such a place shows on the nearest step (halfway goes to the smaller one) and is saved on it when edited.
 2. **When several places match, the nearest centre wins.** Stores close to each other get a smaller radius; the detected store can always be changed by hand.
-3. **Coordinates are optional for every place.** A place without them (a tailor, a pharmacy that is only visited occasionally) is never detected, only chosen by hand; it still shows its reminders when chosen. Coordinates can be taken from the phone's position while standing there, typed by hand, or picked on a map (OpenStreetMap tiles, loaded only while the picker is open); no geocoding or address search service is used.
+3. **Coordinates are optional for every place.** A place without them (a tailor, a pharmacy that is only visited occasionally) is never detected, only chosen by hand; it still shows its reminders when chosen. Coordinates can be taken from the phone's position while standing there, typed by hand, or picked on the map inside the place editor, where the point under the crosshair is the position (OpenStreetMap tiles, loaded only while the editor is open); no geocoding or address search service is used. Opening the editor never fills the coordinates by itself: they change only when the map is moved, "Use my position" is tapped or they are typed, so a place can still be saved without a position.
 4. **If GPS is denied or unavailable**, the PWA opens in Home mode.
 
 ### Route learning

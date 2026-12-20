@@ -17,7 +17,6 @@ export function syncPillState(status: SyncStatus, pending: number): { label: str
 /** Formats the Store mode context banner text for an active place. */
 export function storeBannerText(place: Place | undefined, gpsDetected: boolean): string {
   if (!place) return "Modalità Negozio · Ordine percorso";
-  if (place.kind === "other") return `${place.name} · Promemoria del luogo`;
   return `Modalità Negozio · ${place.name}${gpsDetected ? " (GPS)" : ""} · Ordine percorso`;
 }
 

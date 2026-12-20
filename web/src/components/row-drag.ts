@@ -57,12 +57,16 @@ export function useRowDrag(keys: readonly string[], onMove: (from: number, to: n
   const rows = useRef<(HTMLElement | null)[]>([]);
   const handles = useRef<(HTMLElement | null)[]>([]);
   const session = useRef<Session | null>(null);
-  const focusAt = useRef<number | null>(null);
+  /** After an arrow-key move, the row whose handle gets the focus back once it is at index `to`. */
+  const focusAt = useRef<{ key: string; to: number } | null>(null);
 
   useEffect(() => {
-    if (focusAt.current === null) return;
-    handles.current[focusAt.current]?.focus();
-    focusAt.current = null;
+    const target = focusAt.current;
+    if (!target) return;
+    // Wait for the render that shows the move: one before it (an undo toast) still has the old order.
+    const index = keys.indexOf(target.key);
+    if (index === target.to) handles.current[index]?.focus();
+    if (index === target.to || index === -1) focusAt.current = null;
   });
   useEffect(() => () => cancelAnimationFrame(session.current?.frame ?? 0), []);
   useEffect(() => finish(false), [listKey]);
@@ -117,7 +121,7 @@ export function useRowDrag(keys: readonly string[], onMove: (from: number, to: n
     if (to === null || session.current) return;
     e.preventDefault();
     if (to < 0 || to >= count) return;
-    focusAt.current = to;
+    focusAt.current = { key: keys[i]!, to };
     onMove(i, to);
   }
 

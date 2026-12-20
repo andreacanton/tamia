@@ -42,7 +42,7 @@ test("saving a price hides the toast and shows none", async ({ page }) => {
   await add(page, "Sale toast");
   await needed(page).getByRole("checkbox", { name: "Spunta Sale toast" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Spuntato" })).toBeVisible();
-  await needed(page).getByRole("button", { name: "Olio toast" }).click();
+  await needed(page).getByRole("button", { name: "Olio toast", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: /Articolo Olio toast/ });
   await sheet.getByRole("tab", { name: /Luoghi/ }).click();
   await sheet.getByRole("button", { name: "+ Aggiungi luogo" }).click();

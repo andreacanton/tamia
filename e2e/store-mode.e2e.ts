@@ -102,7 +102,7 @@ test.describe("inside the radius", () => {
     await sheet.locator('select[name="unit"]').selectOption("l");
     await sheet.getByLabel("Soglia (€/unità)").fill("8,00");
     await sheet.getByRole("button", { name: "Salva modifiche" }).click();
-    await page.getByRole("region", { name: /Da tenere d'occhio/ }).getByRole("button", { name: "Olio di prova" }).click();
+    await page.getByRole("region", { name: /Da tenere d'occhio/ }).getByRole("button", { name: "Olio di prova", exact: true }).click();
     await sheet.getByRole("tab", { name: /Luoghi/ }).click();
     await sheet.getByRole("button", { name: "+ Aggiungi luogo" }).click();
     const form = sheet.getByRole("group", { name: "Aggiungi luogo" });

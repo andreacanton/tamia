@@ -847,7 +847,7 @@ describe("home order", () => {
   });
 
   test("the Home order is independent from the route of a place", () => {
-    let state = seed({ type: "addPlace", name: "Store A", kind: "store" }, { type: "add", text: "Latte" }, { type: "add", text: "Mele" }, { type: "add", text: "Pane" });
+    let state = seed({ type: "addPlace", name: "Store A" }, { type: "add", text: "Latte" }, { type: "add", text: "Mele" }, { type: "add", text: "Pane" });
     const a = placeId(state, "Store A");
     const route = () => storeView(state, a).needed.map((r) => r.item.name);
     state = run(state, { type: "move", placeId: a, itemId: itemId(state, "Pane"), to: 0 }).state;

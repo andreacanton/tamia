@@ -1,4 +1,26 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+interface LoggedEvent {
+  entity: string;
+  entityId: string;
+  field: string;
+  value: unknown;
+}
+
+/**
+ * The value the server last received for one field of the item named `name` (undefined when none),
+ * read from its event log. Polling it before a reload waits for the sync instead of for a timer.
+ */
+async function serverField(page: Page, name: string, field: string): Promise<unknown> {
+  const events: LoggedEvent[] = [];
+  for (let after = 0, more = true; more; ) {
+    const page_ = (await (await page.request.get(`/api/events?after=${after}`)).json()) as { events: LoggedEvent[]; seq: number; more: boolean };
+    events.push(...page_.events);
+    ({ seq: after, more } = page_);
+  }
+  const ids = new Set(events.filter((e) => e.entity === "item" && e.field === "name" && e.value === name).map((e) => e.entityId));
+  return events.findLast((e) => e.entity === "item" && ids.has(e.entityId) && e.field === field)?.value;
+}
 
 test("add, check, undo, check again and restore from recently checked", async ({ page }) => {
   await page.goto("/");
@@ -57,6 +79,7 @@ test("item sheet details: edit quantity persists and Archivia moves item to cata
   await sheet.getByRole("button", { name: "Salva modifiche" }).click();
   await expect(sheet).toBeHidden();
 
+  await expect.poll(() => serverField(page, "Yogurt di prova", "quantity")).toBe("4 vasetti");
   await page.reload();
   await needed.getByRole("button", { name: "Yogurt di prova", exact: true }).click();
   await expect(sheet.getByRole("textbox", { name: "Quantità", exact: true })).toHaveValue("4 vasetti");
@@ -260,6 +283,8 @@ test.describe("reminders order", () => {
     await page.mouse.up();
     await expect.poll(names).toEqual(moved);
 
+    // Reload only once the move is on the server (the undo before it wrote a null order).
+    await expect.poll(() => serverField(page, "Ricordo A di prova", "homeOrder")).toEqual(expect.any(Number));
     await page.reload();
     await expect(modeChips.getByRole("button", { name: "Store R di prova" })).toHaveAttribute("aria-pressed", "true");
     const storeReminders = page.getByRole("region", { name: /Promemoria/ });
@@ -273,8 +298,11 @@ test("Home order: drag on Da comprare and on the watchlist, each section on its 
   const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" });
   const needed = page.getByRole("region", { name: /Da comprare/ });
   const watch = page.getByRole("region", { name: /Da tenere d'occhio/ });
-  const neededNames = () => needed.locator("li .item-name").allTextContents();
-  const watchNames = () => watch.locator("li .item-name").allTextContents();
+  // The database is shared by the tests: look only at the items of this one.
+  const mine = new Set(["Pane di prova", "Burro di prova", "Mele di prova", "Olio di prova", "Aceto di prova"]);
+  const namesIn = (region: Locator) => async () => (await region.locator("li .item-name").allTextContents()).filter((n) => mine.has(n));
+  const neededNames = namesIn(needed);
+  const watchNames = namesIn(watch);
 
   for (const text of ["Pane di prova", "Burro di prova", "Mele di prova", "Olio di prova max 9 €/l", "Aceto di prova"]) {
     await quickAdd.fill(text);
@@ -316,7 +344,8 @@ test("Home order: drag on Da comprare and on the watchlist, each section on its 
   await expect(olio).not.toContainText("Sotto soglia");
 
   // One order for the household: it is on the server, so it survives a reload.
+  for (const name of ["Pane di prova", "Olio di prova"]) await expect.poll(() => serverField(page, name, "homeOrder")).toEqual(expect.any(Number));
   await page.reload();
-  await expect.poll(() => page.getByRole("region", { name: /Da comprare/ }).locator("li .item-name").allTextContents()).toEqual(neededMoved);
-  await expect.poll(() => page.getByRole("region", { name: /Da tenere d'occhio/ }).locator("li .item-name").allTextContents()).toEqual(watchMoved);
+  await expect.poll(neededNames).toEqual(neededMoved);
+  await expect.poll(watchNames).toEqual(watchMoved);
 });

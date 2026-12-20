@@ -116,31 +116,44 @@ describe("NeededSection", () => {
     expect(dragBtn).toBeDefined();
   });
 
-  test("displays non-null item quantity in home and store mode", () => {
+  test("shows counts from 2 up as \"× N\" and free text as is, without a stepper", () => {
     const homeTree = NeededSection({
-      rows: [{ item: makeItem({ id: "q1", name: "Latte fresco", quantity: "2" }), place: samplePlace, price: null }],
+      rows: [
+        { item: makeItem({ id: "q1", name: "Latte fresco", quantity: "2" }), place: samplePlace, price: null },
+        { item: makeItem({ id: "q3", name: "Uova bio", quantity: "1" }), place: samplePlace, price: null },
+      ],
       emptyMessage: "Niente da comprare.",
       onCheck: () => {},
       onOpen: () => {},
     });
-    expect(textContent(homeTree)).toContain("2");
+    const badges = collectNodes(homeTree).filter((n) => n.props.class === "qty-badge");
+    expect(badges.map(textContent)).toEqual(["× 2"]);
 
     const storeTree = NeededSection({
-      rows: [{ item: makeItem({ id: "q2", name: "Pasta corta", quantity: "500g" }), price: null }],
+      rows: [{ item: makeItem({ id: "q2", name: "Pasta corta", quantity: "x3" }), price: null }],
       emptyMessage: "Niente da comprare qui.",
       storeMode: true,
       onCheck: () => {},
       onOpen: () => {},
     });
-    expect(textContent(storeTree)).toContain("500g");
+    expect(textContent(storeTree)).toContain("× 3");
+
+    const textTree = NeededSection({
+      rows: [{ item: makeItem({ id: "q4", name: "Farro", quantity: "500 g" }), price: null }],
+      emptyMessage: "Niente da comprare.",
+      onCheck: () => {},
+      onOpen: () => {},
+    });
+    expect(textContent(textTree)).toContain("500 g");
   });
 
-  test("steps positive integer and null quantities and hides stepper for non-numeric quantities", () => {
+  test("steps counts by one and disables the stepper on free text, whose tap opens the item", () => {
     const changes: Array<{ id: string; quantity: string | null }> = [];
+    const opened: string[] = [];
     const rows: HomeRow[] = [
       { item: makeItem({ id: "s1", name: "Uova", quantity: null }), place: null, price: null },
       { item: makeItem({ id: "s2", name: "Yogurt", quantity: "2" }), place: null, price: null },
-      { item: makeItem({ id: "s3", name: "Mele", quantity: "3" }), place: null, price: null },
+      { item: makeItem({ id: "s3", name: "Mele", quantity: "x3" }), place: null, price: null },
       { item: makeItem({ id: "s4", name: "Farro", quantity: "500g" }), place: null, price: null },
       { item: makeItem({ id: "s5", name: "Sale", quantity: "0" }), place: null, price: null },
     ];
@@ -149,7 +162,7 @@ describe("NeededSection", () => {
       rows,
       emptyMessage: "Niente da comprare.",
       onCheck: () => {},
-      onOpen: () => {},
+      onOpen: (id) => opened.push(id),
       onQuantityChange: (item, quantity) => {
         changes.push({ id: item.id, quantity });
       },
@@ -163,34 +176,40 @@ describe("NeededSection", () => {
       if (!group) return undefined;
       return collectNodes(group).find((n) => n.type === "button" && n.props["aria-label"] === label);
     };
+    const click = (node: ReturnType<typeof findGroupBtn>) => (node!.props.onClick as () => void)();
 
     const eggsDec = findGroupBtn("Uova", "Diminuisci quantità");
-    const eggsInc = findGroupBtn("Uova", "Aumenta quantità");
-    expect(eggsDec).toBeDefined();
     expect(eggsDec!.props.disabled).toBe(true);
-    expect(eggsInc).toBeDefined();
-    (eggsInc!.props.onClick as () => void)();
+    expect(textContent(findGroup("Uova"))).toBe("−+");
+    click(findGroupBtn("Uova", "Aumenta quantità"));
 
-    const yogurtDec = findGroupBtn("Yogurt", "Diminuisci quantità");
-    expect(yogurtDec).toBeDefined();
-    expect(yogurtDec!.props.disabled).toBe(false);
-    (yogurtDec!.props.onClick as () => void)();
+    expect(textContent(findGroup("Yogurt"))).toContain("× 2");
+    expect(findGroupBtn("Yogurt", "Diminuisci quantità")!.props.disabled).toBe(false);
+    click(findGroupBtn("Yogurt", "Diminuisci quantità"));
 
-    const applesDec = findGroupBtn("Mele", "Diminuisci quantità");
-    expect(applesDec).toBeDefined();
-    (applesDec!.props.onClick as () => void)();
+    expect(textContent(findGroup("Mele"))).toContain("× 3");
+    click(findGroupBtn("Mele", "Diminuisci quantità"));
+    click(findGroupBtn("Mele", "Aumenta quantità"));
 
     expect(changes).toEqual([
       { id: "s1", quantity: "2" },
       { id: "s2", quantity: null },
       { id: "s3", quantity: "2" },
+      { id: "s3", quantity: "4" },
     ]);
 
-    expect(findGroup("Farro")).toBeUndefined();
-    expect(textContent(tree)).toContain("500g");
-
-    expect(findGroup("Sale")).toBeUndefined();
-    expect(textContent(tree)).toContain("0");
+    for (const [name, text] of [
+      ["Farro", "500g"],
+      ["Sale", "0"],
+    ] as const) {
+      expect(findGroupBtn(name, "Diminuisci quantità")!.props.disabled).toBe(true);
+      expect(findGroupBtn(name, "Aumenta quantità")!.props.disabled).toBe(true);
+      const edit = findGroupBtn(name, `Modifica quantità: ${text}`);
+      expect(textContent(edit)).toBe(text);
+      click(edit);
+    }
+    expect(opened).toEqual(["s4", "s5"]);
+    expect(changes).toHaveLength(4);
   });
 
   test("stepper button aria-labels omit the item name so button name queries match only the item", () => {

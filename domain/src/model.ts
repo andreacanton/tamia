@@ -46,6 +46,8 @@ export interface ItemFields {
   boughtAt: number | null;
   /** Manual position among reminders on Home; null when never ordered by hand. */
   reminderOrder: number | null;
+  /** Place where the item was last checked in Store mode (`checkAt`), written with that check; null when checked elsewhere or never. */
+  checkPlace: string | null;
 }
 
 export interface PlaceFields {
@@ -145,6 +147,7 @@ const FIELD_CHECKS: { [E in Entity]: { [F in keyof EntityFields[E]]: (v: unknown
     quantity: nullable((v) => isText(v, 1)),
     boughtAt: nullable((v) => Number.isInteger(v) && (v as number) > 0),
     reminderOrder: (v) => v === null || Number.isFinite(v),
+    checkPlace: nullable(isId),
   },
   place: {
     name: (v) => isText(v, 1),

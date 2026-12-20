@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { storeView } from "@tamia/domain";
+import { cartView, storeView } from "@tamia/domain";
 import { detectionOutcome } from "../src/mode.ts";
-import { VISIT_GAP_MS, nextCheckIndex, openVisit, recordCheck, resetVisits, undoCheck } from "../src/visit.ts";
 import { createMemoryServer, createStore } from "../src/store/index.ts";
 
 function setup(names: string[]) {
@@ -13,14 +12,16 @@ function setup(names: string[]) {
   const placeId = [...store.getState().domain.places.keys()][0]!;
   const id = (name: string) => [...store.getState().domain.items.values()].find((i) => i.name === name)!.id;
   const order = () => storeView(store.getState().domain, placeId).needed.map((r) => r.item.name);
-  return { store, placeId, id, order };
+  const cart = () => cartView(store.getState().domain, store.getState().log, placeId, t);
+  return { store, placeId, id, order, cart };
 }
 
 describe("store mode", () => {
-  test("checking three items in a visit teaches the route order", () => {
-    const { store, placeId, id, order } = setup(["Arance", "Burro", "Cipolle"]);
+  test("checking three items in a visit teaches the route order, each index being the cart size", () => {
+    const { store, placeId, id, order, cart } = setup(["Arance", "Burro", "Cipolle"]);
     expect(order()).toEqual(["Arance", "Burro", "Cipolle"]);
-    ["Cipolle", "Arance", "Burro"].forEach((name, index) => store.dispatch({ type: "checkAt", itemId: id(name), placeId, index }));
+    for (const name of ["Cipolle", "Arance", "Burro"]) store.dispatch({ type: "checkAt", itemId: id(name), placeId, index: cart().length });
+    expect(cart().map((r) => r.item.name)).toEqual(["Burro", "Arance", "Cipolle"]);
     for (const name of ["Arance", "Burro", "Cipolle"]) store.dispatch({ type: "setState", itemId: id(name), state: "needed" });
     expect(order()).toEqual(["Cipolle", "Arance", "Burro"]);
   });
@@ -58,30 +59,26 @@ describe("store mode", () => {
     expect(order()).toEqual(["Arance", "Burro", "Cipolle", "Datteri", "Erbette"]);
   });
 
+  test("putting an item back takes it out of the cart and back to the list", () => {
+    const { store, placeId, id, order, cart } = setup(["Arance", "Burro"]);
+    store.dispatch({ type: "editItem", itemId: id("Arance"), fields: { quantity: "3" } });
+    store.dispatch({ type: "checkAt", itemId: id("Arance"), placeId, index: cart().length });
+    expect(order()).toEqual(["Burro"]);
+    const [row] = cart();
+    store.undo(row!.events);
+    expect(cart()).toEqual([]);
+    expect(order()).toEqual(["Arance", "Burro"]);
+    const arance = store.getState().domain.items.get(id("Arance"))!;
+    expect([arance.state, arance.quantity, arance.checkPlace]).toEqual(["needed", "3", null]);
+    expect(store.getState().domain.routes.size).toBe(0);
+  });
+
   test("a plain check of a watchlist item leaves the route untouched", () => {
     const { store, placeId, id } = setup(["Arance"]);
     store.dispatch({ type: "setState", itemId: id("Arance"), state: "watchlist" });
     store.dispatch({ type: "check", itemId: id("Arance") });
     expect(store.getState().domain.routes.size).toBe(0);
     expect(placeId).toBeDefined();
-  });
-});
-
-describe("visit counter", () => {
-  test("counts checks, survives leaving the place, resets after two hours, and undo takes one back", () => {
-    resetVisits();
-    expect(nextCheckIndex("p")).toBe(0);
-    recordCheck("p", 1_000);
-    recordCheck("p", 2_000);
-    expect(nextCheckIndex("p")).toBe(2);
-    undoCheck("p");
-    expect(nextCheckIndex("p")).toBe(1);
-    openVisit("p", 2_000 + VISIT_GAP_MS - 1);
-    expect(nextCheckIndex("p")).toBe(1);
-    openVisit("p", 2_000 + VISIT_GAP_MS + 1);
-    expect(nextCheckIndex("p")).toBe(0);
-    undoCheck("p");
-    expect(nextCheckIndex("p")).toBe(0);
   });
 });
 

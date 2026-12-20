@@ -71,6 +71,16 @@ test("an item without a reminder order projects it as null", () => {
   expect(applyEvents(DomainState.empty, [named]).items.get("i1")?.reminderOrder).toBeNull();
 });
 
+test("accepts a place id or null as check place, and an item without one projects it as null", () => {
+  const ev = { ...base, entity: "item", field: "checkPlace" };
+  expect("event" in validateEvent({ ...ev, value: "p1" })).toBe(true);
+  expect("event" in validateEvent({ ...ev, value: null, prev: "p1" })).toBe(true);
+  expect("error" in validateEvent({ ...ev, value: "" })).toBe(true);
+  expect("error" in validateEvent({ ...ev, value: 3 })).toBe(true);
+  const named = { ...base, entity: "item", field: "name", value: "Pane di prova" } as const;
+  expect(applyEvents(DomainState.empty, [named]).items.get("i1")?.checkPlace).toBeNull();
+});
+
 test("accepts a null or non-empty text quantity and refuses other values", () => {
   const ev = { ...base, entity: "item", field: "quantity" };
   expect("event" in validateEvent({ ...ev, value: null })).toBe(true);

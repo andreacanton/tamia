@@ -32,6 +32,7 @@ export type Intent =
   | { type: "setState"; itemId: string; state: ItemState }
   | { type: "editItem"; itemId: string; fields: Partial<ItemFields> }
   | { type: "check"; itemId: string }
+  /** Check in Store mode: `index` is the size of the place's cart before this check (see `cartView`). */
   | { type: "checkAt"; itemId: string; placeId: string; index: number }
   | { type: "move"; placeId: string; itemId: string; to: number }
   | { type: "moveReminder"; itemId: string; to: number }
@@ -163,6 +164,7 @@ function editItem(state: DomainState, ctx: PlanContext, itemId: string, fields: 
   for (const [field, raw] of Object.entries(fields)) {
     if (raw === undefined) continue;
     if (!(ITEM_FIELDS as string[]).includes(field)) throw new DomainError("Campo dell'articolo sconosciuto.");
+    if (field === "checkPlace") throw new DomainError("Il luogo della spunta si scrive solo spuntando in un luogo.");
     let value: unknown = raw;
     if (field === "name") value = cleanName(raw, "Il nome dell'articolo non può essere vuoto.", "Il nome dell'articolo");
     if (field === "note") {
@@ -318,7 +320,7 @@ function undo(state: DomainState, ctx: PlanContext, events: DomainEvent[]): Doma
     else if (e.entity === "item" && e.field === "boughtAt" && e.value !== null) out.set("item", e.entityId, "boughtAt", null);
     else if (e.entity === "route" && e.field === "weight") out.set("route", e.entityId, "weight", null);
     else if (e.entity === "item" && e.field === "reminderOrder") out.set("item", e.entityId, "reminderOrder", null);
-    else if (e.entity === "item" && e.field === "placeId" && e.value !== null) out.set("item", e.entityId, "placeId", null);
+    else if (e.entity === "item" && (e.field === "placeId" || e.field === "checkPlace") && e.value !== null) out.set("item", e.entityId, e.field, null);
     else if (e.entity === "price" && e.value !== null) out.set("price", e.entityId, "price", null);
     else if (e.entity === "availability" && e.value === true) out.set("availability", e.entityId, "available", false);
   }
@@ -417,6 +419,8 @@ export function plan(state: DomainState, intent: Intent, ctx: PlanContext): Doma
       const key = routeKey(intent.itemId, intent.placeId);
       const old = state.routes.get(key);
       out.set("route", key, "weight", old === undefined ? intent.index : EMA_ALPHA * intent.index + (1 - EMA_ALPHA) * old);
+      // Always written, even when unchanged: the cart finds a check by this event's time (see `cartView`).
+      out.set("item", intent.itemId, "checkPlace", intent.placeId);
       return out.events;
     }
     case "move":

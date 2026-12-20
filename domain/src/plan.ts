@@ -19,7 +19,7 @@ import {
 import { unitPrice, type QuantityUnit } from "./price.ts";
 import type { DomainState, Item, Place } from "./project.ts";
 import { normalizeText } from "./text.ts";
-import { fallbackPlace, homeView, storeView } from "./views.ts";
+import { fallbackPlace, homeOrderOf, homeView, storeView } from "./views.ts";
 
 export interface PlanContext {
   now: number;
@@ -35,7 +35,8 @@ export type Intent =
   /** Check in Store mode: `index` is the size of the place's cart before this check (see `cartView`). */
   | { type: "checkAt"; itemId: string; placeId: string; index: number }
   | { type: "move"; placeId: string; itemId: string; to: number }
-  | { type: "moveReminder"; itemId: string; to: number }
+  /** Moves an item to index `to` of its Home section (needed, watchlist or reminders): one order for the household. */
+  | { type: "moveHome"; itemId: string; to: number }
   | { type: "undo"; events: DomainEvent[] }
   | { type: "addPlace"; name: string; kind: PlaceKind; position?: Position | null; radius?: number; favorite?: boolean }
   | { type: "editPlace"; placeId: string; fields: Partial<PlaceFields> }
@@ -137,7 +138,7 @@ function add(state: DomainState, ctx: PlanContext, text: string): DomainEvent[] 
     const nextThreshold = parsed.threshold ? thresholdFor(existing, parsed.threshold) : null;
     if (nextThreshold) checkMaxText(nextThreshold.note, "La nota", "lunga");
     const out = new Emitter(state, ctx);
-    out.setIfChanged("item", existing.id, "state", "needed", existing.state);
+    setItemState(out, existing, "needed");
     if (nextThreshold) {
       if (nextThreshold.threshold !== null) out.setIfChanged("item", existing.id, "threshold", nextThreshold.threshold, existing.threshold);
       out.setIfChanged("item", existing.id, "note", nextThreshold.note, existing.note);
@@ -283,24 +284,33 @@ function move(state: DomainState, ctx: PlanContext, i: Extract<Intent, { type: "
   return out.events;
 }
 
-/** Moves a reminder to index `to` of the Home reminder order, writing the fewest `reminderOrder` values (see `weightRun`). */
-function moveReminder(state: DomainState, ctx: PlanContext, i: Extract<Intent, { type: "moveReminder" }>): DomainEvent[] {
-  if (itemOf(state, i.itemId).state !== "reminder") throw new DomainError("L'articolo non è un promemoria.");
-  const order = reorder(homeView(state).reminders.map((r) => r.item.id), i.itemId, i.to);
+/**
+ * Moves an item to index `to` of its Home section, writing the fewest `homeOrder` values (see `weightRun`).
+ * The current weights are the Home orders (`homeOrderOf`, legacy `reminderOrder` included), so a legacy
+ * order that is kept is copied into `homeOrder` only when its item is part of the rewritten run.
+ */
+function moveHome(state: DomainState, ctx: PlanContext, i: Extract<Intent, { type: "moveHome" }>): DomainEvent[] {
+  const item = itemOf(state, i.itemId);
+  const view = homeView(state);
+  const rows = item.state === "needed" ? view.needed : item.state === "watchlist" ? view.watchlist : item.state === "reminder" ? view.reminders : null;
+  if (!rows) throw new DomainError("L'articolo non è nella lista di casa.");
+  const order = reorder(rows.map((r) => r.item.id), i.itemId, i.to);
   if (!order) return [];
-  const weights = order.map((id) => state.items.get(id)!.reminderOrder ?? undefined);
+  const items = order.map((id) => state.items.get(id)!);
+  const weights = items.map((it) => homeOrderOf(it) ?? undefined);
   const out = new Emitter(state, ctx);
-  for (const { index, weight } of weightRun(weights, i.to))
-    out.setIfChanged("item", order[index]!, "reminderOrder", weight, weights[index]);
+  for (const { index, weight } of weightRun(weights, i.to)) out.setIfChanged("item", order[index]!, "homeOrder", weight, items[index]!.homeOrder);
   return out.events;
 }
 
 /**
- * Emits a change of state; an item entering the reminders loses its manual order, so it goes
- * to the bottom, and an item moving to the catalog clears its quantity.
+ * Emits a change of state; an item entering a Home section loses its Home order, so it goes after the
+ * ordered items (also the legacy reminder order when it becomes a reminder), and an item moving to the
+ * catalog clears its quantity. A check keeps the order, so undoing it puts the item back in its place.
  */
 function setItemState(out: Emitter, item: Item, state: ItemState): void {
   out.setIfChanged("item", item.id, "state", state, item.state);
+  if (state !== item.state && state !== "catalog") out.setIfChanged("item", item.id, "homeOrder", null, item.homeOrder);
   if (state === "reminder" && item.state !== "reminder") out.setIfChanged("item", item.id, "reminderOrder", null, item.reminderOrder);
   if (state === "catalog" && item.state !== "catalog") out.setIfChanged("item", item.id, "quantity", null, item.quantity);
 }
@@ -319,7 +329,7 @@ function undo(state: DomainState, ctx: PlanContext, events: DomainEvent[]): Doma
     else if (e.entity === "item" && e.field === "quantity" && e.value !== null) out.set("item", e.entityId, "quantity", null);
     else if (e.entity === "item" && e.field === "boughtAt" && e.value !== null) out.set("item", e.entityId, "boughtAt", null);
     else if (e.entity === "route" && e.field === "weight") out.set("route", e.entityId, "weight", null);
-    else if (e.entity === "item" && e.field === "reminderOrder") out.set("item", e.entityId, "reminderOrder", null);
+    else if (e.entity === "item" && (e.field === "homeOrder" || e.field === "reminderOrder")) out.set("item", e.entityId, e.field, null);
     else if (e.entity === "item" && (e.field === "placeId" || e.field === "checkPlace") && e.value !== null) out.set("item", e.entityId, e.field, null);
     else if (e.entity === "price" && e.value !== null) out.set("price", e.entityId, "price", null);
     else if (e.entity === "availability" && e.value === true) out.set("availability", e.entityId, "available", false);
@@ -425,8 +435,8 @@ export function plan(state: DomainState, intent: Intent, ctx: PlanContext): Doma
     }
     case "move":
       return move(state, ctx, intent);
-    case "moveReminder":
-      return moveReminder(state, ctx, intent);
+    case "moveHome":
+      return moveHome(state, ctx, intent);
     case "undo":
       return undo(state, ctx, intent.events);
     case "addPlace":

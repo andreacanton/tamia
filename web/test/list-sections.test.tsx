@@ -21,6 +21,7 @@ function makeItem(overrides: Partial<Item> = {}): Item {
     placeId: "p1",
     threshold: null,
     boughtAt: null,
+    homeOrder: null,
     reminderOrder: null,
     checkPlace: null,
     ...overrides,
@@ -280,6 +281,41 @@ describe("WatchlistSection", () => {
     expect(checkBtn).toBeDefined();
     (checkBtn!.props.onClick as () => void)();
     expect(checkedId).toBe("w1");
+  });
+  test("on Home shows price and \"max X €\" with no badge, nothing when there is no price, and drag handles", () => {
+    const rows: (HomeRow & { belowThreshold?: boolean })[] = [
+      {
+        item: makeItem({ id: "w1", name: "Olio extra", state: "watchlist", unit: "l", threshold: 900 }),
+        place: samplePlace,
+        price: { cents: 850, observedOn: "2026-11-29", offer: true },
+        belowThreshold: true,
+      },
+      {
+        item: makeItem({ id: "w2", name: "Caffè macinato", state: "watchlist", unit: "kg", threshold: 1200, placeId: null }),
+        place: null,
+        price: null,
+      },
+    ];
+    const tree = WatchlistSection({
+      rows,
+      onCheck: () => {},
+      onOpen: () => {},
+      dragRowProps: () => ({}),
+      dragHandleProps: () => ({ class: "drag-handle" }),
+    });
+    const nodes = collectNodes(tree);
+    const cards = nodes.filter((n) => n.type === "li");
+    const first = textContent(cards[0]!);
+    expect(first).toContain("8,50 €/l");
+    expect(first).toContain("max 9,00 €");
+    expect(first).not.toContain("max 9,00 €/l");
+    expect(first).not.toContain("Sotto soglia!");
+    expect(first).not.toContain("offerta");
+    expect(String(cards[0]!.props.class)).not.toContain("is-below");
+    expect(textContent(cards[1]!)).toBe("Caffè macinatomax 12,00 €");
+    expect(nodes.some((n) => n.type === "span" && n.props.class === "watch-max")).toBe(true);
+    for (const name of ["Olio extra", "Caffè macinato"])
+      expect(nodes.some((n) => n.type === "button" && n.props["aria-label"] === `Trascina ${name}`)).toBe(true);
   });
 });
 

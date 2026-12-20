@@ -33,6 +33,11 @@ export function formatThreshold(cents: number, unit: Unit): string {
   return `max ${formatEuro(cents)}/${unitLabel(unit)}`;
 }
 
+/** 900 -> "max 9,00 €": the watchlist threshold on a Home row. */
+export function formatMax(cents: number): string {
+  return `max ${formatEuro(cents)}`;
+}
+
 /** Text of the threshold input: 900 -> "9,00", null -> "". */
 export function centsToInput(cents: number | null): string {
   return cents === null ? "" : (cents / 100).toFixed(2).replace(".", ",");

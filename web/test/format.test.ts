@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { centsToInput, formatThreshold, inputToCents, inputToQuantity, quantityLabel, stepQuantity } from "../src/format.ts";
+import { centsToInput, formatMax, formatThreshold, inputToCents, inputToQuantity, quantityLabel, stepQuantity } from "../src/format.ts";
 
 describe("format", () => {
   test("threshold", () => {
     expect(formatThreshold(900, "l")).toBe("max 9,00 €/l");
     expect(formatThreshold(150, "piece")).toBe("max 1,50 €/pz");
+    expect(formatMax(900)).toBe("max 9,00 €");
   });
   test("input conversion", () => {
     expect(inputToCents("9,5")).toBe(950);

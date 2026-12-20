@@ -1352,6 +1352,30 @@ describe("shared cart", () => {
     expect(s.cart(s.a, T0 + 7)).toEqual([]);
   });
 
+  test("putting back the middle check of a visit does not split it", () => {
+    const s = setup(["Arance", "Burro", "Cipolle"]);
+    s.check("Arance", s.a, T0);
+    s.check("Burro", s.a, T0 + 1.9 * HOUR);
+    s.check("Cipolle", s.a, T0 + 3.8 * HOUR);
+    const burro = cartView(s.state, s.log, s.a, T0 + 3.8 * HOUR).find((r) => r.item.name === "Burro")!;
+    s.step({ type: "undo", events: burro.events }, T0 + 3.8 * HOUR + 1);
+    expect(s.cart(s.a, T0 + 3.8 * HOUR + 2)).toEqual(["Cipolle", "Arance"]);
+    const next = s.check("Burro", s.a, T0 + 3.8 * HOUR + 3);
+    expect(next.find((e) => e.entity === "route")).toMatchObject({ value: 2 });
+  });
+
+  test("known limitation: undoing a re-add of an item in the cart leaves it out of the cart", () => {
+    const s = setup(["Arance", "Burro"]);
+    s.check("Arance", s.a, T0);
+    s.check("Burro", s.a, T0 + 1);
+    const readd = s.step({ type: "add", text: "Arance" }, T0 + 2);
+    expect(s.cart(s.a, T0 + 3)).toEqual(["Burro"]);
+    s.step({ type: "undo", events: readd }, T0 + 4);
+    // Checked again, but by the undo, not by a Store mode check: the cart no longer finds it.
+    expect(s.state.items.get(s.id("Arance"))?.state).toBe("catalog");
+    expect(s.cart(s.a, T0 + 5)).toEqual(["Burro"]);
+  });
+
   test("a check without checkPlace (an older phone) never shows in a cart", () => {
     const s = setup(["Arance"]);
     const events = plan(s.state, { type: "checkAt", itemId: s.id("Arance"), placeId: s.a, index: 0 }, ctxAt(T0));

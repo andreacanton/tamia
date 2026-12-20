@@ -228,9 +228,11 @@ GPS is read only on open: find the nearest place within its radius and open Stor
 ### Shared cart
 
 1. **A Store mode check records its place**: `checkAt` writes the item's `checkPlace` together with the state and the route weight, in one batch. A check made elsewhere (Home, watchlist, reminders, "recently checked") writes no place.
-2. **"In cart" at a place** ("Nel carrello", under "Da comprare") lists the items whose winning check is a Store mode check at that place, still checked, made during the current visit. A visit is a run of such checks with no gap over two hours; it ends two hours after its last check.
+2. **"In cart" at a place** ("Nel carrello", under "Da comprare") lists the items whose winning check is a Store mode check at that place, still checked, made during the current visit. A visit is the run of Store mode checks made there, put back ones included, with no gap over two hours; it ends two hours after its last check. Putting back a check in the middle of a visit therefore does not split it.
 3. **Everyone at the place sees the same cart**, because it is a view of the shared log (`cartView`), not a counter on one phone.
 4. **Tap to put back** undoes that check: state, quantity, route weight and `checkPlace` return to their previous values, so the item is back in the list and no longer teaches the route.
+5. **Clocks**: visits are measured on the checks' device times against this phone's clock, so a device whose clock runs more than two hours ahead can hide the other phones' checks until the clocks agree again.
+6. **Known limitation**: undoing ("Annulla") an accidental re-add of an item that was in the cart checks it again, but by the undo, not by a Store mode check, so it does not come back into the cart; it shows in "recently checked" as usual.
 
 *Why derive it from the log:* two people shopping together each check items on their own phone; a per-phone counter gave each of them a partial cart and a different route index. The check batch already carries everything needed, so no new table and no migration are required, and old events stay valid.
 
@@ -287,6 +289,8 @@ loginctl enable-linger "$USER"   # keeps user timers running without a login ses
 Logs: `journalctl --user -u tamia-update`. Next run: `systemctl --user list-timers tamia-update.timer`.
 
 Rollback: pin `TAMIA_IMAGE=ghcr.io/andreacanton/tamia:sha-<short>` in `.env` and run `docker compose pull && docker compose up -d`. When ready to track `latest` again, remove the `TAMIA_IMAGE` override from `.env` and run `docker compose pull && docker compose up -d` (or wait for the next timer run).
+
+Rolling back to an image older than a new event field (for example `item.checkPlace`, from the shared cart) makes the server reject the queued batches that carry it, and the phones drop them as invalid. Release server and PWA together (they ship in one image) and never release only part of a set of changes to the event fields.
 
 ## License
 

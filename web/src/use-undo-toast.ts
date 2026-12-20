@@ -21,7 +21,7 @@ export interface UndoToast {
 export function useUndoToast(store: Store) {
   const { dispatchCount } = useStore(store);
   const [toast, setToast] = useState<UndoToast | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const hide = () => {

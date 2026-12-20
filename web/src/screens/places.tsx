@@ -233,143 +233,145 @@ function PlaceSheet({ store, place, onClose }: { store: Store; place?: Place; on
 
   return (
     <div class="sheet-backdrop" onClick={onClose}>
-      <form
+      <section
         class="sheet bottom-sheet place-editor-sheet"
         role="dialog"
         aria-label={place ? `Luogo ${place.name}` : "Nuovo luogo"}
-        onSubmit={save}
         onClick={(e) => e.stopPropagation()}
       >
-        <div class="sheet-handle-bar" aria-hidden="true">
-          <div class="sheet-handle" />
-        </div>
-        <div class="sheet-header">
-          <div class="sheet-header-text">
-            <h3 class="sheet-title">{place ? `Modifica · ${place.name}` : "Nuovo luogo"}</h3>
+        {/* A form cannot take the dialog role; display: contents keeps the sheet's flex layout. */}
+        <form class="place-editor-form" onSubmit={save}>
+          <div class="sheet-handle-bar" aria-hidden="true">
+            <div class="sheet-handle" />
           </div>
-          <button type="button" class="sheet-close" aria-label="Chiudi" onClick={onClose}>
-            <CloseIcon size={16} />
-          </button>
-        </div>
-
-        <div class="sheet-body thin-scroll place-sheet-body">
-          <div class="sheet-field">
-            <label class="sheet-field-label" for="place-name-input">
-              Nome luogo
-            </label>
-            <div class="place-name-row">
-              <input
-                id="place-name-input"
-                name="name"
-                maxLength={MAX_TEXT}
-                placeholder="es. Conad, Farmacia..."
-                value={name}
-                onInput={(e) => setName(e.currentTarget.value)}
-              />
-              <button
-                type="button"
-                class={currentFavorite ? "place-favorite-btn is-favorite" : "place-favorite-btn"}
-                aria-pressed={currentFavorite}
-                aria-label={currentFavorite ? "Rimuovi dai preferiti" : "Segna come preferito"}
-                title={currentFavorite ? "Rimuovi dai preferiti" : "Segna come preferito"}
-                onClick={() => handleFavorite(!currentFavorite)}
-              >
-                <StarIcon size={20} filled={currentFavorite} />
-              </button>
+          <div class="sheet-header">
+            <div class="sheet-header-text">
+              <h3 class="sheet-title">{place ? `Modifica · ${place.name}` : "Nuovo luogo"}</h3>
             </div>
+            <button type="button" class="sheet-close" aria-label="Chiudi" onClick={onClose}>
+              <CloseIcon size={16} />
+            </button>
           </div>
 
-          <div class="sheet-grid-2">
-            <label class="sheet-field">
-              <span class="sheet-field-label">Tipo</span>
-              <select name="kind" value={kind} onChange={(e) => setKind(e.currentTarget.value as PlaceKind)}>
-                {PLACE_KINDS.map((k) => (
-                  <option key={k} value={k}>
-                    {KIND_LABELS[k]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label class="sheet-field">
-              <span class="sheet-field-label">Raggio (metri)</span>
-              <input
-                name="radius"
-                inputMode="numeric"
-                placeholder={String(DEFAULT_RADIUS_M)}
-                value={radius}
-                onInput={(e) => setRadius(e.currentTarget.value)}
-              />
-            </label>
-          </div>
-
-          {picking ? (
-            <MapPicker
-              initial={fieldsPosition(lat, lon)}
-              radius={Number.isInteger(radiusM) && radiusM > 0 ? radiusM : DEFAULT_RADIUS_M}
-              onPick={(p) => {
-                setLat(p.lat.toFixed(6));
-                setLon(p.lon.toFixed(6));
-                setError(null);
-                setPicking(false);
-              }}
-              onCancel={() => setPicking(false)}
-            />
-          ) : (
-            <div class="place-location-actions">
-              <button type="button" class="place-loc-btn is-accent" disabled={locating} onClick={useMyPosition}>
-                <CrosshairIcon size={16} />
-                <span>{locating ? "Cerco la posizione…" : "Usa la mia posizione"}</span>
-              </button>
-              <button type="button" class="place-loc-btn" onClick={() => setPicking(true)}>
-                <MapIcon size={16} />
-                <span>Scegli sulla mappa</span>
-              </button>
+          <div class="sheet-body thin-scroll place-sheet-body">
+            <div class="sheet-field">
+              <label class="sheet-field-label" for="place-name-input">
+                Nome luogo
+              </label>
+              <div class="place-name-row">
+                <input
+                  id="place-name-input"
+                  name="name"
+                  maxLength={MAX_TEXT}
+                  placeholder="es. Conad, Farmacia..."
+                  value={name}
+                  onInput={(e) => setName(e.currentTarget.value)}
+                />
+                <button
+                  type="button"
+                  class={currentFavorite ? "place-favorite-btn is-favorite" : "place-favorite-btn"}
+                  aria-pressed={currentFavorite}
+                  aria-label={currentFavorite ? "Rimuovi dai preferiti" : "Segna come preferito"}
+                  title={currentFavorite ? "Rimuovi dai preferiti" : "Segna come preferito"}
+                  onClick={() => handleFavorite(!currentFavorite)}
+                >
+                  <StarIcon size={20} filled={currentFavorite} />
+                </button>
+              </div>
             </div>
-          )}
 
-          <div class="sheet-grid-2">
-            <label class="sheet-field">
-              <span class="sheet-field-label">Latitudine</span>
-              <input
-                class="place-coord-input"
-                name="lat"
-                inputMode="decimal"
-                placeholder="—"
-                value={lat}
-                onInput={(e) => setLat(e.currentTarget.value)}
+            <div class="sheet-grid-2">
+              <label class="sheet-field">
+                <span class="sheet-field-label">Tipo</span>
+                <select name="kind" value={kind} onChange={(e) => setKind(e.currentTarget.value as PlaceKind)}>
+                  {PLACE_KINDS.map((k) => (
+                    <option key={k} value={k}>
+                      {KIND_LABELS[k]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label class="sheet-field">
+                <span class="sheet-field-label">Raggio (metri)</span>
+                <input
+                  name="radius"
+                  inputMode="numeric"
+                  placeholder={String(DEFAULT_RADIUS_M)}
+                  value={radius}
+                  onInput={(e) => setRadius(e.currentTarget.value)}
+                />
+              </label>
+            </div>
+
+            {picking ? (
+              <MapPicker
+                initial={fieldsPosition(lat, lon)}
+                radius={Number.isInteger(radiusM) && radiusM > 0 ? radiusM : DEFAULT_RADIUS_M}
+                onPick={(p) => {
+                  setLat(p.lat.toFixed(6));
+                  setLon(p.lon.toFixed(6));
+                  setError(null);
+                  setPicking(false);
+                }}
+                onCancel={() => setPicking(false)}
               />
-            </label>
-            <label class="sheet-field">
-              <span class="sheet-field-label">Longitudine</span>
-              <input
-                class="place-coord-input"
-                name="lon"
-                inputMode="decimal"
-                placeholder="—"
-                value={lon}
-                onInput={(e) => setLon(e.currentTarget.value)}
-              />
-            </label>
+            ) : (
+              <div class="place-location-actions">
+                <button type="button" class="place-loc-btn is-accent" disabled={locating} onClick={useMyPosition}>
+                  <CrosshairIcon size={16} />
+                  <span>{locating ? "Cerco la posizione…" : "Usa la mia posizione"}</span>
+                </button>
+                <button type="button" class="place-loc-btn" onClick={() => setPicking(true)}>
+                  <MapIcon size={16} />
+                  <span>Scegli sulla mappa</span>
+                </button>
+              </div>
+            )}
+
+            <div class="sheet-grid-2">
+              <label class="sheet-field">
+                <span class="sheet-field-label">Latitudine</span>
+                <input
+                  class="place-coord-input"
+                  name="lat"
+                  inputMode="decimal"
+                  placeholder="—"
+                  value={lat}
+                  onInput={(e) => setLat(e.currentTarget.value)}
+                />
+              </label>
+              <label class="sheet-field">
+                <span class="sheet-field-label">Longitudine</span>
+                <input
+                  class="place-coord-input"
+                  name="lon"
+                  inputMode="decimal"
+                  placeholder="—"
+                  value={lon}
+                  onInput={(e) => setLon(e.currentTarget.value)}
+                />
+              </label>
+            </div>
+
+            <p class="place-gps-hint">Senza posizione il luogo non viene mai rilevato: si sceglie a mano.</p>
+
+            {error ? (
+              <p role="alert" class="error">
+                {error}
+              </p>
+            ) : null}
           </div>
 
-          <p class="place-gps-hint">Senza posizione il luogo non viene mai rilevato: si sceglie a mano.</p>
-
-          {error ? (
-            <p role="alert" class="error">
-              {error}
-            </p>
-          ) : null}
-        </div>
-
-        <div class="sheet-footer">
-          <button type="button" class="btn-secondary" onClick={onClose}>
-            Chiudi
-          </button>
-          <button type="submit" class="btn-primary btn-flex">
-            Salva
-          </button>
-        </div>
-      </form>
+          <div class="sheet-footer">
+            <button type="button" class="btn-secondary" onClick={onClose}>
+              Chiudi
+            </button>
+            <button type="submit" class="btn-primary btn-flex">
+              Salva
+            </button>
+          </div>
+        </form>
+      </section>
     </div>
   );
 }

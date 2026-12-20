@@ -8,9 +8,9 @@
   },
   "dependencies": {
     "@tamia/domain": "workspace:*",
-    "preact": "10.29.8"
+    "preact": "11.3.0"
   },
   "devDependencies": {
-    "vite": "7.3.8"
+    "vite": "8.4.4"
   }
 }

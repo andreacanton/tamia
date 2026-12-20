@@ -41,16 +41,16 @@ function precacheManifest(): Plugin {
   };
 }
 
-// JSX is compiled by esbuild with Preact's automatic runtime: no preset plugin needed.
+// JSX is compiled by Oxc with Preact's automatic runtime: no preset plugin needed.
 export default defineConfig({
-  esbuild: { jsx: "automatic", jsxImportSource: "preact" },
+  oxc: { jsx: { runtime: "automatic", importSource: "preact" } },
   plugins: [precacheManifest()],
   server: {
     proxy: { "/api": `http://127.0.0.1:${apiPort}` },
   },
   build: {
     target: "es2022",
-    rollupOptions: {
+    rolldownOptions: {
       // The page and the service worker; the worker keeps a fixed name so it can be registered at /sw.js.
       input: { index: resolve(root, "index.html"), sw: resolve(root, "src/sw.ts") },
       output: {

@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { Hono, type Context } from "hono";
-import { serveStatic } from "hono/bun";
+import { serveStatic } from "@hono/bun";
 import { eventRoutes } from "./events-routes.ts";
 import { createHub, type Hub } from "./hub.ts";
 import { upsertUser, type User } from "./db/users.ts";

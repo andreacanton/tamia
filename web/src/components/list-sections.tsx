@@ -1,14 +1,14 @@
 /** @jsxImportSource preact */
 import type { ElsewhereRow, Item, Place, PriceValue } from "@tamia/domain";
-import type { JSX } from "preact";
+import type { ButtonHTMLAttributes, LiHTMLAttributes } from "preact";
 import { formatThreshold, formatUnitPrice } from "../format.ts";
 import type { UndoToast } from "../use-undo-toast.ts";
 import { BookmarkIcon, CheckIcon, EyeIcon, GripIcon } from "./icons.tsx";
 
 type Accent = "needed" | "watchlist" | "reminder";
 
-type DragRowPropsFn = (index: number) => JSX.HTMLAttributes<HTMLLIElement>;
-type DragHandlePropsFn = (index: number) => JSX.HTMLAttributes<HTMLButtonElement>;
+type DragRowPropsFn = (index: number) => LiHTMLAttributes<HTMLLIElement>;
+type DragHandlePropsFn = (index: number) => ButtonHTMLAttributes<HTMLButtonElement>;
 
 function SectionHeader({
   titleId,

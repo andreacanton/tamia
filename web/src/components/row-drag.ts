@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { TargetedKeyboardEvent, TargetedPointerEvent } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 /**
@@ -98,7 +98,7 @@ export function useRowDrag(keys: readonly string[], onMove: (from: number, to: n
     if (commit && s.to !== s.from) onMove(s.from, s.to);
   }
 
-  function start(i: number, e: JSX.TargetedPointerEvent<HTMLElement>) {
+  function start(i: number, e: TargetedPointerEvent<HTMLElement>) {
     if (session.current || e.button !== 0 || count < 2) return;
     const boxes = rows.current.slice(0, count).map((r) => r?.getBoundingClientRect());
     if (boxes.some((b) => !b)) return;
@@ -112,7 +112,7 @@ export function useRowDrag(keys: readonly string[], onMove: (from: number, to: n
 
   const mine = (e: PointerEvent) => session.current?.pointerId === e.pointerId;
 
-  function step(i: number, e: JSX.TargetedKeyboardEvent<HTMLElement>) {
+  function step(i: number, e: TargetedKeyboardEvent<HTMLElement>) {
     const to = e.key === "ArrowUp" ? i - 1 : e.key === "ArrowDown" ? i + 1 : null;
     if (to === null || session.current) return;
     e.preventDefault();
@@ -140,16 +140,16 @@ export function useRowDrag(keys: readonly string[], onMove: (from: number, to: n
     handleProps: (i: number) => ({
       ref: (el: HTMLElement | null) => void (handles.current[i] = el),
       class: "drag-handle",
-      onPointerDown: (e: JSX.TargetedPointerEvent<HTMLElement>) => start(i, e),
-      onPointerMove: (e: JSX.TargetedPointerEvent<HTMLElement>) => {
+      onPointerDown: (e: TargetedPointerEvent<HTMLElement>) => start(i, e),
+      onPointerMove: (e: TargetedPointerEvent<HTMLElement>) => {
         if (!mine(e)) return;
         session.current!.clientY = e.clientY;
         update();
       },
-      onPointerUp: (e: JSX.TargetedPointerEvent<HTMLElement>) => mine(e) && finish(true),
-      onPointerCancel: (e: JSX.TargetedPointerEvent<HTMLElement>) => mine(e) && finish(false),
-      onLostPointerCapture: (e: JSX.TargetedPointerEvent<HTMLElement>) => mine(e) && finish(false),
-      onKeyDown: (e: JSX.TargetedKeyboardEvent<HTMLElement>) => step(i, e),
+      onPointerUp: (e: TargetedPointerEvent<HTMLElement>) => mine(e) && finish(true),
+      onPointerCancel: (e: TargetedPointerEvent<HTMLElement>) => mine(e) && finish(false),
+      onLostPointerCapture: (e: TargetedPointerEvent<HTMLElement>) => mine(e) && finish(false),
+      onKeyDown: (e: TargetedKeyboardEvent<HTMLElement>) => step(i, e),
     }),
   };
 }

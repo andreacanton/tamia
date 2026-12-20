@@ -2420,6 +2420,9 @@ main.app-main {
 .sheet.bottom-sheet.place-editor-sheet {
   max-height: 90%;
 }
+.place-editor-form {
+  display: contents;
+}
 .place-sheet-body {
   display: flex;
   flex-direction: column;

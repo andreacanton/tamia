@@ -1026,7 +1026,8 @@ button.qty-btn:disabled {
 }
 button.qty-text {
   max-width: 96px;
-  min-height: 0;
+  min-height: 44px;
+  padding: 0 6px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

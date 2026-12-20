@@ -1,4 +1,5 @@
 import type { Unit } from "./model.ts";
+import { COUNT_PATTERN } from "./quantity.ts";
 
 export interface ParsedEntry {
   name: string;
@@ -8,7 +9,7 @@ export interface ParsedEntry {
   quantity: string | null;
 }
 
-const QUANTITY_SUFFIX = /\s+x?([1-9]\d*)$/i;
+const QUANTITY_SUFFIX = new RegExp(`\\s+${COUNT_PATTERN}$`, "i");
 const MAX_SUFFIX = /\s+max\s+(\d+(?:[.,]\d+)?)\s*(?:€\s*)?(?:\/\s*(kg|l|pz)\b)?\s*$/i;
 
 /**

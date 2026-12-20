@@ -1,4 +1,7 @@
-const COUNT = /^x?([1-9]\d*)$/i;
+/** A count as text: "N" or "xN" (case-insensitive x), N a whole number from 1, no leading zero. Shared with quick add. */
+export const COUNT_PATTERN = "x?([1-9]\\d*)";
+
+const COUNT = new RegExp(`^${COUNT_PATTERN}$`, "i");
 
 /**
  * Reads an item's free-text quantity as a count for the stepper: "2" and "x2" give 2,

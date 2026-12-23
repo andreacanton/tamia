@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { waitSynced } from "./helpers.ts";
 
 async function add(page: Page, text: string) {
   const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" });
@@ -69,7 +70,7 @@ test("item sheet: Annulla, the close button and the backdrop discard the draft",
   await page.goto("/");
   await addPlace(page, "Negozio bozza");
   await add(page, "Olio bozza");
-  await expect(page.getByTestId("sync-pill")).toHaveText("Sincronizzato");
+  await waitSynced(page);
   const before = await eventCount(page);
   for (const close of ["Annulla", "Chiudi", "backdrop"]) {
     const { sheet, form } = await draftEverything(page, "Olio bozza", "Negozio bozza");
@@ -86,7 +87,7 @@ test("item sheet: Annulla, the close button and the backdrop discard the draft",
   await page.getByRole("dialog").getByRole("button", { name: "Salva", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("status")).toHaveCount(0);
-  await expect(page.getByTestId("sync-pill")).toHaveText("Sincronizzato");
+  await waitSynced(page);
   expect(await eventCount(page)).toBe(before);
 });
 

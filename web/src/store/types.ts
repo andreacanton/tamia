@@ -8,7 +8,7 @@ export type SyncStatus = "idle" | "syncing" | "error";
 export interface StoreState {
   /** The log projected into items, places, prices and routes. */
   readonly domain: DomainState;
-  /** The whole event log, confirmed and pending: `recentlyChecked` and undo read it. */
+  /** The whole event log, confirmed and pending: undo and the cart read it. */
   readonly log: readonly DomainEvent[];
   readonly status: SyncStatus;
   /** Events applied locally and not yet accepted by the server. */

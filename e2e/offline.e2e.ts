@@ -1,4 +1,5 @@
 import { expect, test, type Browser } from "@playwright/test";
+import { reloadSynced, waitSynced } from "./helpers.ts";
 
 async function userPage(browser: Browser, baseURL: string, login: string) {
   const context = await browser.newContext({ baseURL, extraHTTPHeaders: { "Tailscale-User-Login": login } });
@@ -40,21 +41,23 @@ test("offline, the app reloads from the service worker, checks apply at once and
   await a.page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
-  await a.page.reload();
+  await reloadSynced(a.page);
   await expect.poll(() => a.page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
 
+  // Offline there is nothing to wait for: the reload comes from the service worker.
   await a.context.setOffline(true);
   await a.page.reload();
   await expect(neededA.getByText("Pasta offline")).toBeVisible();
 
   await neededA.getByRole("checkbox", { name: "Spunta Pasta offline" }).click();
   await expect(neededA.getByText("Pasta offline")).toBeHidden();
-  await expect(a.page.getByTestId("offline-indicator")).toContainText(/offline/i);
+  await expect(a.page.getByRole("img", { name: "Offline" })).toBeVisible();
   await expect(neededB.getByText("Pasta offline")).toBeVisible();
 
   await a.context.setOffline(false);
   await expect(neededB.getByText("Pasta offline")).toBeHidden({ timeout: 10_000 });
-  await expect(a.page.getByTestId("offline-indicator")).toBeHidden();
+  await expect(a.page.getByRole("img", { name: "Offline" })).toBeHidden();
+  await waitSynced(a.page);
   await a.context.close();
   await b.context.close();
 });
@@ -71,4 +74,16 @@ test("API responses are not kept in the service worker cache", async ({ page }) 
   });
   expect(cached.length).toBeGreaterThan(0);
   expect(cached.filter((u) => u.startsWith("/api"))).toEqual([]);
+});
+
+test("the offline icon follows the connection, also with nothing to send", async ({ page, context }) => {
+  await page.goto("/");
+  await waitSynced(page);
+  const icon = page.getByRole("img", { name: "Offline" });
+  await expect(icon).toBeHidden();
+  await context.setOffline(true);
+  await expect(icon).toBeVisible();
+  await context.setOffline(false);
+  await expect(icon).toBeHidden();
+  await waitSynced(page);
 });

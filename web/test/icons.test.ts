@@ -2,15 +2,15 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
-  BookmarkIcon,
   BrandMark,
   CheckIcon,
   ChevronLeftIcon,
   CloseIcon,
   CrosshairIcon,
-  EyeIcon,
   GripIcon,
-  HistoryIcon,
+  ChevronDownIcon,
+  CloudOffIcon,
+  SpinnerIcon,
   HomeIcon,
   PinIcon,
   PlusIcon,
@@ -22,7 +22,9 @@ const webRoot = resolve(import.meta.dir, "..");
 
 describe("inline SVG icon helpers", () => {
   const icons = [
-    ["HistoryIcon", HistoryIcon],
+    ["ChevronDownIcon", ChevronDownIcon],
+    ["CloudOffIcon", CloudOffIcon],
+    ["SpinnerIcon", SpinnerIcon],
     ["PinIcon", PinIcon],
     ["ChevronLeftIcon", ChevronLeftIcon],
     ["PlusIcon", PlusIcon],
@@ -31,8 +33,6 @@ describe("inline SVG icon helpers", () => {
     ["CloseIcon", CloseIcon],
     ["CrosshairIcon", CrosshairIcon],
     ["HomeIcon", HomeIcon],
-    ["EyeIcon", EyeIcon],
-    ["BookmarkIcon", BookmarkIcon],
     ["GripIcon", GripIcon],
     ["TrashIcon", TrashIcon],
   ] as const;

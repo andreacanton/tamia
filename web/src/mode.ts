@@ -27,14 +27,28 @@ export function detectionOutcome(elapsedMs: number, interacted: boolean): "switc
   return elapsedMs <= AUTO_SWITCH_WINDOW_MS && !interacted ? "switch" : "suggest";
 }
 
+/** How long an offer of the GPS (switched or suggested) stays on screen. */
+export const OFFER_MS = 8_000;
+
+interface DetectedPlace {
+  placeId: string;
+  name: string;
+}
+
 export interface ModeState {
   mode: Mode;
   /** Manual choice: always wins over detection. */
   setMode(mode: Mode): void;
+  /** The place the GPS found, switched to or not: marked on its chip. Set once per app open. */
+  detected: DetectedPlace | null;
   /** Place detected too late to switch to without asking, while no choice was made. */
-  suggestion: { placeId: string; name: string } | null;
+  suggestion: DetectedPlace | null;
   openSuggestion(): void;
   dismissSuggestion(): void;
+  /** Place the app switched to by itself, until the user moves or the toast times out. */
+  autoSwitched: DetectedPlace | null;
+  /** "Annulla" on the switch: back to Home. Detection never runs again in this session. */
+  undoAutoSwitch(): void;
 }
 
 /**
@@ -43,7 +57,9 @@ export interface ModeState {
  */
 export function useMode(store: Store): ModeState {
   const [mode, setModeState] = useState<Mode>("home");
-  const [suggestion, setSuggestion] = useState<ModeState["suggestion"]>(null);
+  const [detected, setDetected] = useState<DetectedPlace | null>(null);
+  const [suggestion, setSuggestion] = useState<DetectedPlace | null>(null);
+  const [autoSwitched, setAutoSwitched] = useState<DetectedPlace | null>(null);
   const interacted = useRef(false);
 
   useEffect(() => {
@@ -69,8 +85,12 @@ export function useMode(store: Store): ModeState {
       unsubscribe();
       const place = nearestPlace(domain, position);
       if (!place) return;
-      if (detectionOutcome(Date.now() - openedAt, interacted.current) === "switch") setModeState({ placeId: place.id });
-      else setSuggestion({ placeId: place.id, name: place.name });
+      const found = { placeId: place.id, name: place.name };
+      setDetected(found);
+      if (detectionOutcome(Date.now() - openedAt, interacted.current) === "switch") {
+        setModeState({ placeId: place.id });
+        setAutoSwitched(found);
+      } else setSuggestion(found);
     };
 
     unsubscribe = store.subscribe(decide);
@@ -85,16 +105,30 @@ export function useMode(store: Store): ModeState {
     };
   }, []);
 
+  // The offers go away by themselves.
+  useEffect(() => {
+    if (!autoSwitched && !suggestion) return;
+    const timer = setTimeout(() => {
+      setAutoSwitched(null);
+      setSuggestion(null);
+    }, OFFER_MS);
+    return () => clearTimeout(timer);
+  }, [autoSwitched, suggestion]);
+
   const setMode = (next: Mode) => {
     interacted.current = true;
     setSuggestion(null);
+    setAutoSwitched(null);
     setModeState(next);
   };
   return {
     mode,
     setMode,
+    detected,
     suggestion,
     openSuggestion: () => suggestion && setMode({ placeId: suggestion.placeId }),
     dismissSuggestion: () => setSuggestion(null),
+    autoSwitched,
+    undoAutoSwitch: () => setMode("home"),
   };
 }

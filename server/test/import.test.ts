@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MAX_CENTS, MAX_TEXT, priceKey, project, recentlyChecked } from "@tamia/domain";
+import { MAX_CENTS, MAX_TEXT, priceKey, project } from "@tamia/domain";
 import { eventsAfter } from "../src/db/events.ts";
 import { upsertUser } from "../src/db/users.ts";
 import { openDb } from "../src/db/index.ts";
@@ -281,14 +281,13 @@ describe("--apply", () => {
     expect(byName(state().state, "Detersivo Delta").placeId).toBe(before);
   });
 
-  test("catalog items get exactly one state event and nothing shows in recently checked", () => {
+  test("catalog items get exactly one state event", () => {
     reviewed();
     run(["--apply", review, "--author", "alice@example.com"]);
     const { events, state: s } = state();
     const oil = byName(s, "Olio Zeta");
     expect(oil.state).toBe("catalog");
     expect(events.filter((e) => e.entity === "item" && e.field === "state" && e.entityId === oil.id)).toHaveLength(1);
-    expect(recentlyChecked(events, 50)).toEqual([]);
   });
 
   test("a name with a trailing max N is imported, and an existing user keeps their name", () => {

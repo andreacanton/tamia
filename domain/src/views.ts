@@ -142,28 +142,6 @@ export function storeView(state: DomainState, placeId: string): StoreView {
 const newerFirst = (a: DomainEvent, b: DomainEvent) =>
   b.at - a.at || (a.clientId < b.clientId ? 1 : a.clientId > b.clientId ? -1 : 0) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
 
-/**
- * The latest check events, newest first, one per item: an `item.state → catalog` event while the item
- * is still in the catalog, or the winning `item.boughtAt` event while it is still on the watchlist.
- * Checks that were undone or superseded are left out, and so are items created straight in catalog
- * (a state event with no `prev` is a creation, not a check).
- */
-export function recentlyChecked(events: Iterable<DomainEvent>, limit: number): DomainEvent[] {
-  const winners = new Map<string, DomainEvent>();
-  for (const e of events) {
-    if (e.entity !== "item" || (e.field !== "state" && e.field !== "boughtAt")) continue;
-    const key = `${e.entityId}\u0000${e.field}`;
-    const current = winners.get(key);
-    if (!current || newerFirst(e, current) < 0) winners.set(key, e);
-  }
-  const checks: DomainEvent[] = [];
-  for (const e of winners.values()) {
-    const state = winners.get(`${e.entityId}\u0000state`)?.value;
-    if (e.field === "state" ? e.value === "catalog" && e.prev !== undefined : e.value !== null && state === "watchlist") checks.push(e);
-  }
-  return checks.sort(newerFirst).slice(0, limit);
-}
-
 /** A visit to a place lasts while its checks follow each other with no gap longer than this. */
 export const VISIT_GAP_MS = 2 * 60 * 60 * 1000;
 

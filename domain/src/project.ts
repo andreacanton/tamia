@@ -72,6 +72,7 @@ export class DomainState {
             note: (f.note as string) ?? "",
             quantity: (f.quantity as string | null) ?? null,
             boughtAt: (f.boughtAt as number | null) ?? null,
+            homeOrder: (f.homeOrder as number | null) ?? null,
             reminderOrder: (f.reminderOrder as number | null) ?? null,
             checkPlace: (f.checkPlace as string | null) ?? null,
           }

@@ -35,13 +35,13 @@ test("places and prices: the first place gets the star, a row opens its price, t
   await quickAdd.fill("Pasta di prova");
   await quickAdd.press("Enter");
   const needed = page.getByRole("region", { name: /Da comprare/ });
-  await needed.getByRole("button", { name: "Pasta di prova" }).click();
+  await needed.getByRole("button", { name: "Pasta di prova", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: /Articolo Pasta di prova/ });
   await expect(sheet.getByLabel("Luogo preferito")).toHaveCount(0);
   await sheet.locator('select[name="unit"]').selectOption("kg");
   await sheet.getByRole("button", { name: "Salva modifiche" }).click();
 
-  await needed.getByRole("button", { name: "Pasta di prova" }).click();
+  await needed.getByRole("button", { name: "Pasta di prova", exact: true }).click();
   await sheet.getByRole("tab", { name: /Luoghi/ }).click();
   await expect(sheet.getByText(EMPTY)).toBeVisible();
 
@@ -109,7 +109,7 @@ test("place and price form: a piece item has no unit choice and counts pieces", 
   await quickAdd.fill("Uova di prova");
   await quickAdd.press("Enter");
   const needed = page.getByRole("region", { name: /Da comprare/ });
-  await needed.getByRole("button", { name: "Uova di prova" }).click();
+  await needed.getByRole("button", { name: "Uova di prova", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: /Articolo Uova di prova/ });
   await sheet.getByRole("tab", { name: /Luoghi/ }).click();
   await sheet.getByRole("button", { name: "+ Aggiungi luogo" }).click();
@@ -132,7 +132,7 @@ test("item sheet places tab: offer badge, availability only, and Rimuovi handing
   await quickAdd.press("Enter");
 
   const needed = page.getByRole("region", { name: /Da comprare/ });
-  await needed.getByRole("button", { name: "Biscotti di prova" }).click();
+  await needed.getByRole("button", { name: "Biscotti di prova", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: /Articolo Biscotti di prova/ });
   await sheet.getByRole("tab", { name: /Luoghi/ }).click();
 
@@ -169,12 +169,12 @@ test("price form: unit change removes prices after confirmation", async ({ page 
   await quickAdd.fill("Latte di prova");
   await quickAdd.press("Enter");
   const needed = page.getByRole("region", { name: /Da comprare/ });
-  await needed.getByRole("button", { name: "Latte di prova" }).click();
+  await needed.getByRole("button", { name: "Latte di prova", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: /Articolo Latte di prova/ });
   await sheet.locator('select[name="unit"]').selectOption("l");
   await sheet.getByRole("button", { name: "Salva modifiche" }).click();
 
-  await needed.getByRole("button", { name: "Latte di prova" }).click();
+  await needed.getByRole("button", { name: "Latte di prova", exact: true }).click();
   await sheet.getByRole("tab", { name: /Luoghi/ }).click();
   await expect(sheet.getByText(EMPTY)).toBeVisible();
   await addItemPlace(sheet, "Store C di prova", "1,50", "1", "l");
@@ -198,7 +198,7 @@ test("price form: unit change removes prices after confirmation", async ({ page 
     return d.accept();
   });
   await sheet.getByRole("button", { name: "Salva modifiche" }).click();
-  await needed.getByRole("button", { name: "Latte di prova" }).click();
+  await needed.getByRole("button", { name: "Latte di prova", exact: true }).click();
   await sheet.getByRole("tab", { name: /Luoghi/ }).click();
   // The prices are gone; the preferred place stays.
   await expect(sheet.getByText("1,50 €/l")).toBeHidden();

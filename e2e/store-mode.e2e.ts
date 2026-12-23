@@ -22,6 +22,12 @@ async function addItem(page: Page, text: string) {
   await quickAdd.press("Enter");
 }
 
+/** Reloads once every change is on the server: a reload right after a save can cut the save off. */
+async function reloadSynced(page: Page) {
+  await expect(page.getByTestId("sync-pill")).toHaveText("Sincronizzato");
+  await page.reload();
+}
+
 const modeChips = (page: Page) => page.getByRole("group", { name: "Modalità e luoghi" });
 
 test("a place added without price shows as such and puts the item in that store's list", async ({ page }) => {
@@ -29,7 +35,7 @@ test("a place added without price shows as such and puts the item in that store'
   await modeChips(page).getByRole("button", { name: "Casa" }).click();
   await addPlace(page, "Store Z di prova", 46.0, 10.0);
   await addItem(page, "Sale di prova");
-  await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name: "Sale di prova" }).click();
+  await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name: "Sale di prova", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: /Articolo Sale di prova/ });
   await sheet.getByRole("tab", { name: /Luoghi/ }).click();
   await sheet.getByRole("button", { name: "+ Aggiungi luogo" }).click();
@@ -49,7 +55,7 @@ test("quick price sheet shows threshold hint, live normalized preview, and valid
   await modeChips(page).getByRole("button", { name: "Casa" }).click();
   await addPlace(page, "Store Q di prova", 46.5, 10.5);
   await addItem(page, "Riso di prova");
-  await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name: "Riso di prova" }).click();
+  await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name: "Riso di prova", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: /Articolo Riso di prova/ });
   await sheet.locator('select[name="unit"]').selectOption("kg");
   await sheet.getByLabel("Soglia (€/unità)").fill("5,50");
@@ -97,13 +103,13 @@ test.describe("inside the radius", () => {
 
     // A watchlist item below its threshold, one with no price, and reminders for two places.
     await addItem(page, "Olio di prova");
-    await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name: "Olio di prova" }).click();
+    await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name: "Olio di prova", exact: true }).click();
     let sheet = page.getByRole("dialog", { name: /Articolo Olio di prova/ });
     await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Watchlist" }).click();
     await sheet.locator('select[name="unit"]').selectOption("l");
     await sheet.getByLabel("Soglia (€/unità)").fill("8,00");
     await sheet.getByRole("button", { name: "Salva modifiche" }).click();
-    await page.getByRole("region", { name: /Da tenere d'occhio/ }).getByRole("button", { name: "Olio di prova" }).click();
+    await page.getByRole("region", { name: /Da tenere d'occhio/ }).getByRole("button", { name: "Olio di prova", exact: true }).click();
     await sheet.getByRole("tab", { name: /Luoghi/ }).click();
     await sheet.getByRole("button", { name: "+ Aggiungi luogo" }).click();
     const form = sheet.getByRole("group", { name: "Aggiungi luogo" });
@@ -113,14 +119,14 @@ test.describe("inside the radius", () => {
     await sheet.getByRole("button", { name: "Salva modifiche" }).click();
 
     await addItem(page, "Aceto di prova");
-    await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name: "Aceto di prova" }).click();
+    await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name: "Aceto di prova", exact: true }).click();
     sheet = page.getByRole("dialog", { name: /Articolo Aceto di prova/ });
     await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Watchlist" }).click();
     await sheet.getByRole("button", { name: "Salva modifiche" }).click();
 
     for (const [name, place] of [["Ricordo G di prova", "Store G di prova"], ["Ricordo H di prova", "Store H di prova"]] as [string, string][]) {
       await addItem(page, name);
-      await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name }).click();
+      await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name, exact: true }).click();
       sheet = page.getByRole("dialog", { name: new RegExp(`Articolo ${name}`) });
       await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Promemoria" }).click();
       await sheet.getByRole("tab", { name: /Luoghi/ }).click();
@@ -132,7 +138,7 @@ test.describe("inside the radius", () => {
     }
 
     // Detection happens on open.
-    await page.reload();
+    await reloadSynced(page);
     await expect(modeChips(page).getByRole("button", { name: "Store G di prova" })).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("region", { name: /Da comprare/ })).toBeVisible();
 
@@ -172,7 +178,7 @@ test.describe("inside the radius", () => {
     await expect.poll(names).toEqual(["Arance di prova", "Burro di prova", "Cipolle di prova"]);
     await dragAbove("Cipolle di prova", "Arance di prova");
     await expect.poll(names).toEqual(["Cipolle di prova", "Arance di prova", "Burro di prova"]);
-    await page.reload();
+    await reloadSynced(page);
     await expect(modeChips(page).getByRole("button", { name: "Store G di prova" })).toHaveAttribute("aria-pressed", "true");
     await expect.poll(names).toEqual(["Cipolle di prova", "Arance di prova", "Burro di prova"]);
 
@@ -216,7 +222,7 @@ test.describe("inside the radius", () => {
     await addPlace(page, "Store L di prova", PLACE.lat, PLACE.lon);
     await addItem(page, "Panna di prova");
     await page.getByRole("checkbox", { name: "Spunta Panna di prova" }).click();
-    await page.reload();
+    await reloadSynced(page);
     // GPS detection is asynchronous: wait for Store mode before reading the detected place.
     const activeChip = modeChips(page).locator('button[aria-pressed="true"]');
     await expect(activeChip).toHaveText(/^Store . di prova$/);
@@ -243,7 +249,7 @@ test.describe("outside the radius", () => {
   test("opens Home", async ({ page }) => {
     await page.goto("/");
     await addPlace(page, "Store I di prova", PLACE.lat, PLACE.lon);
-    await page.reload();
+    await reloadSynced(page);
     await expect(page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" })).toBeVisible();
     await page.waitForTimeout(500);
     await expect(page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" })).toBeVisible();
@@ -261,7 +267,7 @@ test.describe("late detection", () => {
       const original = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
       navigator.geolocation.getCurrentPosition = (ok, err, opts) => void setTimeout(() => original(ok, err, opts), 6000);
     });
-    await page.reload();
+    await reloadSynced(page);
     const banner = page.getByTestId("mode-suggestion");
     await expect(banner).toContainText("Sei da Store K di prova?", { timeout: 15_000 });
     await expect(modeChips(page).getByRole("button", { name: "Casa" })).toHaveAttribute("aria-pressed", "true");
@@ -277,7 +283,7 @@ test.describe("denied", () => {
   test("opens Home", async ({ page }) => {
     await page.goto("/");
     await addPlace(page, "Store J di prova", PLACE.lat, PLACE.lon);
-    await page.reload();
+    await reloadSynced(page);
     await page.waitForTimeout(500);
     await expect(page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" })).toBeVisible();
     await expect(modeChips(page).getByRole("button", { name: "Casa" })).toHaveAttribute("aria-pressed", "true");

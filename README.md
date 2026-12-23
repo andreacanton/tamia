@@ -141,10 +141,12 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 
 1. **GPS picks the mode on open**: Home or Store. Both modes write to the same catalog, synced across devices.
 2. **In Store mode the detected store can always be changed by hand.** GPS is a hint, not an authority.
-3. **Reminders appear only in their place's view**, so a tailor reminder never clutters a grocery trip. On Home the reminders are ordered by hand, by dragging a row by its handle: a `moveReminder` intent sets the item's reminder order, and a new reminder goes to the bottom.
+3. **Reminders appear only in their place's view**, so a tailor reminder never clutters a grocery trip.
 4. **Quick add**: a single field with autocomplete from the catalog. Picking an existing item reactivates it with its prices and stores. Quick add also recognises an optional trailing positive integer (`N` or `xN`, case-insensitive `x`, placed before any `max X` suffix, e.g. `Item A 3` or `Item A x2 max 9 €/l`) and stores it as the item's quantity (`"3"`, `"2"`); zero, leading zeroes, decimals or standalone numbers stay part of the name. Providing a quantity sets it for both new and existing items, while omitting it leaves an existing item's quantity unchanged (`null` for new items).
 5. **Editing quantity**: an item's quantity can be edited directly as free text (for example `"3"`, `"x2"` or `"2 packs"`; trimmed, with blank text clearing it to `null`), and is cleared automatically whenever the item moves to catalog. If a single edit both changes quantity and moves the item to catalog, the catalog move clears it.
 6. **Quantity stays free text, with a stepper for counts**: on Home rows and in the item sheet, − and + step the quantity by 1 when the text is a count (`"2"`, `"x2"`, or empty for 1; 1 is stored as `null`). On any other text (`"500 g"`) they are disabled: in the sheet a tap edits the text, on a row a tap opens the item sheet to edit it. Rows show `× 2` from 2 up and free text as is. The rule is `quantityCount` in `domain`. *Why:* a quantity can be a weight or a pack size, which a number field would lose.
+7. **Home order**: the three Home sections (needed, watchlist, reminders) are ordered by hand, by dragging a row by its handle (or the arrow keys on the handle). A `moveHome` intent writes the item's `homeOrder`: one order for the whole household (last write wins), independent from the route of a place (`route.weight`). Never ordered items come after the ordered ones, by name; an item entering a section from another state goes there too, while an undone check returns to its place. `reminderOrder`, the old order of the reminders, is a legacy field read for reminders until `homeOrder` is set. *Why:* the order at home is the household's own (what matters first), not the walk through a store.
+8. **No price, no dash**: a row with no price shows nothing in its place. On Home a watchlist row shows its price and its threshold as "max X €", with no badge.
 
 ## Non-goals
 
@@ -159,7 +161,7 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 
 | Entity | Fields | Key |
 |---|---|---|
-| `item` | Name, unit, state, threshold, preferred place, note, quantity (optional free text), last bought (watchlist), reminder order (manual position among reminders), check place (where the last Store mode check happened) | Item id |
+| `item` | Name, unit, state, threshold, preferred place, note, quantity (optional free text), last bought (watchlist), Home order (manual position on Home, shared by its three sections), reminder order (legacy, read for reminders until the Home order is set), check place (where the last Store mode check happened) | Item id |
 | `place` | Name, position (optional), radius and favorite flag | Place id |
 | `price` | The latest unit price of an item at a place, with observation day and offer flag | Item × place |
 | `availability` | Whether an item is available at a place, independent of any price (a boolean, true or false) | Item × place |
@@ -189,7 +191,7 @@ Stack: Bun, Hono, SQLite (`bun:sqlite`), Preact + Vite PWA, accessed over Tailsc
 
 Offline-first means the client applies checks and reorders without network. The repository has a pure `domain/` module (no I/O) at the root, next to `server/` and `web/`, imported by both. *Why:* one implementation means client and server cannot disagree about what an event does.
 
-1. **It contains**: event validation, projecting the log into entities, turning user intents into events (add, edit, check, undo, set a price, move in route, move a reminder), unit price normalisation and suggested store, route ordering (EMA), threshold evaluation, nearest place, and parsing of trailing quantity and "max X" on quick add.
+1. **It contains**: event validation, projecting the log into entities, turning user intents into events (add, edit, check, undo, set a price, move in route, move on Home), unit price normalisation and suggested store, route ordering (EMA), threshold evaluation, nearest place, and parsing of trailing quantity and "max X" on quick add.
 2. **Its interface is small**: `project(events)` builds the state from any set of events, in any order, with the same result; `plan(state, intent, context)` returns the events for a user action; views (`homeView`, `storeView`, `cartView`, `recentlyChecked`, `search`) answer what a screen shows. The rules stay behind these functions, so server, client and import cannot each reinvent them.
 3. **The server is the authority**: it validates every event, assigns its author from the Tailscale identity and its position in the log, and reapplies the same events.
 4. **The Keep parser stays in the server**, because it is only used by the import. It reuses the domain's "max X" parsing and emits events through `plan`, like a phone.

@@ -41,7 +41,12 @@ export interface ItemFields {
   quantity: string | null;
   /** When a watchlist item was last bought (ms since epoch): checking it records this instead of changing state. */
   boughtAt: number | null;
-  /** Manual position among reminders on Home; null when never ordered by hand. */
+  /**
+   * Manual position on Home, one order for the household shared by the needed, watchlist and reminder
+   * sections (independent from the route of a place); null when never ordered by hand.
+   */
+  homeOrder: number | null;
+  /** Legacy order of the reminders on Home, read only while `homeOrder` is null (see `homeOrdered`). */
   reminderOrder: number | null;
   /** Place where the item was last checked in Store mode (`checkAt`), written with that check; null when checked elsewhere or never. */
   checkPlace: string | null;
@@ -151,6 +156,7 @@ const FIELD_CHECKS: { [E in Entity]: { [F in keyof EntityFields[E]]: (v: unknown
     note: (v) => isText(v),
     quantity: nullable((v) => isText(v, 1)),
     boughtAt: nullable((v) => Number.isInteger(v) && (v as number) > 0),
+    homeOrder: (v) => v === null || Number.isFinite(v),
     reminderOrder: (v) => v === null || Number.isFinite(v),
     checkPlace: nullable(isId),
   },

@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
 import type { ElsewhereRow, Item, Place, PriceValue } from "@tamia/domain";
 import type { ButtonHTMLAttributes, ComponentChildren, LiHTMLAttributes } from "preact";
-import { formatThreshold, formatUnitPrice, quantityLabel, stepQuantity } from "../format.ts";
+import { formatMax, formatThreshold, formatUnitPrice, quantityLabel, stepQuantity } from "../format.ts";
 import type { UndoToast } from "../use-undo-toast.ts";
 import { BookmarkIcon, CheckIcon, EyeIcon, GripIcon } from "./icons.tsx";
 
@@ -193,15 +193,22 @@ export interface WatchlistSectionProps<T extends WatchlistListRow> {
   onCheck(row: T): void;
   onOpen(itemId: string): void;
   onPriceClick?(item: Item): void;
+  dragRowProps?: DragRowPropsFn;
+  dragHandleProps?: DragHandlePropsFn;
 }
 
-/** Renders the "Da tenere d'occhio" (Watchlist) section with amber accent and threshold highlights. */
+/**
+ * Renders the "Da tenere d'occhio" (Watchlist) section with amber accent. On Home a row shows its price
+ * and "max X €", with no badge; Store mode keeps the below-threshold highlight. Optional drag handles.
+ */
 export function WatchlistSection<T extends WatchlistListRow>({
   rows,
   storeMode = false,
   onCheck,
   onOpen,
   onPriceClick,
+  dragRowProps,
+  dragHandleProps,
 }: WatchlistSectionProps<T>) {
   return (
     <section aria-labelledby="section-watchlist" class="list-section">
@@ -214,12 +221,15 @@ export function WatchlistSection<T extends WatchlistListRow>({
       />
       {rows.length > 0 ? (
         <ul class="cards-list">
-          {rows.map((row) => {
-            const hasPills = row.belowThreshold || row.item.threshold !== null || row.price !== null || row.place != null;
+          {rows.map((row, i) => {
+            const rp = dragRowProps?.(i);
+            const below = storeMode && row.belowThreshold === true;
+            const hasPills = below || row.item.threshold !== null || row.price !== null || row.place != null;
             return (
               <li
                 key={row.item.id}
-                class={`item-card item-card--watchlist${row.belowThreshold ? " is-below" : ""}`}
+                {...rp}
+                class={["item-card item-card--watchlist", below ? "is-below" : null, rp?.class].filter(Boolean).join(" ")}
               >
                 <button
                   type="button"
@@ -255,10 +265,12 @@ export function WatchlistSection<T extends WatchlistListRow>({
                   </div>
                   {hasPills ? (
                     <div class="watch-pills">
-                      {row.belowThreshold ? <span class="watch-pill watch-pill--below">Sotto soglia!</span> : null}
-                      {row.item.threshold !== null ? (
+                      {below ? <span class="watch-pill watch-pill--below">Sotto soglia!</span> : null}
+                      {row.item.threshold === null ? null : storeMode ? (
                         <span class="watch-pill watch-pill--threshold">{formatThreshold(row.item.threshold, row.item.unit)}</span>
-                      ) : null}
+                      ) : (
+                        <span class="watch-max">{formatMax(row.item.threshold)}</span>
+                      )}
                       {row.price ? (
                         <span class="watch-pill watch-pill--price">
                           {row.place ? `${row.place.name} · ` : ""}
@@ -270,6 +282,11 @@ export function WatchlistSection<T extends WatchlistListRow>({
                     </div>
                   ) : null}
                 </div>
+                {dragHandleProps ? (
+                  <button type="button" aria-label={`Trascina ${row.item.name}`} {...dragHandleProps(i)}>
+                    <GripIcon size={16} />
+                  </button>
+                ) : null}
               </li>
             );
           })}

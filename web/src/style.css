@@ -797,6 +797,9 @@ h2.section-title--reminder {
 .item-card--watchlist::before {
   background: var(--gold);
 }
+.item-card--watchlist button.drag-handle {
+  align-self: center;
+}
 .item-card--watchlist.is-below {
   border-color: var(--accent-border);
   background: color-mix(in srgb, var(--accent-soft) 55%, var(--card));
@@ -1082,6 +1085,11 @@ button.qty-text {
 }
 .watch-pill--price strong {
   color: var(--text);
+}
+/* Watchlist threshold on Home: plain secondary text, no badge. */
+.watch-max {
+  font-size: 12px;
+  color: var(--text-secondary);
 }
 
 .reminder-meta {
@@ -2568,6 +2576,7 @@ button.qty-field-btn:disabled {
 .price-pill,
 .store-price-btn,
 .watch-pill,
+.watch-max,
 .price-place-amount,
 .price-preview-pill,
 .qp-preview-value,

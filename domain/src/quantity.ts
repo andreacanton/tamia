@@ -3,6 +3,14 @@ export const COUNT_PATTERN = "x?([1-9]\\d*)";
 
 const COUNT = new RegExp(`^${COUNT_PATTERN}$`, "i");
 
+/** A typed quantity as it is stored: trimmed, blank as null, a count as its number ("x2" gives "2"), other text as typed. */
+export function normalizeQuantity(text: string | null): string | null {
+  const trimmed = text?.trim() ?? "";
+  if (trimmed === "") return null;
+  const count = quantityCount(trimmed);
+  return count === null ? trimmed : String(count);
+}
+
 /**
  * Reads an item's free-text quantity as a count for the stepper: "2" and "x2" give 2,
  * null or blank text gives 1, any other text ("500 g", "0", "1,5") gives null.

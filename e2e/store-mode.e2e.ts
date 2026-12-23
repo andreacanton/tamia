@@ -38,12 +38,12 @@ test("a place added without price shows as such and puts the item in that store'
   await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name: "Sale di prova", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: /Articolo Sale di prova/ });
   await sheet.getByRole("tab", { name: /Luoghi/ }).click();
-  await sheet.getByRole("button", { name: "+ Aggiungi luogo" }).click();
-  const form = sheet.getByRole("group", { name: "Aggiungi luogo" });
+  await sheet.getByRole("button", { name: "Collega un luogo" }).click();
+  const form = sheet.getByRole("group", { name: "Collega un luogo" });
   await form.locator('select[name="new-place"]').selectOption({ label: "Store Z di prova" });
-  await form.getByRole("button", { name: "Aggiungi", exact: true }).click();
-  await expect(sheet.getByRole("listitem").filter({ hasText: "Store Z di prova" })).toContainText("senza prezzo");
-  await sheet.getByRole("button", { name: "Chiudi" }).click();
+  await form.getByRole("button", { name: "Collega", exact: true }).click();
+  await expect(sheet.getByRole("listitem").filter({ hasText: "Store Z di prova" })).toContainText(/nessun prezzo/i);
+  await sheet.getByRole("button", { name: "Salva", exact: true }).click();
 
   await modeChips(page).getByRole("button", { name: "Store Z di prova" }).click();
   const needed = page.getByRole("region", { name: /Da comprare/ });
@@ -57,9 +57,9 @@ test("quick price sheet shows threshold hint, live normalized preview, and valid
   await addItem(page, "Riso di prova");
   await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name: "Riso di prova", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: /Articolo Riso di prova/ });
-  await sheet.locator('select[name="unit"]').selectOption("kg");
-  await sheet.getByLabel("Soglia (€/unità)").fill("5,50");
-  await sheet.getByRole("button", { name: "Salva modifiche" }).click();
+  await sheet.getByRole("button", { name: "Al kg" }).click();
+  await sheet.getByLabel("Soglia della watchlist").fill("5,50");
+  await sheet.getByRole("button", { name: "Salva", exact: true }).click();
 
   await modeChips(page).getByRole("button", { name: "Store Q di prova" }).click();
   const needed = page.getByRole("region", { name: /Da comprare/ });
@@ -101,28 +101,28 @@ test.describe("inside the radius", () => {
 
     for (const name of ["Arance di prova", "Burro di prova", "Cipolle di prova"]) await addItem(page, name);
 
-    // A watchlist item below its threshold, one with no price, and reminders for two places.
+    // A watchlist item priced below its threshold (a reference only: no highlight, no reordering), one with no price, and reminders for two places.
     await addItem(page, "Olio di prova");
     await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name: "Olio di prova", exact: true }).click();
     let sheet = page.getByRole("dialog", { name: /Articolo Olio di prova/ });
     await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Watchlist" }).click();
-    await sheet.locator('select[name="unit"]').selectOption("l");
-    await sheet.getByLabel("Soglia (€/unità)").fill("8,00");
-    await sheet.getByRole("button", { name: "Salva modifiche" }).click();
+    await sheet.getByRole("button", { name: "Al litro" }).click();
+    await sheet.getByLabel("Soglia della watchlist").fill("8,00");
+    await sheet.getByRole("button", { name: "Salva", exact: true }).click();
     await page.getByRole("region", { name: /Da tenere d'occhio/ }).getByRole("button", { name: "Olio di prova", exact: true }).click();
     await sheet.getByRole("tab", { name: /Luoghi/ }).click();
-    await sheet.getByRole("button", { name: "+ Aggiungi luogo" }).click();
-    const form = sheet.getByRole("group", { name: "Aggiungi luogo" });
+    await sheet.getByRole("button", { name: "Collega un luogo" }).click();
+    const form = sheet.getByRole("group", { name: "Collega un luogo" });
     await form.locator('select[name="new-place"]').selectOption({ label: "Store G di prova" });
     await form.getByLabel("Scaffale (€)").fill("7,00");
-    await form.getByRole("button", { name: "Aggiungi", exact: true }).click();
-    await sheet.getByRole("button", { name: "Salva modifiche" }).click();
+    await form.getByRole("button", { name: "Collega", exact: true }).click();
+    await sheet.getByRole("button", { name: "Salva", exact: true }).click();
 
     await addItem(page, "Aceto di prova");
     await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name: "Aceto di prova", exact: true }).click();
     sheet = page.getByRole("dialog", { name: /Articolo Aceto di prova/ });
     await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Watchlist" }).click();
-    await sheet.getByRole("button", { name: "Salva modifiche" }).click();
+    await sheet.getByRole("button", { name: "Salva", exact: true }).click();
 
     for (const [name, place] of [["Ricordo G di prova", "Store G di prova"], ["Ricordo H di prova", "Store H di prova"]] as [string, string][]) {
       await addItem(page, name);
@@ -130,11 +130,11 @@ test.describe("inside the radius", () => {
       sheet = page.getByRole("dialog", { name: new RegExp(`Articolo ${name}`) });
       await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Promemoria" }).click();
       await sheet.getByRole("tab", { name: /Luoghi/ }).click();
-      await sheet.getByRole("button", { name: "+ Aggiungi luogo" }).click();
-      const add = sheet.getByRole("group", { name: "Aggiungi luogo" });
+      await sheet.getByRole("button", { name: "Collega un luogo" }).click();
+      const add = sheet.getByRole("group", { name: "Collega un luogo" });
       await add.locator('select[name="new-place"]').selectOption({ label: place });
-      await add.getByRole("button", { name: "Aggiungi", exact: true }).click();
-      await sheet.getByRole("button", { name: "Salva modifiche" }).click();
+      await add.getByRole("button", { name: "Collega", exact: true }).click();
+      await sheet.getByRole("button", { name: "Salva", exact: true }).click();
     }
 
     // Detection happens on open.
@@ -143,7 +143,9 @@ test.describe("inside the radius", () => {
     await expect(page.getByRole("region", { name: /Da comprare/ })).toBeVisible();
 
     const watch = page.getByRole("region", { name: /Da tenere d'occhio/ });
-    await expect(watch.getByRole("listitem").filter({ hasText: "Olio di prova" })).toContainText("Sotto soglia!");
+    await expect(watch.getByRole("listitem").filter({ hasText: "Olio di prova" })).toContainText("max 8,00 €");
+    await expect(watch).not.toContainText("Sotto soglia");
+    await expect(watch.locator("li .item-name").filter({ hasText: /^(Aceto|Olio) di prova$/ })).toHaveText(["Aceto di prova", "Olio di prova"]);
     await expect(watch.getByRole("listitem").filter({ hasText: "Aceto di prova" })).toContainText("+ Prezzo");
     const reminders = page.getByRole("region", { name: /Promemoria/ });
     await expect(reminders.getByText("Ricordo G di prova")).toBeVisible();

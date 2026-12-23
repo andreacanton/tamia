@@ -95,7 +95,7 @@ export function Home({ store }: { store: Store }) {
           store={store}
           item={sheetItem}
           onClose={() => setSheetItemId(null)}
-          onStateChanged={(i, events) => offer(`${i.name}: stato cambiato`, events)}
+          onSaved={(name, events) => offer(`Modificato: ${name}`, events)}
         />
       ) : null}
 

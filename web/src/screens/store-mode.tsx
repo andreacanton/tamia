@@ -142,7 +142,7 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
           store={store}
           item={sheetItem}
           onClose={() => setSheet(null)}
-          onStateChanged={(i, events) => offer(`${i.name}: stato cambiato`, events)}
+          onSaved={(name, events) => offer(`Modificato: ${name}`, events)}
         />
       ) : null}
 

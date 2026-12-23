@@ -93,7 +93,7 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 | State | Meaning | What the person in the store sees |
 |---|---|---|
 | Needed | To buy | At the top, in route order |
-| Watchlist | Buy only below a threshold (e.g. oil, max 9 €/l) | Separate section, highlighted if the price is below the threshold |
+| Watchlist | Buy only below a threshold (e.g. oil, max 9 €/l) | Separate section, with the threshold shown as "max X €" |
 | Reminder | Not a purchase: something to do or remember | Only at its associated place |
 | Catalog | Not needed now, can be reactivated | Hidden; recoverable via search or "recently checked" |
 
@@ -104,9 +104,9 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 1. **A dedicated threshold field per item is the single source of truth**, in the same unit as the item (€/kg, €/l, €/piece). It is editable by hand.
 2. **"max X" is recognised on quick add and in the Keep import**, and stored into the field.
 3. **If "max X" uses a different unit from the item's** (e.g. €/kg on a per-piece item), it does not become a threshold and goes into the item's note.
-4. **In Store mode a watchlist item is highlighted** when the latest unit price at *that* store is at or below the threshold. If that store has no price yet, the item shows as "missing price" like any other.
+4. **The threshold is a reference, not an alarm**: a watchlist row shows it as "max X €" next to the price, on Home and in Store mode, and the person decides. Nothing compares it with prices: no highlight, no badge, no reordering, no notification.
 
-*Why a field and not text:* a stored number can be compared and edited reliably, while text parsed at read time is ambiguous and cannot be corrected.
+*Why a field and not text:* a stored number can be shown and edited reliably, while text parsed at read time is ambiguous and cannot be corrected.
 
 ### Checking and undo
 
@@ -116,6 +116,12 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 4. **Moving any item to catalog clears its quantity.** The reset is recorded as an event carrying the previous value, so the quantity does not carry over to future trips while remaining recoverable.
 5. **Undo** is a new event that restores the previous value of each changed field, timestamped now — so undoing a check or catalog move restores the quantity along with the state, and undoing adding a new item returns it to catalog and clears its quantity. It syncs like any edit and never rewrites history.
 6. **Each person undoes their own last action** with a short-lived "Undo" toast. A check in Store mode shows no toast: the item goes into the cart, and a tap there puts it back (see "Shared cart"). Older actions are recovered from "recently checked".
+
+### Item sheet
+
+1. **One Save for everything.** State, quantity, name, note, unit, threshold, prices, linked places and the preferred place are a draft until "Salva", which writes them as one batch with one toast, "Modificato: <name>", whose "Annulla" undoes all of it. "Annulla", the close button and the backdrop discard the draft. A save with no changes writes nothing.
+2. **Only what the user changed is written** (`saveItem` in `domain`), compared with the state when the sheet opened, so a change made meanwhile on another phone to another field is kept. The save is validated first and is all or nothing.
+3. **Changing the unit clears the prices in the old unit**, after a confirmation; prices entered in the new unit in the same draft are kept.
 
 ### Places
 
@@ -143,10 +149,10 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 2. **In Store mode the detected store can always be changed by hand.** GPS is a hint, not an authority.
 3. **Reminders appear only in their place's view**, so a tailor reminder never clutters a grocery trip.
 4. **Quick add**: a single field with autocomplete from the catalog. Picking an existing item reactivates it with its prices and stores. Quick add also recognises an optional trailing positive integer (`N` or `xN`, case-insensitive `x`, placed before any `max X` suffix, e.g. `Item A 3` or `Item A x2 max 9 €/l`) and stores it as the item's quantity (`"3"`, `"2"`); zero, leading zeroes, decimals or standalone numbers stay part of the name. Providing a quantity sets it for both new and existing items, while omitting it leaves an existing item's quantity unchanged (`null` for new items).
-5. **Editing quantity**: an item's quantity can be edited directly as free text (for example `"3"`, `"x2"` or `"2 packs"`; trimmed, with blank text clearing it to `null`), and is cleared automatically whenever the item moves to catalog. If a single edit both changes quantity and moves the item to catalog, the catalog move clears it.
+5. **Editing quantity**: an item's quantity can be edited directly as free text (for example `"3"` or `"2 packs"`; trimmed, with blank text clearing it to `null`, and a typed `"x2"` saved as `"2"`: `normalizeQuantity` in `domain`), and is cleared automatically whenever the item moves to catalog. If a single edit both changes quantity and moves the item to catalog, the catalog move clears it.
 6. **Quantity stays free text, with a stepper for counts**: on Home rows and in the item sheet, − and + step the quantity by 1 when the text is a count (`"2"`, `"x2"`, or empty for 1; 1 is stored as `null`). On any other text (`"500 g"`) they are disabled: in the sheet a tap edits the text, on a row a tap opens the item sheet to edit it. Rows show `× 2` from 2 up and free text as is. The rule is `quantityCount` in `domain`. *Why:* a quantity can be a weight or a pack size, which a number field would lose.
 7. **Home order**: the three Home sections (needed, watchlist, reminders) are ordered by hand, by dragging a row by its handle (or the arrow keys on the handle). A `moveHome` intent writes the item's `homeOrder`: one order for the whole household (last write wins), independent from the route of a place (`route.weight`). Never ordered items come after the ordered ones, by name; an item entering a section from another state goes there too, while an undone check returns to its place. `reminderOrder`, the old order of the reminders, is a legacy field read for reminders until `homeOrder` is set. *Why:* the order at home is the household's own (what matters first), not the walk through a store.
-8. **No price, no dash**: a row with no price shows nothing in its place. On Home a watchlist row shows its price and its threshold as "max X €", with no badge.
+8. **No price, no dash**: a row with no price shows nothing in its place. A watchlist row shows its price and its threshold as "max X €", with no badge.
 
 ## Non-goals
 
@@ -163,7 +169,7 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 |---|---|---|
 | `item` | Name, unit, state, threshold, preferred place, note, quantity (optional free text), last bought (watchlist), Home order (manual position on Home, shared by its three sections), reminder order (legacy, read for reminders until the Home order is set), check place (where the last Store mode check happened) | Item id |
 | `place` | Name, position (optional), radius and favorite flag | Place id |
-| `price` | The latest unit price of an item at a place, with observation day and offer flag | Item × place |
+| `price` | The latest unit price of an item at a place, with observation day | Item × place |
 | `availability` | Whether an item is available at a place, independent of any price (a boolean, true or false) | Item × place |
 | `route` | Learned position of an item in a place's route | Item × place |
 
@@ -175,8 +181,9 @@ The code (`domain/src/model.ts`) is the source of truth for fields and values. T
 2. **The event log drives everything else.** Every event carries the previous value of its field as the author saw it, so undo is a new event restoring it. "Recently checked" is a query on state and purchase events, newest first. Sync exchanges events.
 3. **One price per item × place**: a new price replaces the old one; the model has no room for history by design.
 4. **No brand field: the brand goes in the note.** It was rarely filled in, and the note already holds this kind of detail (brand, size, packaging); search looks at the note after the name. Old `brand` events stay in the log and still pass validation, so a phone running an older version can sync, but the projection ignores them.
-4. **Amounts are integer euro cents per unit** (per kg, per l or per piece), thresholds included, so comparisons never suffer from rounding.
-5. **Quantity is optional free text (`null` when unset).** When set, it is a non-empty string (1 to 500 characters; blank edits clear it to `null`), scoped to the current trip and independent of unit prices and thresholds. Concurrent quantity edits resolve by the same per-field last-write-wins rule.
+5. **No special offers.** A price is just the latest one seen: a flag for offers was one more thing to fill in and never changed a decision. Old price events with `offer` stay valid and the projection ignores the flag. New price events do not have it, and a server older than this change rejects them, so **update the server before the phones**.
+6. **Amounts are integer euro cents per unit** (per kg, per l or per piece), thresholds included, so comparisons never suffer from rounding.
+7. **Quantity is optional free text (`null` when unset).** When set, it is a non-empty string (1 to 500 characters; blank edits clear it to `null`), scoped to the current trip and independent of unit prices and thresholds. Concurrent quantity edits resolve by the same per-field last-write-wins rule.
 
 ## Architecture
 
@@ -191,7 +198,7 @@ Stack: Bun, Hono, SQLite (`bun:sqlite`), Preact + Vite PWA, accessed over Tailsc
 
 Offline-first means the client applies checks and reorders without network. The repository has a pure `domain/` module (no I/O) at the root, next to `server/` and `web/`, imported by both. *Why:* one implementation means client and server cannot disagree about what an event does.
 
-1. **It contains**: event validation, projecting the log into entities, turning user intents into events (add, edit, check, undo, set a price, move in route, move on Home), unit price normalisation and suggested store, route ordering (EMA), threshold evaluation, nearest place, and parsing of trailing quantity and "max X" on quick add.
+1. **It contains**: event validation, projecting the log into entities, turning user intents into events (add, edit, check, undo, save the item sheet, set a price, move in route, move on Home), unit price normalisation and suggested store, route ordering (EMA), nearest place, and parsing of trailing quantity and "max X" on quick add.
 2. **Its interface is small**: `project(events)` builds the state from any set of events, in any order, with the same result; `plan(state, intent, context)` returns the events for a user action; views (`homeView`, `storeView`, `cartView`, `recentlyChecked`, `search`) answer what a screen shows. The rules stay behind these functions, so server, client and import cannot each reinvent them.
 3. **The server is the authority**: it validates every event, assigns its author from the Tailscale identity and its position in the log, and reapplies the same events.
 4. **The Keep parser stays in the server**, because it is only used by the import. It reuses the domain's "max X" parsing and emits events through `plan`, like a phone.

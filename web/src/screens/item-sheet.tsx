@@ -1,13 +1,8 @@
 /** @jsxImportSource preact */
 import {
-  DomainError,
   ITEM_STATES,
   MAX_TEXT,
-  UNITS,
   compareByName,
-  linkedPlaces,
-  priceKey,
-  suggestedPlace,
   type DomainEvent,
   type Item,
   type ItemState,
@@ -16,16 +11,20 @@ import {
 } from "@tamia/domain";
 import type { ComponentChildren } from "preact";
 import { useMemo, useState } from "preact/hooks";
-import { ChevronLeftIcon, CloseIcon, StarIcon } from "../components/icons.tsx";
-import {
-  PriceFields,
-  PriceFormError,
-  submitPriceEntry,
-  usePriceForm,
-  type PriceFormState,
-} from "../components/price-form.tsx";
-import { centsToInput, formatDay, formatUnitPrice, inputToCents, stepQuantity, unitLabel } from "../format.ts";
+import { ChevronLeftIcon, CloseIcon, PlusIcon, StarIcon } from "../components/icons.tsx";
+import { PriceFields, PriceFormError, usePriceForm, type PriceFormState } from "../components/price-form.tsx";
+import { formatAgo, formatDay, formatUnitPrice, inputToCents, localDay, stepQuantity, unitLabel } from "../format.ts";
 import { useStore, type Store } from "../store/index.ts";
+import {
+  linkInDraft,
+  losesPrices,
+  priceInDraft,
+  saveDraft,
+  useItemDraft,
+  type DraftField,
+  type DraftPlaceRow,
+  type ItemDraft,
+} from "../use-item-draft.ts";
 
 const SEGMENT_LABELS: Record<ItemState, string> = {
   needed: "Da comprare",
@@ -34,116 +33,99 @@ const SEGMENT_LABELS: Record<ItemState, string> = {
   catalog: "Catalogo",
 };
 
-export interface SaveDetailsInput {
-  item: Item;
-  name: string;
-  quantity: string;
-  unit: Unit;
-  state: ItemState;
-  threshold: string;
-  note: string;
-  stalePlaces: Place[];
-}
-
-export type SaveDetailsResult =
-  | { ok: true; events: DomainEvent[]; stateChanged: boolean }
-  | { ok: false; error: string };
-
-/** Validates and dispatches `editItem` (and clears stale prices if unit changed). */
-export function saveItemDetails(
-  store: Store,
-  { item, name, quantity, unit, state, threshold, note, stalePlaces }: SaveDetailsInput,
-): SaveDetailsResult {
-  const cents = inputToCents(threshold);
-  if (cents === undefined) {
-    return { ok: false, error: "La soglia deve essere un importo, ad esempio 9,00." };
-  }
-  try {
-    const events = store.dispatch({
-      type: "editItem",
-      itemId: item.id,
-      fields: {
-        name,
-        quantity: quantity.trim() === "" ? null : quantity.trim(),
-        unit,
-        state,
-        threshold: cents,
-        note,
-      },
-    });
-    for (const p of stalePlaces) {
-      store.dispatch({ type: "clearPrice", itemId: item.id, placeId: p.id });
-    }
-    return { ok: true, events, stateChanged: state !== item.state };
-  } catch (err) {
-    return { ok: false, error: err instanceof DomainError ? err.message : "Salvataggio non riuscito." };
-  }
-}
-
-/** Moves an item into the `catalog` state (Archivia). */
-export function archiveItem(store: Store, item: Item): DomainEvent[] {
-  return store.dispatch({ type: "setState", itemId: item.id, state: "catalog" });
-}
+const UNIT_CHOICES: [Unit, string][] = [
+  ["piece", "A pezzo"],
+  ["kg", "Al kg"],
+  ["l", "Al litro"],
+];
 
 interface ItemSheetProps {
   store: Store;
   item: Item;
   onClose(): void;
-  /** Called after a save that changed the state, so Home/Store can offer the undo. */
-  onStateChanged(item: Item, events: DomainEvent[]): void;
+  /** Called after a save that changed something, with the saved name and the whole batch, so Home/Store can offer the undo. */
+  onSaved(name: string, events: DomainEvent[]): void;
 }
 
-/** 4-state, 2-tab Item Detail bottom sheet: details, and the places the item is tied to. */
-export function ItemSheet({ store, item, onClose, onStateChanged }: ItemSheetProps) {
+/** The open price editor: a linked place, or NEW_PLACE for "Collega un luogo". */
+const NEW_PLACE = "+new";
+
+/** Item sheet: state and quantity on top, then the details and the places. Everything is a draft until "Salva". */
+export function ItemSheet({ store, item, onClose, onSaved }: ItemSheetProps) {
   const { domain } = useStore(store);
   const places = useMemo(() => [...domain.places.values()].sort(compareByName), [domain]);
+  const { draft, opened, unit, rows, set, link, price, unlink, star } = useItemDraft(store, item);
 
   const [tab, setTab] = useState<"details" | "places">("details");
-  const [name, setName] = useState(item.name);
-  const [quantity, setQuantity] = useState(item.quantity ?? "");
-  const [unit, setUnit] = useState<Unit>(item.unit);
-  const [state, setState] = useState<ItemState>(item.state);
-  const [threshold, setThreshold] = useState(centsToInput(item.threshold));
-  const [note, setNote] = useState(item.note);
-  const [detailError, setDetailError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const linkedCount = linkedPlaces(domain, item.id).length;
-  const unitChanged = unit !== item.unit;
+  const form = usePriceForm(unit);
+  const [open, setOpen] = useState<string | null>(null);
+  const [newPlaceId, setNewPlaceId] = useState("");
+  const unlinked = places.filter((p) => !rows.some((r) => r.place.id === p.id));
+  const chosenNew = unlinked.some((p) => p.id === newPlaceId) ? newPlaceId : (unlinked[0]?.id ?? "");
 
-  function handleSaveDetails(e?: Event) {
-    e?.preventDefault();
-    const stalePlaces = unitChanged ? places.filter((p) => domain.prices.has(priceKey(item.id, p.id))) : [];
-    if (stalePlaces.length > 0 && !window.confirm("I prezzi salvati per questo articolo verranno rimossi")) {
-      return;
+  function edit<F extends DraftField>(field: F, value: ItemDraft[F]) {
+    set(field, value);
+    setError(null);
+  }
+
+  function openEditor(id: string | null) {
+    setOpen(id);
+    setNewPlaceId("");
+    form.reset();
+    setError(null);
+  }
+
+  function changeUnit(next: Unit) {
+    // A price being typed is in the old unit.
+    openEditor(null);
+    form.setQuantityUnit(next);
+    set("unit", next);
+  }
+
+  /** The price typed in the open editor, null when none, or why it cannot be used. */
+  function typedPrice() {
+    const { preview, quantityUnit } = form;
+    if (preview.kind === "none") return null;
+    if (preview.kind === "ok") return { amountCents: preview.amountCents, quantity: preview.quantity, quantityUnit, observedOn: localDay() };
+    return preview.kind === "error" ? preview.message : "Scrivi prezzo e quantità.";
+  }
+
+  /** Moves the open editor into the draft. */
+  function applyEditor(placeId: string) {
+    const typed = typedPrice();
+    if (typeof typed === "string") return form.setError(typed);
+    const refused = typed ? price(placeId, typed) : open === NEW_PLACE ? link(placeId) : null;
+    if (refused) return form.setError(refused);
+    openEditor(null);
+  }
+
+  function handleSave(e: Event) {
+    e.preventDefault();
+    // A price typed but not confirmed in its editor is part of what the user sees: it is saved too.
+    let next = draft;
+    const placeId = open === NEW_PLACE ? chosenNew : open;
+    if (placeId) {
+      const typed = typedPrice();
+      if (typeof typed === "string") {
+        setTab("places");
+        return form.setError(typed);
+      }
+      if (typed) next = priceInDraft(next, placeId, typed);
+      else if (open === NEW_PLACE && newPlaceId !== "") next = linkInDraft(next, placeId);
     }
-    const res = saveItemDetails(store, {
-      item,
-      name,
-      quantity,
-      unit,
-      state,
-      threshold,
-      note,
-      stalePlaces,
-    });
+    if (losesPrices(domain, opened, next) && !window.confirm("I prezzi salvati per questo articolo verranno rimossi")) return;
+    const res = saveDraft(store, opened, next);
     if (!res.ok) {
-      setDetailError(res.error);
-      setTab("details");
+      setError(res.error);
       return;
     }
-    if (res.stateChanged) onStateChanged({ ...item, name }, res.events);
+    if (res.events.length > 0) onSaved(store.getState().domain.items.get(opened.id)?.name ?? opened.name, res.events);
     onClose();
   }
 
-  function handleArchive() {
-    try {
-      const events = archiveItem(store, item);
-      if (events.length > 0) onStateChanged(item, events);
-      onClose();
-    } catch (err) {
-      setDetailError(err instanceof DomainError ? err.message : "Operazione non riuscita.");
-    }
-  }
+  const thresholdCents = inputToCents(draft.threshold);
 
   return (
     <div class="sheet-backdrop" onClick={onClose}>
@@ -154,145 +136,103 @@ export function ItemSheet({ store, item, onClose, onStateChanged }: ItemSheetPro
         aria-label={`Articolo ${item.name}`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div class="sheet-handle-bar">
-          <div class="sheet-handle" />
-        </div>
-
-        <div class="sheet-header">
-          <div class="sheet-header-text">
-            <h3 class="sheet-title">{item.name}</h3>
-            <p class="sheet-subtitle">Dettagli articolo e prezzi</p>
+        {/* A form cannot take the dialog role; display: contents keeps the sheet's flex layout. */}
+        <form class="item-sheet-form" onSubmit={handleSave}>
+          <div class="sheet-handle-bar" aria-hidden="true">
+            <div class="sheet-handle" />
           </div>
-          <button type="button" class="sheet-close" aria-label="Chiudi" onClick={onClose}>
-            <CloseIcon size={16} />
-          </button>
-        </div>
 
-        <div class="item-sheet-controls">
-          <div class="state-segmented" role="group" aria-label="Stato">
-            {ITEM_STATES.map((s) => (
+          <div class="sheet-header">
+            <div class="sheet-header-text">
+              <h3 class="sheet-title">{item.name}</h3>
+              <p class="sheet-subtitle">Dettagli articolo e prezzi</p>
+            </div>
+            <button type="button" class="sheet-close" aria-label="Chiudi" onClick={onClose}>
+              <CloseIcon size={18} />
+            </button>
+          </div>
+
+          <div class="item-sheet-controls">
+            <div class="state-segmented" role="group" aria-label="Stato">
+              {ITEM_STATES.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  data-state={s}
+                  aria-pressed={draft.state === s}
+                  class={`state-seg-btn${draft.state === s ? " is-active" : ""}`}
+                  onClick={() => edit("state", s)}
+                >
+                  {SEGMENT_LABELS[s]}
+                </button>
+              ))}
+            </div>
+
+            <QuantityField value={draft.quantity} onChange={(next) => edit("quantity", next)} />
+
+            <div class="sheet-tabs" role="tablist">
               <button
-                key={s}
                 type="button"
-                data-state={s}
-                aria-pressed={state === s}
-                class={`state-seg-btn${state === s ? " is-active" : ""}`}
-                onClick={() => setState(s)}
+                role="tab"
+                aria-selected={tab === "details"}
+                class={`sheet-tab${tab === "details" ? " is-active" : ""}`}
+                onClick={() => setTab("details")}
               >
-                {SEGMENT_LABELS[s]}
+                Dettagli
               </button>
-            ))}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "places"}
+                class={`sheet-tab${tab === "places" ? " is-active" : ""}`}
+                onClick={() => setTab("places")}
+              >
+                <span>Luoghi</span>
+                <span class="sheet-tab-badge">{rows.length}</span>
+              </button>
+            </div>
           </div>
 
-          <div class="sheet-tabs" role="tablist">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === "details"}
-              class={`sheet-tab${tab === "details" ? " is-active" : ""}`}
-              onClick={() => setTab("details")}
-            >
-              Dettagli
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === "places"}
-              class={`sheet-tab${tab === "places" ? " is-active" : ""}`}
-              onClick={() => setTab("places")}
-            >
-              <span>Luoghi</span>
-              <span class="sheet-tab-badge">{linkedCount}</span>
-            </button>
-          </div>
-        </div>
-
-        <div class="sheet-body thin-scroll">
-          {tab === "details" ? (
-            <form class="sheet-details-form" onSubmit={handleSaveDetails}>
-              <label class="sheet-field">
-                <span class="sheet-field-label">Nome articolo</span>
-                <input
-                  name="name"
-                  maxLength={MAX_TEXT}
-                  value={name}
-                  onInput={(e) => {
-                    setName(e.currentTarget.value);
-                    if (detailError) setDetailError(null);
-                  }}
-                />
-              </label>
-
-              <div class="sheet-grid-2">
-                <label class="sheet-field">
-                  <span class="sheet-field-label">Unità</span>
-                  <select name="unit" value={unit} onChange={(e) => setUnit(e.currentTarget.value as Unit)}>
-                    {UNITS.map((u) => (
-                      <option key={u} value={u}>
-                        {unitLabel(u)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label class="sheet-field">
-                  <span class="sheet-field-label">Soglia (€/unità)</span>
-                  <input
-                    name="threshold"
-                    inputMode="decimal"
-                    placeholder="es. 9,00"
-                    value={threshold}
-                    onInput={(e) => {
-                      setThreshold(e.currentTarget.value);
-                      if (detailError) setDetailError(null);
-                    }}
-                  />
-                </label>
-              </div>
-
-              <QuantityField
-                value={quantity}
-                onChange={(next) => {
-                  setQuantity(next);
-                  if (detailError) setDetailError(null);
+          <div class="sheet-body thin-scroll">
+            {tab === "details" ? (
+              <ItemDetails draft={draft} unit={unit} onEdit={edit} onUnitChange={changeUnit} />
+            ) : (
+              <ItemPlaces
+                rows={rows}
+                unlinked={unlinked}
+                noPlaces={places.length === 0}
+                unit={unit}
+                threshold={thresholdCents ?? null}
+                form={form}
+                open={open}
+                chosenNew={chosenNew}
+                onOpen={openEditor}
+                onChooseNew={setNewPlaceId}
+                onApply={applyEditor}
+                onStar={(id) => setError(star(id))}
+                onUnlink={(id) => {
+                  const refused = unlink(id);
+                  openEditor(null);
+                  setError(refused);
                 }}
               />
+            )}
+          </div>
 
-              <label class="sheet-field">
-                <span class="sheet-field-label">Nota</span>
-                <textarea
-                  name="note"
-                  rows={2}
-                  maxLength={MAX_TEXT}
-                  placeholder="Marca, formato, altri dettagli"
-                  value={note}
-                  onInput={(e) => setNote(e.currentTarget.value)}
-                />
-              </label>
-            </form>
-          ) : (
-            <ItemPlaces store={store} item={item} unitChanged={unitChanged} onError={setDetailError} />
-          )}
-
-          {detailError ? (
-            <p role="alert" class="error">
-              {detailError}
+          {error ? (
+            <p role="alert" class="error item-sheet-error">
+              {error}
             </p>
           ) : null}
-        </div>
-
-        <div class="sheet-footer">
-          <button
-            type="button"
-            class="btn-secondary"
-            disabled={item.state === "catalog"}
-            onClick={handleArchive}
-          >
-            Archivia
-          </button>
-          <button type="button" class="btn-primary btn-flex" onClick={() => handleSaveDetails()}>
-            Salva modifiche
-          </button>
-        </div>
+          <div class="sheet-footer">
+            <button type="button" class="btn-secondary btn-flex" onClick={onClose}>
+              Annulla
+            </button>
+            <button type="submit" class="btn-primary item-save-btn">
+              Salva
+            </button>
+          </div>
+        </form>
       </section>
     </div>
   );
@@ -307,8 +247,8 @@ export function QuantityField({ value, onChange }: { value: string; onChange(nex
   const down = stepQuantity(draft, -1);
   const up = stepQuantity(draft, 1);
   return (
-    <div class="sheet-field">
-      <label class="sheet-field-label" for="item-quantity">
+    <div class="qty-row">
+      <label class="qty-row-label" for="item-quantity">
         Quantità
       </label>
       <div class="qty-field">
@@ -327,6 +267,8 @@ export function QuantityField({ value, onChange }: { value: string; onChange(nex
           class="qty-field-input"
           placeholder="1"
           maxLength={MAX_TEXT}
+          autocomplete="off"
+          style={{ width: `${Math.min(Math.max(value.length, 2), 14) + 2}ch` }}
           value={value}
           onInput={(e) => onChange(e.currentTarget.value)}
         />
@@ -344,7 +286,68 @@ export function QuantityField({ value, onChange }: { value: string; onChange(nex
   );
 }
 
-/** What "Salva prezzo" and "Rimuovi" or "Aggiungi" do for the open editor. */
+interface ItemDetailsProps {
+  draft: ItemDraft;
+  unit: Unit;
+  onEdit<F extends DraftField>(field: F, value: ItemDraft[F]): void;
+  onUnitChange(unit: Unit): void;
+}
+
+/** The "Dettagli" tab: name, note, unit and the watchlist threshold, a reference shown as "max X €" on the rows. */
+export function ItemDetails({ draft, unit, onEdit, onUnitChange }: ItemDetailsProps) {
+  return (
+    <div class="sheet-details-form">
+      <label class="sheet-field">
+        <span class="sheet-field-label">Nome</span>
+        <input name="name" maxLength={MAX_TEXT} value={draft.name} onInput={(e) => onEdit("name", e.currentTarget.value)} />
+      </label>
+      <label class="sheet-field">
+        <span class="sheet-field-label">Nota</span>
+        <textarea
+          name="note"
+          rows={1}
+          maxLength={MAX_TEXT}
+          placeholder="Marca, formato, altri dettagli"
+          value={draft.note}
+          onInput={(e) => onEdit("note", e.currentTarget.value)}
+        />
+      </label>
+      <div class="sheet-field">
+        <span class="sheet-field-label" id="item-unit-label">
+          Prezzo
+        </span>
+        <div class="unit-segmented" role="group" aria-labelledby="item-unit-label">
+          {UNIT_CHOICES.map(([u, label]) => (
+            <button
+              key={u}
+              type="button"
+              aria-pressed={unit === u}
+              class={`unit-seg-btn${unit === u ? " is-active" : ""}`}
+              onClick={() => unit !== u && onUnitChange(u)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <label class="sheet-field">
+        <span class="sheet-field-label">Soglia della watchlist</span>
+        <span class="threshold-field">
+          <input
+            name="threshold"
+            inputMode="decimal"
+            placeholder="es. 9,00"
+            value={draft.threshold}
+            onInput={(e) => onEdit("threshold", e.currentTarget.value)}
+          />
+          <span aria-hidden="true">€/{unitLabel(unit)}</span>
+        </span>
+      </label>
+    </div>
+  );
+}
+
+/** The confirm and secondary actions of the open editor. They only change the draft. */
 interface PriceEditorProps {
   label: string;
   itemUnit: Unit;
@@ -352,15 +355,17 @@ interface PriceEditorProps {
   namePrefix: string;
   amountPlaceholder: string;
   hint?: string;
-  saveLabel: string;
-  onSave(): void;
+  applyLabel: string;
+  /** A place can be linked with no price; an existing row needs one. */
+  priceOptional?: boolean;
+  onApply(): void;
   secondaryLabel: string;
   secondaryDanger?: boolean;
   onSecondary(): void;
   children?: ComponentChildren;
 }
 
-/** Shelf price, quantity and offer of one place, opened under its row or in "+ Aggiungi luogo". */
+/** Shelf price and quantity of one place, opened under its row or in "Collega un luogo". */
 function PriceEditor(p: PriceEditorProps) {
   const { form } = p;
   return (
@@ -369,10 +374,10 @@ function PriceEditor(p: PriceEditorProps) {
       role="group"
       aria-label={p.label}
       onKeyDown={(e) => {
-        const target = e.target as HTMLElement;
-        if (e.key === "Enter" && target instanceof HTMLInputElement && target.type !== "checkbox") {
+        if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
+          // Enter confirms this price, it does not save the sheet.
           e.preventDefault();
-          p.onSave();
+          p.onApply();
         }
       }}
     >
@@ -390,17 +395,11 @@ function PriceEditor(p: PriceEditorProps) {
         amountPlaceholder={p.amountPlaceholder}
         autoFocus
       />
-      <div class="price-editor-row">
-        <label class="price-offer-check">
-          <input type="checkbox" name={`${p.namePrefix}-offer`} checked={form.offer} onChange={(e) => form.setOffer(e.currentTarget.checked)} />
-          <span>Prezzo in offerta</span>
-        </label>
-        {form.preview.kind === "ok" ? (
-          <span class="price-preview-pill" data-testid="price-preview" aria-live="polite">
-            {formatUnitPrice(form.preview.unitCents, p.itemUnit)}
-          </span>
-        ) : null}
-      </div>
+      {form.preview.kind === "ok" ? (
+        <span class="price-preview-pill" data-testid="price-preview" aria-live="polite">
+          {formatUnitPrice(form.preview.unitCents, p.itemUnit)}
+        </span>
+      ) : null}
       {p.hint ? <p class="price-editor-hint">{p.hint}</p> : null}
       <PriceFormError preview={form.preview} error={form.error} />
       <div class="price-editor-actions">
@@ -410,192 +409,145 @@ function PriceEditor(p: PriceEditorProps) {
         <button
           type="button"
           class="btn-primary btn-flex"
-          disabled={form.preview.kind === "error" || form.preview.kind === "empty"}
-          onClick={p.onSave}
+          disabled={form.preview.kind !== "ok" && !(p.priceOptional && form.preview.kind === "none")}
+          onClick={p.onApply}
         >
-          {p.saveLabel}
+          {p.applyLabel}
         </button>
       </div>
     </div>
   );
 }
 
-const NEW_PLACE = "+new";
+/** "Preferito · aggiornato oggi", "Aggiornato 2 settimane fa", "Nessun prezzo". */
+export function placeMeta({ price, starred }: Pick<DraftPlaceRow, "price" | "starred">, today: string = localDay()): string {
+  const text = price ? `aggiornato ${formatAgo(price.observedOn, today)}` : "nessun prezzo";
+  return starred ? `Preferito · ${text}` : text[0]!.toUpperCase() + text.slice(1);
+}
 
 interface ItemPlacesProps {
-  store: Store;
-  item: Item;
-  /** The unit was changed in Dettagli but not saved yet: prices cannot be entered. */
-  unitChanged: boolean;
-  onError(message: string | null): void;
+  rows: DraftPlaceRow[];
+  unlinked: Place[];
+  noPlaces: boolean;
+  unit: Unit;
+  threshold: number | null;
+  form: PriceFormState;
+  open: string | null;
+  chosenNew: string;
+  onOpen(id: string | null): void;
+  onChooseNew(placeId: string): void;
+  onApply(placeId: string): void;
+  onStar(placeId: string): void;
+  onUnlink(placeId: string): void;
 }
 
 /**
  * The "Luoghi" tab: every place the item is tied to, the star on the preferred one, the price
- * editor opened under a row, and "+ Aggiungi luogo". Every change is saved at once.
+ * editor opened under a row, and "Collega un luogo". It shows and changes the draft only.
  */
-export function ItemPlaces({ store, item, unitChanged, onError }: ItemPlacesProps) {
-  const { domain } = useStore(store);
-  const places = useMemo(() => [...domain.places.values()].sort(compareByName), [domain]);
-  const form = usePriceForm(item.unit);
-  /** The place whose editor is open, NEW_PLACE for "+ Aggiungi luogo", or null. */
-  const [open, setOpen] = useState<string | null>(null);
-  const [newPlaceId, setNewPlaceId] = useState("");
-
-  const linked = linkedPlaces(domain, item.id);
-  // Old data may still lack a preferred place: the star then shows the place the app suggests.
-  const starredId = domain.items.get(item.id)?.placeId ?? suggestedPlace(domain, item.id)?.id ?? null;
-  const unlinked = places.filter((p) => !linked.some((l) => l.id === p.id));
-  const chosenNew = unlinked.some((p) => p.id === newPlaceId) ? newPlaceId : unlinked[0]?.id ?? "";
-
-  function openEditor(id: string | null) {
-    setOpen(id);
-    form.reset();
-    onError(null);
-  }
-
-  function run(action: () => void) {
-    try {
-      action();
-      onError(null);
-    } catch (err) {
-      onError(err instanceof DomainError ? err.message : "Operazione non riuscita.");
-    }
-  }
-
-  function star(place: Place) {
-    if (place.id === starredId) return;
-    run(() => store.dispatch({ type: "editItem", itemId: item.id, fields: { placeId: place.id } }));
-  }
-
-  function remove(place: Place) {
-    run(() => store.dispatch({ type: "unlinkPlace", itemId: item.id, placeId: place.id }));
-    setOpen(null);
-  }
-
-  function save(placeId: string, alreadyLinked: boolean) {
-    const res = submitPriceEntry(store, {
-      item,
-      placeId,
-      amount: form.amount,
-      quantity: form.quantity,
-      quantityUnit: form.quantityUnit,
-      offer: form.offer,
-      allowAvailabilityOnly: true,
-      alreadyLinked,
-    });
-    if (!res.ok) return form.setError(res.error);
-    openEditor(null);
-  }
-
+export function ItemPlaces(p: ItemPlacesProps) {
+  const { rows, unit, form, open } = p;
   return (
     <div class="sheet-prices-tab">
-      {unitChanged ? <p class="muted">Salva prima la nuova unità</p> : null}
-      {linked.length === 0 ? (
+      <div class="sheet-places-head">
+        <span class="sheet-places-title">Prezzo per luogo</span>
+        {p.threshold !== null ? (
+          <span class="sheet-places-threshold">
+            Soglia <strong>{formatUnitPrice(p.threshold, unit)}</strong>
+          </span>
+        ) : null}
+      </div>
+      {rows.length === 0 ? (
         <p class="sheet-prices-empty">Nessun luogo collegato. Il primo che aggiungi diventa il preferito.</p>
       ) : (
-        <>
-          <p class="sheet-places-hint">La stella indica il luogo preferito</p>
-          <ul class="price-places-list">
-            {linked.map((place) => {
-              const price = domain.prices.get(priceKey(item.id, place.id));
-              const available = domain.available.has(priceKey(item.id, place.id));
-              const starred = place.id === starredId;
-              const isOpen = open === place.id;
-              const summary = price ? formatUnitPrice(price.cents, item.unit) : "senza prezzo";
-              return (
-                <li key={place.id} class={`price-place-card${isOpen ? " is-open" : ""}`}>
-                  <div class="price-place-row">
-                    <button
-                      type="button"
-                      class={`price-star${starred ? " is-on" : ""}`}
-                      aria-pressed={starred}
-                      aria-label={`Preferito ${place.name}`}
-                      disabled={unitChanged}
-                      onClick={() => star(place)}
-                    >
-                      <StarIcon size={20} filled={starred} />
-                    </button>
-                    <button
-                      type="button"
-                      class="price-place-main"
-                      aria-expanded={isOpen}
-                      aria-label={`Modifica ${place.name}, ${summary}`}
-                      disabled={unitChanged}
-                      onClick={() => openEditor(isOpen ? null : place.id)}
-                    >
-                      <span class="price-place-text">
-                        <span class="price-place-top">
-                          <span class="price-place-name">{place.name}</span>
-                          {price?.offer ? <span class="badge badge--amber">offerta</span> : null}
-                          {!price && available ? <span class="badge">disponibile</span> : null}
-                        </span>
-                        <span class="price-place-meta">
-                          {price ? (
-                            <>
-                              <strong class="price-place-amount">{summary}</strong>
-                              <span class="muted">{formatDay(price.observedOn)}</span>
-                            </>
-                          ) : (
-                            <span class="muted">{summary}</span>
-                          )}
-                        </span>
+        <ul class="price-places-list">
+          {rows.map(({ place, price, starred }) => {
+            const isOpen = open === place.id;
+            const amount = price ? formatUnitPrice(price.cents, unit) : null;
+            return (
+              <li key={place.id} class={`price-place-card${starred ? " is-preferred" : ""}${isOpen ? " is-open" : ""}`}>
+                <div class="price-place-row">
+                  <button
+                    type="button"
+                    class={`price-star${starred ? " is-on" : ""}`}
+                    aria-pressed={starred}
+                    aria-label={`Preferito ${place.name}`}
+                    onClick={() => !starred && p.onStar(place.id)}
+                  >
+                    <span class="price-star-box">
+                      <StarIcon size={18} filled={starred} />
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    class="price-place-main"
+                    aria-expanded={isOpen}
+                    aria-label={`Modifica ${place.name}, ${amount ?? "nessun prezzo"}`}
+                    onClick={() => p.onOpen(isOpen ? null : place.id)}
+                  >
+                    <span class="price-place-text">
+                      <span class="price-place-name">{place.name}</span>
+                      <span class="price-place-meta" title={price ? formatDay(price.observedOn) : undefined}>
+                        {placeMeta({ price, starred })}
                       </span>
-                      <ChevronLeftIcon size={16} class="price-place-chevron" />
-                    </button>
-                  </div>
-                  {isOpen ? (
-                    <PriceEditor
-                      label={`Prezzo ${place.name}`}
-                      itemUnit={item.unit}
-                      form={form}
-                      namePrefix="price"
-                      amountPlaceholder="es. 4,45"
-                      saveLabel="Salva prezzo"
-                      onSave={() => save(place.id, true)}
-                      secondaryLabel="Rimuovi"
-                      secondaryDanger
-                      onSecondary={() => remove(place)}
-                    />
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-        </>
+                    </span>
+                    <span class="price-place-amount">{amount ?? "—"}</span>
+                    <ChevronLeftIcon size={16} class="price-place-chevron" />
+                  </button>
+                </div>
+                {isOpen ? (
+                  <PriceEditor
+                    label={`Prezzo ${place.name}`}
+                    itemUnit={unit}
+                    form={form}
+                    namePrefix="price"
+                    amountPlaceholder="es. 4,45"
+                    applyLabel="Usa questo prezzo"
+                    onApply={() => p.onApply(place.id)}
+                    secondaryLabel="Scollega"
+                    secondaryDanger
+                    onSecondary={() => p.onUnlink(place.id)}
+                  />
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
       )}
 
-      {places.length === 0 ? (
+      {p.noPlaces ? (
         <p class="muted">Crea prima un luogo da Luoghi.</p>
-      ) : open === NEW_PLACE && chosenNew !== "" ? (
+      ) : open === NEW_PLACE && p.chosenNew !== "" ? (
         <div class="price-add-card">
           <PriceEditor
-            label="Aggiungi luogo"
-            itemUnit={item.unit}
+            label="Collega un luogo"
+            itemUnit={unit}
             form={form}
             namePrefix="new"
             amountPlaceholder="Facoltativo"
             hint="Senza prezzo il luogo viene segnato come disponibile."
-            saveLabel="Aggiungi"
-            onSave={() => save(chosenNew, false)}
+            applyLabel="Collega"
+            priceOptional
+            onApply={() => p.onApply(p.chosenNew)}
             secondaryLabel="Annulla"
-            onSecondary={() => openEditor(null)}
+            onSecondary={() => p.onOpen(null)}
           >
             <label class="sheet-field">
               <span class="sheet-field-label">Luogo</span>
-              <select name="new-place" value={chosenNew} onChange={(e) => setNewPlaceId(e.currentTarget.value)}>
-                {unlinked.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
+              <select name="new-place" value={p.chosenNew} onChange={(e) => p.onChooseNew(e.currentTarget.value)}>
+                {p.unlinked.map((place) => (
+                  <option key={place.id} value={place.id}>
+                    {place.name}
                   </option>
                 ))}
               </select>
             </label>
           </PriceEditor>
         </div>
-      ) : unlinked.length > 0 ? (
-        <button type="button" class="price-add-btn" disabled={unitChanged} onClick={() => openEditor(NEW_PLACE)}>
-          + Aggiungi luogo
+      ) : p.unlinked.length > 0 ? (
+        <button type="button" class="price-add-btn" onClick={() => p.onOpen(NEW_PLACE)}>
+          <PlusIcon size={18} />
+          Collega un luogo
         </button>
       ) : null}
     </div>

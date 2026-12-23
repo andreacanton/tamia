@@ -72,7 +72,7 @@ describe("project", () => {
     step({ type: "setState", itemId: pane, state: "needed" }, 7, "a");
     step({ type: "checkAt", itemId: pane, placeId: a, index: 4 }, 8, "a");
     step({ type: "editItem", itemId: pane, fields: { note: "integrale" } }, 9, "b");
-    step({ type: "setPrice", itemId: pane, placeId: a, amountCents: 300, quantity: 1, quantityUnit: "piece", offer: false, observedOn: "2026-01-01" }, 10, "a");
+    step({ type: "setPrice", itemId: pane, placeId: a, amountCents: 300, quantity: 1, quantityUnit: "piece", observedOn: "2026-01-01" }, 10, "a");
     return all;
   })();
 
@@ -411,13 +411,13 @@ describe("plan", () => {
     let state = seed({ type: "add", text: "Farina max 2 €/kg" }, { type: "addPlace", name: "Store A" });
     const item = itemId(state, "Farina");
     const place = placeId(state, "Store A");
-    const price = { type: "setPrice", itemId: item, placeId: place, amountCents: 189, quantity: 500, quantityUnit: "g", offer: true, observedOn: "2026-02-01" } as const;
+    const price = { type: "setPrice", itemId: item, placeId: place, amountCents: 189, quantity: 500, quantityUnit: "g", observedOn: "2026-02-01" } as const;
     state = run(state, price).state;
-    expect(state.prices.get(priceKey(item, place))).toEqual({ cents: 378, observedOn: "2026-02-01", offer: true });
+    expect(state.prices.get(priceKey(item, place))).toEqual({ cents: 378, observedOn: "2026-02-01" });
     expect(() => plan(state, { ...price, quantityUnit: "ml" }, ctxAt(1))).toThrow(DomainError);
     const cleared = run(state, { type: "clearPrice", itemId: item, placeId: place });
     expect(cleared.state.prices.size).toBe(0);
-    expect(cleared.events[0]!.prev).toEqual({ cents: 378, observedOn: "2026-02-01", offer: true });
+    expect(cleared.events[0]!.prev).toEqual({ cents: 378, observedOn: "2026-02-01" });
   });
 
   test("addPlace defaults the radius", () => {
@@ -550,14 +550,14 @@ describe("plan", () => {
     // setPrice: boundary-valid (0 and MAX_CENTS) and over-limit (direct and via unit conversion)
     const zeroPrice = run(
       addedPlace.state,
-      { type: "setPrice", itemId: id, placeId: pid, amountCents: 0, quantity: 1, quantityUnit: "kg", offer: false, observedOn: "2026-02-01" },
+      { type: "setPrice", itemId: id, placeId: pid, amountCents: 0, quantity: 1, quantityUnit: "kg", observedOn: "2026-02-01" },
       90,
     );
     expectAllValid(zeroPrice.events);
 
     const maxPrice = run(
       zeroPrice.state,
-      { type: "setPrice", itemId: id, placeId: pid, amountCents: MAX_CENTS, quantity: 1, quantityUnit: "kg", offer: false, observedOn: "2026-02-01" },
+      { type: "setPrice", itemId: id, placeId: pid, amountCents: MAX_CENTS, quantity: 1, quantityUnit: "kg", observedOn: "2026-02-01" },
       100,
     );
     expectAllValid(maxPrice.events);
@@ -569,7 +569,6 @@ describe("plan", () => {
       amountCents: MAX_CENTS + 1,
       quantity: 1,
       quantityUnit: "kg",
-      offer: false,
       observedOn: "2026-02-01",
     });
     expectRejectsWithoutEmitting(addedPlace.state, {
@@ -579,7 +578,6 @@ describe("plan", () => {
       amountCents: 100_000,
       quantity: 0.5,
       quantityUnit: "g",
-      offer: false,
       observedOn: "2026-02-01",
     });
   });
@@ -896,25 +894,25 @@ describe("views", () => {
       placeId(state, "Store C"),
       itemId(state, "Farina"),
     ] as [string, string, string, string];
-    const price = (placeId: string, amountCents: number, observedOn = "2026-01-01", offer = false) =>
-      ({ type: "setPrice", itemId: item, placeId, amountCents, quantity: 1, quantityUnit: "kg", offer, observedOn }) as const;
+    const price = (placeId: string, amountCents: number, observedOn = "2026-01-01") =>
+      ({ type: "setPrice", itemId: item, placeId, amountCents, quantity: 1, quantityUnit: "kg", observedOn }) as const;
 
     expect(bestPrice(state, item)).toBeNull();
     state = run(state, { type: "setAvailable", itemId: item, placeId: a, available: true }).state;
     expect(bestPrice(state, item)).toBeNull();
 
-    state = run(state, price(a, 240, "2026-01-01", false)).state;
-    state = run(state, price(b, 210, "2026-01-02", true)).state;
+    state = run(state, price(a, 240, "2026-01-01")).state;
+    state = run(state, price(b, 210, "2026-01-02")).state;
     expect(bestPrice(state, item)).toEqual({
       place: state.places.get(b)!,
-      price: { cents: 210, observedOn: "2026-01-02", offer: true },
+      price: { cents: 210, observedOn: "2026-01-02" },
     });
 
     // Ties break deterministically by state.places iteration order (Store B before Store C).
-    state = run(state, price(c, 210, "2026-01-03", false)).state;
+    state = run(state, price(c, 210, "2026-01-03")).state;
     expect(bestPrice(state, item)).toEqual({
       place: state.places.get(b)!,
-      price: { cents: 210, observedOn: "2026-01-02", offer: true },
+      price: { cents: 210, observedOn: "2026-01-02" },
     });
 
     // Setting a preferred place does not affect bestPrice, while suggestedPlace still prefers it.
@@ -927,7 +925,7 @@ describe("views", () => {
     let state = seed({ type: "addPlace", name: "Store A" }, { type: "addPlace", name: "Store B" }, { type: "add", text: "Farina max 5 €/kg" });
     const [a, b, item] = [placeId(state, "Store A"), placeId(state, "Store B"), itemId(state, "Farina")] as [string, string, string];
     const price = (placeId: string, amountCents: number) =>
-      ({ type: "setPrice", itemId: item, placeId, amountCents, quantity: 1, quantityUnit: "kg", offer: false, observedOn: "2026-01-01" }) as const;
+      ({ type: "setPrice", itemId: item, placeId, amountCents, quantity: 1, quantityUnit: "kg", observedOn: "2026-01-01" }) as const;
     expect(suggestedPlace(state, item)).toBeNull();
     // Data written before every linked item had a preferred place: prices but no placeId.
     const withoutPreferred = (intent: Intent) => plan(state, intent, ctxAt(50)).filter((e) => e.field !== "placeId");
@@ -952,7 +950,7 @@ describe("views", () => {
     expect(nearestPlace(state, { lat: 50, lon: 9 })).toBeNull();
   });
 
-  test("watchlist rows flag belowThreshold and missingPrice; reminders by place", () => {
+  test("watchlist rows flag missingPrice; reminders by place", () => {
     let state = seed(
       { type: "addPlace", name: "Store A" },
       { type: "addPlace", name: "Store B" },
@@ -964,8 +962,8 @@ describe("views", () => {
     state = run(state, { type: "setState", itemId: olio, state: "watchlist" }).state;
     state = run(state, { type: "editItem", itemId: giacca, fields: { state: "reminder", placeId: b } }).state;
     state = run(state, { type: "editItem", itemId: pane, fields: { placeId: b } }).state;
-    state = run(state, { type: "setPrice", itemId: olio, placeId: a, amountCents: 850, quantity: 1, quantityUnit: "l", offer: false, observedOn: "2026-01-01" }).state;
-    expect(storeView(state, a).watchlist[0]).toMatchObject({ belowThreshold: true, missingPrice: false });
+    state = run(state, { type: "setPrice", itemId: olio, placeId: a, amountCents: 850, quantity: 1, quantityUnit: "l", observedOn: "2026-01-01" }).state;
+    expect(storeView(state, a).watchlist[0]).toMatchObject({ missingPrice: false });
     // Olio is linked to Store A only (its price): Store B's watchlist leaves it out, like Needed.
     expect(storeView(state, b).watchlist).toEqual([]);
     expect(storeView(state, a).reminders).toEqual([]);
@@ -993,7 +991,7 @@ describe("views", () => {
     expect(names(b)).toEqual(["Riso", "Sale"]);
   });
 
-  test("storeView sorts belowThreshold watchlist items first, keeping name order within each group", () => {
+  test("storeView keeps the watchlist by name: the threshold never changes the order", () => {
     let state = seed(
       { type: "addPlace", name: "Store A" },
       { type: "add", text: "Farina max 3 €/kg" },
@@ -1012,7 +1010,7 @@ describe("views", () => {
     ];
     for (const id of [farina, tonno, burro, olio, aceto]) state = run(state, { type: "setState", itemId: id, state: "watchlist" }).state;
     const price = (itemId: string, amountCents: number, quantityUnit: "kg" | "l") =>
-      ({ type: "setPrice", itemId, placeId: a, amountCents, quantity: 1, quantityUnit, offer: false, observedOn: "2026-01-01" }) as const;
+      ({ type: "setPrice", itemId, placeId: a, amountCents, quantity: 1, quantityUnit, observedOn: "2026-01-01" }) as const;
     // Tonno: strictly below threshold; Olio: at threshold; Aceto & Farina: above threshold; Burro: missing price.
     state = run(state, price(tonno, 1200, "kg")).state;
     state = run(state, price(olio, 900, "l")).state;
@@ -1020,18 +1018,12 @@ describe("views", () => {
     state = run(state, price(farina, 350, "kg")).state;
 
     const watchlist = storeView(state, a).watchlist;
-    expect(watchlist.map((r) => [r.item.name, r.belowThreshold])).toEqual([
-      ["Olio", true],
-      ["Tonno", true],
-      ["Aceto", false],
-      ["Burro", false],
-      ["Farina", false],
-    ]);
+    expect(watchlist.map((r) => r.item.name)).toEqual(["Aceto", "Burro", "Farina", "Olio", "Tonno"]);
   });
 
   describe("places without a price", () => {
     const price = (itemId: string, placeId: string) =>
-      ({ type: "setPrice", itemId, placeId, amountCents: 300, quantity: 1, quantityUnit: "kg", offer: false, observedOn: "2026-01-01" }) as const;
+      ({ type: "setPrice", itemId, placeId, amountCents: 300, quantity: 1, quantityUnit: "kg", observedOn: "2026-01-01" }) as const;
     const stores = () =>
       seed(
         ...["Store A", "Store B", "Store C", "Store D"].map((name) => ({ type: "addPlace", name }) as const),
@@ -1277,7 +1269,7 @@ describe("setAvailable", () => {
 
 describe("preferred place", () => {
   const price = (itemId: string, placeId: string, amountCents: number) =>
-    ({ type: "setPrice", itemId, placeId, amountCents, quantity: 1, quantityUnit: "l", offer: false, observedOn: "2026-01-01" }) as const;
+    ({ type: "setPrice", itemId, placeId, amountCents, quantity: 1, quantityUnit: "l", observedOn: "2026-01-01" }) as const;
   const base = () =>
     seed(...["Store A", "Store B", "Store C", "Store D"].map((name) => ({ type: "addPlace", name }) as const), { type: "add", text: "Olio max 9 €/l" });
   const ids = (state: DomainState) =>

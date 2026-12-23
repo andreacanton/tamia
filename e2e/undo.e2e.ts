@@ -30,27 +30,96 @@ test("Annulla restores only the item the toast names", async ({ page }) => {
   await expect(needed(page).getByText("Pane undo")).toBeHidden();
 });
 
-test("saving a price hides the toast and shows none", async ({ page }) => {
-  await page.goto("/");
+async function addPlace(page: Page, name: string) {
   await page.getByRole("link", { name: "Luoghi" }).click();
   await page.getByRole("button", { name: "Aggiungi luogo" }).click();
   const place = page.getByRole("dialog", { name: "Nuovo luogo" });
-  await place.getByLabel("Nome").fill("Negozio toast");
+  await place.getByLabel("Nome").fill(name);
   await place.getByRole("button", { name: "Salva" }).click();
   await page.getByRole("link", { name: "Torna a Casa" }).click();
-  await add(page, "Olio toast");
-  await add(page, "Sale toast");
-  await needed(page).getByRole("checkbox", { name: "Spunta Sale toast" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Spuntato" })).toBeVisible();
-  await needed(page).getByRole("button", { name: "Olio toast", exact: true }).click();
-  const sheet = page.getByRole("dialog", { name: /Articolo Olio toast/ });
+}
+
+/** Opens the sheet of `item` and drafts a change in every part of it, without saving. */
+async function draftEverything(page: Page, item: string, place: string) {
+  await needed(page).getByRole("button", { name: item, exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: `Articolo ${item}` });
+  await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Watchlist" }).click();
+  await sheet.getByRole("textbox", { name: "Quantità", exact: true }).fill("x2");
+  await sheet.getByRole("button", { name: "Aumenta quantità" }).click();
+  await expect(sheet.getByRole("textbox", { name: "Quantità", exact: true })).toHaveValue("3");
+  await sheet.getByLabel("Nome").fill(`${item} nuovo`);
+  await sheet.getByLabel("Nota").fill("Nota toast");
+  await sheet.getByRole("button", { name: "Al litro" }).click();
+  await sheet.getByLabel("Soglia della watchlist").fill("9,00");
   await sheet.getByRole("tab", { name: /Luoghi/ }).click();
-  await sheet.getByRole("button", { name: "+ Aggiungi luogo" }).click();
-  const form = sheet.getByRole("group", { name: "Aggiungi luogo" });
-  await form.locator('select[name="new-place"]').selectOption({ label: "Negozio toast" });
+  await sheet.getByRole("button", { name: "Collega un luogo" }).click();
+  const form = sheet.getByRole("group", { name: "Collega un luogo" });
+  await form.locator('select[name="new-place"]').selectOption({ label: place });
   await form.getByLabel("Scaffale (€)").fill("2,00");
-  await form.getByRole("button", { name: "Aggiungi", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Annulla" })).toBeHidden();
+  return { sheet, form };
+}
+
+const eventCount = async (page: Page) => {
+  let seq = 0;
+  for (let more = true; more; ) ({ seq, more } = (await (await page.request.get(`/api/events?after=${seq}`)).json()) as { seq: number; more: boolean });
+  return seq;
+};
+
+test("item sheet: Annulla, the close button and the backdrop discard the draft", async ({ page }) => {
+  await page.goto("/");
+  await addPlace(page, "Negozio bozza");
+  await add(page, "Olio bozza");
+  await expect(page.getByTestId("sync-pill")).toHaveText("Sincronizzato");
+  const before = await eventCount(page);
+  for (const close of ["Annulla", "Chiudi", "backdrop"]) {
+    const { sheet, form } = await draftEverything(page, "Olio bozza", "Negozio bozza");
+    await form.getByRole("button", { name: "Collega", exact: true }).click();
+    await expect(sheet.getByRole("tab", { name: /Luoghi/ })).toContainText("1");
+    if (close === "backdrop") await page.locator(".sheet-backdrop").click({ position: { x: 10, y: 10 } });
+    else await sheet.getByRole("button", { name: close, exact: true }).click();
+    await expect(sheet).toBeHidden();
+    await expect(page.getByRole("status")).toHaveCount(0);
+    await expect(needed(page).getByText("Olio bozza", { exact: true })).toBeVisible();
+  }
+  // A save with nothing changed writes nothing and shows no toast.
+  await needed(page).getByRole("button", { name: "Olio bozza", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Salva", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("status")).toHaveCount(0);
+  await expect(page.getByTestId("sync-pill")).toHaveText("Sincronizzato");
+  expect(await eventCount(page)).toBe(before);
+});
+
+test("item sheet: one save, one toast, and its Annulla undoes everything, on Home and in Store mode", async ({ page }) => {
+  await page.goto("/");
+  await addPlace(page, "Negozio toast");
+  await add(page, "Olio toast");
+  const watch = page.getByRole("region", { name: /Da tenere d'occhio/ });
+  for (const mode of ["Casa", "Negozio toast"]) {
+    await page.getByRole("group", { name: "Modalità e luoghi" }).getByRole("button", { name: mode, exact: true }).click();
+    const { sheet } = await draftEverything(page, "Olio toast", "Negozio toast");
+    // The price still open in its editor is saved too.
+    await sheet.getByRole("button", { name: "Salva", exact: true }).click();
+    await expect(sheet).toBeHidden();
+    const saved = watch.getByRole("listitem").filter({ hasText: "Olio toast nuovo" });
+    await expect(saved).toContainText("max 9,00 €");
+    await expect(saved).toContainText("2,00 €/l");
+    const toast = page.getByRole("status");
+    await expect(toast).toHaveCount(1);
+    await expect(toast).toContainText("Modificato: Olio toast nuovo");
+    await toast.getByRole("button", { name: "Annulla" }).click();
+    await expect(watch.getByText("Olio toast nuovo")).toHaveCount(0);
+
+    await needed(page).getByRole("button", { name: "Olio toast", exact: true }).click();
+    const reopened = page.getByRole("dialog", { name: "Articolo Olio toast" });
+    await expect(reopened.getByRole("textbox", { name: "Quantità", exact: true })).toHaveValue("");
+    await expect(reopened.getByLabel("Nota")).toHaveValue("");
+    await expect(reopened.getByLabel("Soglia della watchlist")).toHaveValue("");
+    await expect(reopened.getByRole("button", { name: "A pezzo" })).toHaveAttribute("aria-pressed", "true");
+    await reopened.getByRole("tab", { name: /Luoghi/ }).click();
+    await expect(reopened.getByText(/^Nessun luogo collegato/)).toBeVisible();
+    await reopened.getByRole("button", { name: "Annulla", exact: true }).click();
+  }
 });
 
 test("a too-long name is refused with a message and creates nothing", async ({ page }) => {

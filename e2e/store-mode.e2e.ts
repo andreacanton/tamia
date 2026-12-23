@@ -21,6 +21,12 @@ async function addItem(page: Page, text: string) {
   await quickAdd.press("Enter");
 }
 
+/** Reloads once every change is on the server: a reload right after a save can cut the save off. */
+async function reloadSynced(page: Page) {
+  await expect(page.getByTestId("sync-pill")).toHaveText("Sincronizzato");
+  await page.reload();
+}
+
 const modeChips = (page: Page) => page.getByRole("group", { name: "Modalità e luoghi" });
 
 test("a place added without price shows as such and puts the item in that store's list", async ({ page }) => {
@@ -131,7 +137,7 @@ test.describe("inside the radius", () => {
     }
 
     // Detection happens on open.
-    await page.reload();
+    await reloadSynced(page);
     await expect(modeChips(page).getByRole("button", { name: "Store G di prova" })).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("region", { name: /Da comprare/ })).toBeVisible();
 
@@ -171,7 +177,7 @@ test.describe("inside the radius", () => {
     await expect.poll(names).toEqual(["Arance di prova", "Burro di prova", "Cipolle di prova"]);
     await dragAbove("Cipolle di prova", "Arance di prova");
     await expect.poll(names).toEqual(["Cipolle di prova", "Arance di prova", "Burro di prova"]);
-    await page.reload();
+    await reloadSynced(page);
     await expect(modeChips(page).getByRole("button", { name: "Store G di prova" })).toHaveAttribute("aria-pressed", "true");
     await expect.poll(names).toEqual(["Cipolle di prova", "Arance di prova", "Burro di prova"]);
 
@@ -215,7 +221,7 @@ test.describe("inside the radius", () => {
     await addPlace(page, "Store L di prova", PLACE.lat, PLACE.lon);
     await addItem(page, "Panna di prova");
     await page.getByRole("checkbox", { name: "Spunta Panna di prova" }).click();
-    await page.reload();
+    await reloadSynced(page);
     // GPS detection is asynchronous: wait for Store mode before reading the detected place.
     const activeChip = modeChips(page).locator('button[aria-pressed="true"]');
     await expect(activeChip).toHaveText(/^Store . di prova$/);
@@ -242,7 +248,7 @@ test.describe("outside the radius", () => {
   test("opens Home", async ({ page }) => {
     await page.goto("/");
     await addPlace(page, "Store I di prova", PLACE.lat, PLACE.lon);
-    await page.reload();
+    await reloadSynced(page);
     await expect(page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" })).toBeVisible();
     await page.waitForTimeout(500);
     await expect(page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" })).toBeVisible();
@@ -260,7 +266,7 @@ test.describe("late detection", () => {
       const original = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
       navigator.geolocation.getCurrentPosition = (ok, err, opts) => void setTimeout(() => original(ok, err, opts), 6000);
     });
-    await page.reload();
+    await reloadSynced(page);
     const banner = page.getByTestId("mode-suggestion");
     await expect(banner).toContainText("Sei da Store K di prova?", { timeout: 15_000 });
     await expect(modeChips(page).getByRole("button", { name: "Casa" })).toHaveAttribute("aria-pressed", "true");
@@ -276,7 +282,7 @@ test.describe("denied", () => {
   test("opens Home", async ({ page }) => {
     await page.goto("/");
     await addPlace(page, "Store J di prova", PLACE.lat, PLACE.lon);
-    await page.reload();
+    await reloadSynced(page);
     await page.waitForTimeout(500);
     await expect(page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" })).toBeVisible();
     await expect(modeChips(page).getByRole("button", { name: "Casa" })).toHaveAttribute("aria-pressed", "true");

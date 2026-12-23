@@ -260,6 +260,23 @@ test.describe("place editor map", () => {
   // The service worker would hide tile requests from page.route.
   test.use({ serviceWorkers: "block", geolocation: { latitude: 45.07, longitude: 7.68 }, permissions: ["geolocation"] });
 
+  const serveTiles = (page: Page) => page.route(TILES, (route) => route.fulfill({ status: 200, contentType: "image/png", body: TILE }));
+
+  /** Counts the calls to the device position, so a test can tell when the editor asks for it. */
+  async function countGeolocation(page: Page) {
+    await page.addInitScript(() => {
+      const w = window as unknown as { __geo: number };
+      w.__geo = 0;
+      const original = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
+      navigator.geolocation.getCurrentPosition = (...args) => {
+        // Only the editor's requests count: the app also reads the position itself, to detect a place.
+        if (document.querySelector('[role="dialog"]')) w.__geo++;
+        return original(...args);
+      };
+    });
+    return () => page.evaluate(() => (window as unknown as { __geo: number }).__geo);
+  }
+
   async function openNewPlace(page: Page, name: string) {
     await page.goto("/");
     await page.getByRole("link", { name: "Luoghi" }).click();
@@ -279,44 +296,136 @@ test.describe("place editor map", () => {
     await page.mouse.up();
   }
 
-  test("the map is inline: dragging it fills the coordinates and saves a position", async ({ page }) => {
-    await page.route(TILES, (route) => route.fulfill({ status: 200, contentType: "image/png", body: TILE }));
+  /** Seeds a place through the API: the editor itself can only write the four radius steps. */
+  async function seedPlace(page: Page, name: string, radius: number, position: { lat: number; lon: number } | null) {
+    const id = crypto.randomUUID();
+    const at = Date.now();
+    const field = (f: string, value: unknown) => ({ id: crypto.randomUUID(), entity: "place", entityId: id, field: f, value, at, clientId: "e2e-seed" });
+    const res = await page.request.post("/api/events", {
+      data: { events: [field("name", name), field("position", position), field("radius", radius), field("favorite", false)] },
+    });
+    expect(res.ok()).toBe(true);
+  }
+
+  test("the editor opens with the map closed and asks for no tiles and no position", async ({ page }) => {
+    const tileRequests: string[] = [];
+    page.on("request", (r) => {
+      if (new URL(r.url()).hostname === "tile.openstreetmap.org") tileRequests.push(r.url());
+    });
+    await serveTiles(page);
+    const geo = await countGeolocation(page);
     const sheet = await openNewPlace(page, "Mercato di prova");
+    await expect(sheet.getByRole("button", { name: "Mostra mappa" })).toBeVisible();
+    await expect(sheet.getByRole("application", { name: "Mappa" })).toHaveCount(0);
+    await expect(sheet.getByText("Non impostata")).toBeVisible();
+    await expect(sheet.getByLabel("Latitudine")).toHaveCount(0);
+    await expect(sheet.getByLabel("Longitudine")).toHaveCount(0);
+    await expect(sheet.getByRole("button", { name: "Rimuovi posizione" })).toHaveCount(0);
+    await page.waitForTimeout(400);
+    expect(tileRequests).toEqual([]);
+    expect(await geo()).toBe(0);
+  });
+
+  test("Mostra mappa opens the map centred on the device without setting a position; Nascondi mappa closes it", async ({ page }) => {
+    await serveTiles(page);
+    const geo = await countGeolocation(page);
+    const sheet = await openNewPlace(page, "Sartoria di prova");
+    await sheet.getByRole("button", { name: "Mostra mappa" }).click();
     const map = sheet.getByRole("application", { name: "Mappa" });
     await expect(map).toBeVisible();
     await expect(sheet.getByText("© OpenStreetMap contributors")).toBeVisible();
     await expect(map.locator("img").first()).toBeAttached();
     await expect(map.getByText("Raggio 100 m")).toBeVisible();
-    // The device position only centres the map: the fields stay empty until the map is moved.
-    await expect(sheet.getByLabel("Latitudine")).toHaveValue("");
+    expect(await geo()).toBe(1);
+    await expect(sheet.getByText("Non impostata")).toBeVisible();
 
-    await dragMap(page, map, -80, 40);
-    await expect(sheet.getByLabel("Latitudine")).toHaveValue(/^\d+\.\d{6}$/);
-    const lat = await sheet.getByLabel("Latitudine").inputValue();
-    const lon = await sheet.getByLabel("Longitudine").inputValue();
-    expect(lat).toMatch(/^\d+\.\d{6}$/);
-    expect(lon).toMatch(/^\d+\.\d{6}$/);
-    // Dragging the map left and down moves the centre east and north of the device position.
-    expect(Number(lon)).toBeGreaterThan(7.68);
-    expect(Number(lat)).toBeGreaterThan(45.07);
-
+    await sheet.getByRole("button", { name: "Nascondi mappa" }).click();
+    await expect(map).toHaveCount(0);
+    await expect(sheet.getByRole("button", { name: "Mostra mappa" })).toBeVisible();
+    // Opening and closing the map alone sets nothing: the place saves with no position.
     await sheet.getByRole("button", { name: "Salva" }).click();
-    const row = page.getByRole("listitem").filter({ hasText: "Mercato di prova" });
-    await expect(row.getByText(/100 m/)).toBeVisible();
+    const row = page.getByRole("listitem").filter({ hasText: "Sartoria di prova" });
+    await expect(row).toBeVisible();
+    await expect(row.getByText(/GPS/)).toHaveCount(0);
     await expect(row.getByText("Manuale")).toHaveCount(0);
   });
 
-  test("a new place saved without moving the map stays manual", async ({ page }) => {
-    await page.route(TILES, (route) => route.fulfill({ status: 200, contentType: "image/png", body: TILE }));
-    const sheet = await openNewPlace(page, "Sartoria di prova");
-    await expect(sheet.getByRole("application", { name: "Mappa" })).toBeVisible();
+  test("moving the map sets the position, saved with Salva", async ({ page }) => {
+    await serveTiles(page);
+    const sheet = await openNewPlace(page, "Edicola di prova");
+    await sheet.getByRole("button", { name: "Mostra mappa" }).click();
+    const map = sheet.getByRole("application", { name: "Mappa" });
+    await expect(map.locator("img").first()).toBeAttached();
+    await dragMap(page, map, -80, 40);
+    await expect(sheet.getByText("Impostata · GPS attivo")).toBeVisible();
     await sheet.getByRole("button", { name: "Salva" }).click();
-    await expect(page.getByRole("listitem").filter({ hasText: "Sartoria di prova" }).getByText("Manuale")).toBeVisible();
+    await expect(page.getByRole("listitem").filter({ hasText: "Edicola di prova" }).getByText("GPS · 100 m")).toBeVisible();
+  });
+
+  test("Usa la mia posizione sets the position and opens the map on it", async ({ page }) => {
+    await serveTiles(page);
+    const geo = await countGeolocation(page);
+    const sheet = await openNewPlace(page, "Forno di prova");
+    expect(await geo()).toBe(0);
+    await sheet.getByRole("button", { name: "Usa la mia posizione" }).click();
+    const map = sheet.getByRole("application", { name: "Mappa" });
+    await expect(map).toBeVisible();
+    await expect(sheet.getByText("Impostata · GPS attivo")).toBeVisible();
+    expect(await geo()).toBe(1);
+    // Tile of the device position at zoom 17.
+    await expect(map.locator('img[src*="/17/"]').first()).toBeAttached();
+  });
+
+  test("Rimuovi posizione clears the draft, and nothing is saved before Salva", async ({ page }) => {
+    await serveTiles(page);
+    await seedPlace(page, "Panetteria di prova", 100, { lat: 44.2, lon: 11.1 });
+    await page.goto("/");
+    await page.getByRole("link", { name: "Luoghi" }).click();
+    const row = page.getByRole("listitem").filter({ hasText: "Panetteria di prova" });
+    await expect(row.getByText("GPS · 100 m")).toBeVisible();
+
+    await page.getByRole("button", { name: /Panetteria di prova/ }).click();
+    const edit = page.getByRole("dialog", { name: "Luogo Panetteria di prova" });
+    await expect(edit.getByText("Impostata · GPS attivo")).toBeVisible();
+    await edit.getByRole("button", { name: "Rimuovi posizione" }).click();
+    await expect(edit.getByText("Non impostata")).toBeVisible();
+    await expect(edit.getByRole("button", { name: "Rimuovi posizione" })).toHaveCount(0);
+    await edit.getByRole("button", { name: "Annulla" }).click();
+    await expect(row.getByText("GPS · 100 m")).toBeVisible();
+
+    await page.getByRole("button", { name: /Panetteria di prova/ }).click();
+    await edit.getByRole("button", { name: "Rimuovi posizione" }).click();
+    await edit.getByRole("button", { name: "Salva" }).click();
+    await expect(edit).toBeHidden();
+    await expect(row.getByText(/GPS/)).toHaveCount(0);
+  });
+
+  test("with a saved position, opening and closing the map leaves it as it was", async ({ page }) => {
+    await serveTiles(page);
+    const geo = await countGeolocation(page);
+    await seedPlace(page, "Drogheria di prova", 150, { lat: 43.123456, lon: 10.654321 });
+    await page.goto("/");
+    await page.getByRole("link", { name: "Luoghi" }).click();
+    await page.getByRole("button", { name: /Drogheria di prova/ }).click();
+    const edit = page.getByRole("dialog", { name: "Luogo Drogheria di prova" });
+    await expect(edit.getByRole("application", { name: "Mappa" })).toHaveCount(0);
+    await edit.getByRole("button", { name: "Mostra mappa" }).click();
+    await expect(edit.getByRole("application", { name: "Mappa" })).toBeVisible();
+    await edit.getByRole("button", { name: "Nascondi mappa" }).click();
+    await edit.getByRole("button", { name: "Salva" }).click();
+    await expect(edit).toBeHidden();
+    // A place with a position does not ask the device for one.
+    expect(await geo()).toBe(0);
+    const res = await page.request.get("/api/events?after=0");
+    const events = (await res.json()).events as { field: string; value: unknown; entityId: string }[];
+    const positions = events.filter((e) => e.field === "position" && JSON.stringify(e.value) === JSON.stringify({ lat: 43.123456, lon: 10.654321 }));
+    expect(positions.length).toBeGreaterThan(0);
   });
 
   test("the radius slider has four steps and the map label follows it", async ({ page }) => {
-    await page.route(TILES, (route) => route.fulfill({ status: 200, contentType: "image/png", body: TILE }));
-    const sheet = await openNewPlace(page, "Drogheria di prova");
+    await serveTiles(page);
+    const sheet = await openNewPlace(page, "Cartoleria di prova");
+    await sheet.getByRole("button", { name: "Mostra mappa" }).click();
     const slider = sheet.getByLabel("Raggio di rilevamento");
     await expect(slider).toHaveValue("100");
     await slider.fill("150");
@@ -327,77 +436,44 @@ test.describe("place editor map", () => {
     await expect(slider).toHaveValue("200");
     await page.keyboard.press("ArrowRight");
     await expect(slider).toHaveValue("200");
-    await sheet.getByLabel("Latitudine").fill("44.1");
-    await sheet.getByLabel("Longitudine").fill("11.2");
+    await sheet.getByRole("button", { name: "Usa la mia posizione" }).click();
+    await expect(sheet.getByText("Impostata · GPS attivo")).toBeVisible();
     await sheet.getByRole("button", { name: "Salva" }).click();
-    await expect(page.getByRole("listitem").filter({ hasText: "Drogheria di prova" }).getByText("GPS · 200 m")).toBeVisible();
+    await expect(page.getByRole("listitem").filter({ hasText: "Cartoleria di prova" }).getByText("GPS · 200 m")).toBeVisible();
   });
 
-  test("a radius outside the steps shows in the list, opens on the nearest step and is saved on it", async ({ page }) => {
-    await page.route(TILES, (route) => route.fulfill({ status: 200, contentType: "image/png", body: TILE }));
-    // Seeded through the API: the editor itself can only write the four steps.
-    const id = crypto.randomUUID();
-    const at = Date.now();
-    const field = (name: string, value: unknown) => ({ id: crypto.randomUUID(), entity: "place", entityId: id, field: name, value, at, clientId: "e2e-seed" });
-    const res = await page.request.post("/api/events", {
-      data: { events: [field("name", "Ipermercato di prova"), field("position", { lat: 44.2, lon: 11.1 }), field("radius", 300), field("favorite", false)] },
-    });
-    expect(res.ok()).toBe(true);
+  test("a radius outside the steps is moved to the nearest step when the app loads", async ({ page }) => {
+    await serveTiles(page);
+    await seedPlace(page, "Ipermercato di prova", 300, { lat: 44.2, lon: 11.1 });
+    await seedPlace(page, "Emporio di prova", 100, null);
 
     await page.goto("/");
     await page.getByRole("link", { name: "Luoghi" }).click();
     const row = page.getByRole("listitem").filter({ hasText: "Ipermercato di prova" });
-    await expect(row.getByText("GPS · 300 m")).toBeVisible();
+    await expect(row.getByText("GPS · 200 m")).toBeVisible();
+    await expect(page.getByRole("listitem").filter({ hasText: "Emporio di prova" })).toBeVisible();
+    // The change is written to the server as a normal edit, with no undo toast.
+    await expect(page.getByRole("button", { name: "Annulla" })).toHaveCount(0);
+    await expect
+      .poll(async () => {
+        const res = await page.request.get("/api/events?after=0");
+        const events = (await res.json()).events as { field: string; value: unknown }[];
+        return events.some((e) => e.field === "radius" && e.value === 200);
+      })
+      .toBe(true);
 
     await page.getByRole("button", { name: /Ipermercato di prova/ }).click();
     const edit = page.getByRole("dialog", { name: "Luogo Ipermercato di prova" });
     await expect(edit.getByLabel("Raggio di rilevamento")).toHaveValue("200");
-    await expect(edit.getByText("Raggio 200 m")).toBeVisible();
-    await edit.getByRole("button", { name: "Salva" }).click();
-    await expect(edit).toBeHidden();
-    await expect(row.getByText("GPS · 200 m")).toBeVisible();
   });
 
-  test("typed coordinates move the map and stay as typed", async ({ page }) => {
-    await page.route(TILES, (route) => route.fulfill({ status: 200, contentType: "image/png", body: TILE }));
-    const sheet = await openNewPlace(page, "Edicola di prova");
-    const map = sheet.getByRole("application", { name: "Mappa" });
-    await sheet.getByLabel("Latitudine").fill("44.5");
-    await sheet.getByLabel("Longitudine").fill("11.3");
-    // The tiles shown are around the typed point (zoom 17, tile 69650/47406).
-    await expect(map.locator('img[src*="/17/69650/47406.png"]').first()).toBeAttached();
-    await expect(sheet.getByLabel("Latitudine")).toHaveValue("44.5");
-    await expect(sheet.getByLabel("Longitudine")).toHaveValue("11.3");
-    // A drag from there continues from the typed point.
-    await dragMap(page, map, 0, 40);
-    expect(Number(await sheet.getByLabel("Latitudine").inputValue())).toBeGreaterThan(44.5);
-    expect(Number(await sheet.getByLabel("Longitudine").inputValue())).toBeCloseTo(11.3, 5);
-  });
-
-  test("with a saved position the editor opens on it and leaves the fields alone", async ({ page }) => {
-    await page.route(TILES, (route) => route.fulfill({ status: 200, contentType: "image/png", body: TILE }));
-    const sheet = await openNewPlace(page, "Forno di prova");
-    await sheet.getByLabel("Latitudine").fill("43.123456");
-    await sheet.getByLabel("Longitudine").fill("10.654321");
+  test("without tiles the open map says so and the place can still be saved", async ({ page }) => {
+    await page.route(TILES, (route) => route.abort("internetdisconnected"));
+    const sheet = await openNewPlace(page, "Bottega di prova");
+    await sheet.getByRole("button", { name: "Mostra mappa" }).click();
+    await expect(sheet.getByText("Mappa non disponibile senza rete.")).toBeVisible();
     await sheet.getByRole("button", { name: "Salva" }).click();
-
-    await page.getByRole("button", { name: "Forno di prova" }).click();
-    const edit = page.getByRole("dialog", { name: "Luogo Forno di prova" });
-    await expect(edit.getByRole("application", { name: "Mappa" })).toBeVisible();
-    await expect(edit.getByLabel("Latitudine")).toHaveValue("43.123456");
-    await expect(edit.getByLabel("Longitudine")).toHaveValue("10.654321");
-    await edit.getByRole("button", { name: "Annulla" }).click();
-    await expect(edit).toBeHidden();
-  });
-
-  test("a latitude beyond the map's reach shows the map at its edge and keeps the typed value", async ({ page }) => {
-    await page.route(TILES, (route) => route.fulfill({ status: 200, contentType: "image/png", body: TILE }));
-    const sheet = await openNewPlace(page, "Rifugio di prova");
-    await sheet.getByLabel("Latitudine").fill("89");
-    await sheet.getByLabel("Longitudine").fill("10");
-    await expect(sheet.getByRole("application", { name: "Mappa" })).toBeVisible();
-    await expect(sheet.getByLabel("Latitudine")).toHaveValue("89");
-    await expect(sheet.getByLabel("Longitudine")).toHaveValue("10");
+    await expect(page.getByRole("listitem").filter({ hasText: "Bottega di prova" })).toBeVisible();
   });
 
   test("a single late tile failure does not cover a drawn map", async ({ page }) => {
@@ -410,45 +486,35 @@ test.describe("place editor map", () => {
       }
       return route.fulfill({ status: 200, contentType: "image/png", body: TILE });
     });
-    const sheet = await openNewPlace(page, "Panetteria di prova");
+    const sheet = await openNewPlace(page, "Macelleria di prova");
+    await sheet.getByRole("button", { name: "Mostra mappa" }).click();
     const map = sheet.getByRole("application", { name: "Mappa" });
     await expect.poll(() => served).toBeGreaterThan(2);
     await page.waitForTimeout(600);
     await expect(map.getByText("Mappa non disponibile senza rete.")).toHaveCount(0);
   });
 
-  test("without tiles the map says so and the place can still be saved by hand", async ({ page }) => {
-    await page.route(TILES, (route) => route.abort("internetdisconnected"));
-    const sheet = await openNewPlace(page, "Bottega di prova");
-    await expect(sheet.getByText("Mappa non disponibile senza rete.")).toBeVisible();
-    await sheet.getByLabel("Latitudine").fill("42.5");
-    await sheet.getByLabel("Longitudine").fill("12.5");
-    await sheet.getByRole("button", { name: "Salva" }).click();
-    const row = page.getByRole("listitem").filter({ hasText: "Bottega di prova" });
-    await expect(row.getByText(/100 m/)).toBeVisible();
-  });
-
-  test("Home and the Places list request no map tiles; only the editor does", async ({ page }) => {
+  test("tiles are requested only while the map is open", async ({ page }) => {
     const tileRequests: string[] = [];
     page.on("request", (r) => {
       if (new URL(r.url()).hostname === "tile.openstreetmap.org") tileRequests.push(r.url());
     });
-    await page.route(TILES, (route) => route.abort());
+    await serveTiles(page);
     await page.goto("/");
     await expect(page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" })).toBeVisible();
     await page.getByRole("link", { name: "Luoghi" }).click();
     await expect(page.getByRole("button", { name: "Aggiungi luogo" })).toBeVisible();
-    expect(tileRequests).toEqual([]);
     await page.getByRole("button", { name: "Aggiungi luogo" }).click();
-    await expect.poll(() => tileRequests.length).toBeGreaterThan(0);
     const editor = page.getByRole("dialog", { name: "Nuovo luogo" });
-    await editor.getByRole("button", { name: "Annulla" }).click();
-    await expect(editor).toBeHidden();
-    // Once the editor is closed no more tiles are requested.
+    await page.waitForTimeout(300);
+    expect(tileRequests).toEqual([]);
+    await editor.getByRole("button", { name: "Mostra mappa" }).click();
+    await expect.poll(() => tileRequests.length).toBeGreaterThan(0);
+    await editor.getByRole("button", { name: "Nascondi mappa" }).click();
+    // Once the map is hidden no more tiles are requested.
+    await page.waitForTimeout(300);
     const afterClose = tileRequests.length;
     await page.waitForTimeout(500);
-    await page.getByRole("link", { name: "Torna a Casa" }).click();
-    await expect(page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" })).toBeVisible();
     expect(tileRequests.length).toBe(afterClose);
   });
 });

@@ -141,6 +141,26 @@ export function CrosshairIcon(props: IconProps) {
   );
 }
 
+/** Folded map, for "Mostra mappa". */
+export function MapIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z" />
+      <path d="M9 3v15M15 6v15" />
+    </StrokeIcon>
+  );
+}
+
+/** Crossed-out pin, for "Rimuovi posizione". */
+export function PinOffIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <path d="M12 21s-7-6.2-7-12a7 7 0 0 1 11.8-5.1M19 9c0 1.6-.6 3.3-1.5 4.9" />
+      <path d="M3 3l18 18" />
+    </StrokeIcon>
+  );
+}
+
 /** Home mode icon. */
 export function HomeIcon(props: IconProps) {
   return (

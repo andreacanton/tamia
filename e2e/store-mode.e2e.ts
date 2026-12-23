@@ -2,15 +2,16 @@ import { expect, test, type Page } from "@playwright/test";
 
 const PLACE = { lat: 45.0, lon: 9.0 };
 
+/** Adds a place with a position through the API: the editor sets one only from the map or the device. */
 async function addPlace(page: Page, name: string, lat: number, lon: number) {
+  const id = crypto.randomUUID();
+  const at = Date.now();
+  const field = (f: string, value: unknown) => ({ id: crypto.randomUUID(), entity: "place", entityId: id, field: f, value, at, clientId: "e2e-seed" });
+  const res = await page.request.post("/api/events", {
+    data: { events: [field("name", name), field("position", { lat, lon }), field("radius", 150), field("favorite", false)] },
+  });
+  expect(res.ok()).toBe(true);
   await page.getByRole("link", { name: "Luoghi" }).click();
-  await page.getByRole("button", { name: "Aggiungi luogo" }).click();
-  const sheet = page.getByRole("dialog", { name: "Nuovo luogo" });
-  await sheet.getByLabel("Nome").fill(name);
-  await sheet.getByLabel("Latitudine").fill(String(lat));
-  await sheet.getByLabel("Longitudine").fill(String(lon));
-  await sheet.getByLabel("Raggio di rilevamento").fill("150");
-  await sheet.getByRole("button", { name: "Salva" }).click();
   await expect(page.getByRole("button", { name })).toBeVisible();
   await page.getByRole("link", { name: "Torna a Casa" }).click();
 }

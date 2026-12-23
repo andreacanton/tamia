@@ -7,7 +7,7 @@ import { RECENT_LIMIT, RecentlyCheckedSheet } from "./components/recently-checke
 import { useMode } from "./mode.ts";
 import { registerServiceWorker } from "./pwa.ts";
 import { Home } from "./screens/home.tsx";
-import { Places, PlacesHeader, alphabeticalPlaces, type PlaceEditing } from "./screens/places.tsx";
+import { Places, PlacesHeader, alphabeticalPlaces, normalizeRadii, type PlaceEditing } from "./screens/places.tsx";
 import { StoreMode } from "./screens/store-mode.tsx";
 import {
   createHttpTransport,
@@ -143,7 +143,11 @@ function App() {
 }
 
 if (typeof window !== "undefined" && typeof document !== "undefined") {
-  void store.start();
+  // Once per page load, after the saved log and the first sync: radii left off the steps move to the nearest one.
+  // Skipped when that sync failed, because the local log may then be behind the server's.
+  void store.start().then(() => {
+    if (store.getState().status !== "error") normalizeRadii(store);
+  });
   const resync = () => void store.sync();
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") resync();

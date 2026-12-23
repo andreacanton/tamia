@@ -14,7 +14,7 @@ import {
   type Size,
 } from "../map-geometry.ts";
 
-/** Where the map opens when neither the fields nor the device give a position. */
+/** Where the map opens when neither the draft nor the device give a position. */
 export const DEFAULT_VIEW = { centre: { lat: 42.5, lon: 12.5 }, zoom: 6 } as const;
 /** Zoom used when the map opens on a known position. */
 const NEAR_ZOOM = 17;
@@ -22,7 +22,7 @@ const NEAR_ZOOM = 17;
 const LOCATE_TIMEOUT_MS = 4000;
 /** Pixels moved by an arrow key. */
 const KEY_STEP = 64;
-/** Below this difference in degrees the map centre and the fields show the same point (fields keep 6 decimals). */
+/** Below this difference in degrees the map centre and the draft position are the same point (the draft keeps 6 decimals). */
 const SAME_POINT = 1e-6;
 
 const tileUrl = (z: number, x: number, y: number) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
@@ -41,7 +41,7 @@ interface View {
 }
 
 interface PlaceMapProps {
-  /** Position in the fields; the map recentres when it changes, without reporting it back. */
+  /** Position of the editor draft; the map recentres when it changes, without reporting it back. */
   position?: LatLon;
   /** Radius in metres drawn around the centre. */
   radius: number;
@@ -70,14 +70,14 @@ export function PlaceMap({ position, radius, onMove }: PlaceMapProps) {
   const drag = useRef<{ id: number; last: Point } | null>(null);
 
   // With no position the map tries the device position, then the default view. Only for centring:
-  // the fields stay empty until the user moves the map, so a place can still be saved without one.
+  // the draft position stays empty until the user moves the map, so a place can still be saved without one.
   useEffect(() => {
     if (viewRef.current) return;
     let done = false;
     const settle = (next: View) => {
       if (done) return;
       done = true;
-      // A position typed or dragged meanwhile wins over a late answer.
+      // A position set or dragged meanwhile wins over a late answer.
       if (!viewRef.current) setView(next);
     };
     const fallback = setTimeout(() => settle({ ...DEFAULT_VIEW, rough: true }), LOCATE_TIMEOUT_MS);
@@ -96,7 +96,7 @@ export function PlaceMap({ position, radius, onMove }: PlaceMapProps) {
     // Runs once: the initial centre is decided when the map opens.
   }, []);
 
-  // Coordinates typed in the fields, or taken from the device, move the map.
+  // A position set from the device or by "Usa la mia posizione" moves the map.
   useEffect(() => {
     if (!position) return;
     const centre = toMapBounds(position);

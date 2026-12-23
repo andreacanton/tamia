@@ -2285,13 +2285,6 @@ button.qty-field-btn:disabled {
   flex-direction: column;
   gap: 8px;
 }
-.places-hint {
-  margin: 0;
-  padding: 0 4px;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--text-secondary);
-}
 .place-card {
   width: 100%;
   display: flex;
@@ -2389,17 +2382,6 @@ button.qty-field-btn:disabled {
   background: var(--gold);
   box-shadow: 0 0 0 3px var(--amber-soft);
 }
-.place-manual-badge {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 10px;
-  border-radius: 9999px;
-  background: var(--place-bg);
-  color: var(--place-text);
-  font-size: 12px;
-  font-weight: 600;
-}
 .sheet.bottom-sheet.place-editor-sheet {
   max-height: 96%;
 }
@@ -2476,28 +2458,109 @@ button.qty-field-btn:disabled {
   color: var(--accent-text);
   font-weight: 700;
 }
-.place-loc-btn {
-  height: 44px;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--surface);
-  color: var(--accent-text);
-  font-size: 13px;
-  font-weight: 700;
+.place-position-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.place-position-status {
   display: inline-flex;
   align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text);
+}
+.place-position-status.is-unset {
+  color: var(--text-secondary);
+}
+.place-loc-btn,
+.place-remove-pos-btn,
+.place-map-open-btn {
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 12px;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   gap: 6px;
+}
+.place-loc-btn {
+  border: 0;
+  background: var(--surface);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+.place-remove-pos-btn {
+  border: 1px solid var(--border-strong);
+  background: var(--card);
+  color: var(--text);
+  font-weight: 600;
+}
+.place-map-open-btn {
+  min-height: 48px;
+  border: 1.5px dashed var(--accent-border);
+  background: var(--bg);
+  color: var(--accent-text);
+  font-size: 15px;
+  font-weight: 700;
+  gap: 8px;
 }
 .place-loc-btn:hover:not(:disabled) {
   background: var(--surface-hover);
 }
-.place-loc-btn:active:not(:disabled) {
-  transform: scale(0.97);
+.place-loc-btn:active:not(:disabled),
+.place-remove-pos-btn:active,
+.place-map-open-btn:active {
+  transform: scale(0.98);
 }
-.place-coord-input {
-  font-variant-numeric: tabular-nums;
+.place-map-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.place-map-foot .place-gps-hint {
+  flex: 1;
+}
+.place-map-toggle {
+  flex: none;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--accent-text);
+  font-size: 14px;
+  font-weight: 700;
+}
+/* The place editor follows the board: sentence-case labels, a 44px close button, a taller name field. */
+.sheet.place-editor-sheet label.sheet-field-label,
+.sheet.place-editor-sheet .sheet-field-label {
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text-secondary);
+}
+.place-editor-sheet .sheet-title {
+  font-size: 21px;
+  line-height: 1.15;
+}
+.place-editor-sheet .sheet-close {
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+}
+.place-editor-sheet .sheet-field input {
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--accent-border);
+  font-size: 16px;
 }
 .place-gps-hint {
   margin: 0;

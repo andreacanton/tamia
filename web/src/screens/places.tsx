@@ -11,22 +11,10 @@ import {
 } from "@tamia/domain";
 import { useMemo, useState } from "preact/hooks";
 import { useStore, type Store } from "../store/index.ts";
-import { ChevronLeftIcon, CloseIcon, CrosshairIcon, PinIcon, PlusIcon, StarIcon } from "../components/icons.tsx";
+import { ChevronLeftIcon, CloseIcon, CrosshairIcon, MapIcon, PinIcon, PinOffIcon, PlusIcon, StarIcon } from "../components/icons.tsx";
 import { PlaceMap } from "../components/map-picker.tsx";
 
 const message = (err: unknown) => (err instanceof DomainError ? err.message : "Salvataggio non riuscito.");
-
-function parseCoordinate(text: string, min: number, max: number): number | undefined {
-  const n = Number(text.trim().replace(",", "."));
-  return text.trim() !== "" && Number.isFinite(n) && n >= min && n <= max ? n : undefined;
-}
-
-/** The position typed in the fields, when both are valid. */
-function fieldsPosition(lat: string, lon: string): Position | undefined {
-  const la = parseCoordinate(lat, -90, 90);
-  const lo = parseCoordinate(lon, -180, 180);
-  return la === undefined || lo === undefined ? undefined : { lat: la, lon: lo };
-}
 
 export interface PlaceFormInput {
   place?: Place;
@@ -34,20 +22,13 @@ export interface PlaceFormInput {
   /** Radius in metres, one of `RADIUS_STEPS`. */
   radius: number;
   favorite: boolean;
-  lat: string;
-  lon: string;
+  /** The position of the editor draft, `null` for none. */
+  position: Position | null;
 }
 
 /** Validates place form fields and dispatches `addPlace` or `editPlace`. */
 export function savePlace(store: Store, input: PlaceFormInput): { ok: true } | { ok: false; error: string } {
-  let position: Position | null = null;
-  if (input.lat.trim() !== "" || input.lon.trim() !== "") {
-    const pos = fieldsPosition(input.lat, input.lon);
-    if (!pos) {
-      return { ok: false, error: "Latitudine e longitudine devono essere numeri validi." };
-    }
-    position = pos;
-  }
+  const { position } = input;
   try {
     if (input.place) {
       store.dispatch({
@@ -62,6 +43,21 @@ export function savePlace(store: Store, input: PlaceFormInput): { ok: true } | {
   } catch (err) {
     return { ok: false, error: message(err) };
   }
+}
+
+/**
+ * Moves every place whose radius is not on a step to the nearest step, through the normal edit intent.
+ * Returns how many places it changed; it writes nothing when every radius is already on a step.
+ */
+export function normalizeRadii(store: Store): number {
+  let changed = 0;
+  for (const place of store.getState().domain.places.values()) {
+    const radius = nearestRadiusStep(place.radius);
+    if (radius === place.radius) continue;
+    store.dispatch({ type: "editPlace", placeId: place.id, fields: { radius } });
+    changed++;
+  }
+  return changed;
 }
 
 /** Toggles a place's favorite flag directly in the store. */
@@ -142,9 +138,7 @@ export function PlacesView({ places, onEdit, onToggleFavorite }: PlacesViewProps
                         <span class="place-gps-dot" aria-hidden="true" />
                         GPS · {p.radius} m
                       </span>
-                    ) : (
-                      <span class="place-manual-badge">Manuale</span>
-                    )}
+                    ) : null}
                   </button>
                 </div>
               </li>
@@ -152,10 +146,6 @@ export function PlacesView({ places, onEdit, onToggleFavorite }: PlacesViewProps
           })}
         </ul>
       )}
-      <p class="places-hint">
-        La stella mette il luogo tra i primi chip di Casa. Un luogo senza posizione non viene rilevato dal GPS: si sceglie a
-        mano.
-      </p>
     </section>
   );
 }
@@ -189,8 +179,9 @@ function PlaceSheet({ store, place, onClose }: { store: Store; place?: Place; on
   const [radius, setRadius] = useState(nearestRadiusStep(place?.radius ?? DEFAULT_RADIUS_M));
   const [favorite, setFavorite] = useState(place?.favorite ?? false);
   const currentFavorite = place ? place.favorite : favorite;
-  const [lat, setLat] = useState(place?.position ? String(place.position.lat) : "");
-  const [lon, setLon] = useState(place?.position ? String(place.position.lon) : "");
+  // The position is part of the draft: only moving the map, "Usa la mia posizione" and "Rimuovi posizione" change it.
+  const [position, setPosition] = useState<Position | null>(place?.position ?? null);
+  const [mapOpen, setMapOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
 
@@ -207,8 +198,8 @@ function PlaceSheet({ store, place, onClose }: { store: Store; place?: Place; on
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        setLat(pos.coords.latitude.toFixed(6));
-        setLon(pos.coords.longitude.toFixed(6));
+        setPosition({ lat: Number(pos.coords.latitude.toFixed(6)), lon: Number(pos.coords.longitude.toFixed(6)) });
+        setMapOpen(true);
         setError(null);
         setLocating(false);
       },
@@ -222,7 +213,7 @@ function PlaceSheet({ store, place, onClose }: { store: Store; place?: Place; on
 
   function save(e: Event) {
     e.preventDefault();
-    const res = savePlace(store, { place, name, radius, favorite: currentFavorite, lat, lon });
+    const res = savePlace(store, { place, name, radius, favorite: currentFavorite, position });
     if (!res.ok) {
       setError(res.error);
       return;
@@ -305,52 +296,53 @@ function PlaceSheet({ store, place, onClose }: { store: Store; place?: Place; on
               </div>
             </div>
 
-            <div class="place-position-head">
-              <span class="sheet-field-label">Posizione</span>
+            <div class="place-position-field">
+              <div class="place-position-head">
+                <span class="sheet-field-label">Posizione</span>
+                {position ? (
+                  <span class="place-position-status">
+                    <span class="place-gps-dot" aria-hidden="true" />
+                    Impostata · GPS attivo
+                  </span>
+                ) : (
+                  <span class="place-position-status is-unset">Non impostata</span>
+                )}
+              </div>
               <button type="button" class="place-loc-btn" disabled={locating} onClick={useMyPosition}>
-                <CrosshairIcon size={15} />
+                <CrosshairIcon size={16} />
                 <span>{locating ? "Cerco la posizione…" : "Usa la mia posizione"}</span>
               </button>
+              {position ? (
+                <button type="button" class="place-remove-pos-btn" onClick={() => setPosition(null)}>
+                  <PinOffIcon size={16} />
+                  <span>Rimuovi posizione</span>
+                </button>
+              ) : null}
             </div>
 
-            <PlaceMap
-              position={fieldsPosition(lat, lon)}
-              radius={radius}
-              onMove={(p) => {
-                setLat(p.lat.toFixed(6));
-                setLon(p.lon.toFixed(6));
-                setError(null);
-              }}
-            />
-
-            <div class="sheet-grid-2">
-              <label class="sheet-field">
-                <span class="sheet-field-label">Latitudine</span>
-                <input
-                  class="place-coord-input"
-                  name="lat"
-                  inputMode="decimal"
-                  placeholder="—"
-                  value={lat}
-                  onInput={(e) => setLat(e.currentTarget.value)}
+            {mapOpen ? (
+              <>
+                <PlaceMap
+                  position={position ?? undefined}
+                  radius={radius}
+                  onMove={(p) => {
+                    setPosition({ lat: Number(p.lat.toFixed(6)), lon: Number(p.lon.toFixed(6)) });
+                    setError(null);
+                  }}
                 />
-              </label>
-              <label class="sheet-field">
-                <span class="sheet-field-label">Longitudine</span>
-                <input
-                  class="place-coord-input"
-                  name="lon"
-                  inputMode="decimal"
-                  placeholder="—"
-                  value={lon}
-                  onInput={(e) => setLon(e.currentTarget.value)}
-                />
-              </label>
-            </div>
-
-            <p class="place-gps-hint">
-              Il punto sotto il mirino diventa la posizione. Senza posizione il luogo si sceglie solo a mano.
-            </p>
+                <div class="place-map-foot">
+                  <p class="place-gps-hint">Il punto sotto il mirino diventa la posizione.</p>
+                  <button type="button" class="place-map-toggle" aria-expanded="true" onClick={() => setMapOpen(false)}>
+                    Nascondi mappa
+                  </button>
+                </div>
+              </>
+            ) : (
+              <button type="button" class="place-map-open-btn" aria-expanded="false" onClick={() => setMapOpen(true)}>
+                <MapIcon size={18} />
+                <span>Mostra mappa</span>
+              </button>
+            )}
 
             {error ? (
               <p role="alert" class="error">

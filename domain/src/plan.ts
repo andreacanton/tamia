@@ -6,6 +6,7 @@ import {
   MAX_CENTS,
   MAX_TEXT,
   UNITS,
+  currentPrice,
   priceKey,
   routeKey,
   type DomainEvent,
@@ -17,6 +18,7 @@ import {
 } from "./model.ts";
 import { unitPrice, type QuantityUnit } from "./price.ts";
 import type { DomainState, Item, Place } from "./project.ts";
+import { normalizeQuantity } from "./quantity.ts";
 import { normalizeText } from "./text.ts";
 import { fallbackPlace, homeOrderOf, homeView, storeView } from "./views.ts";
 
@@ -26,10 +28,28 @@ export interface PlanContext {
   newId(): string;
 }
 
+/** The item fields edited in the item sheet; the preferred place is in `saveItem` on its own. */
+export type SheetFields = Pick<ItemFields, "name" | "quantity" | "unit" | "state" | "threshold" | "note">;
+
+/** What the item sheet changes at one place. The steps apply in this order: unlink, available, price. */
+export interface PlaceChange {
+  placeId: string;
+  unlink?: boolean;
+  available?: boolean;
+  price?: { amountCents: number; quantity: number; quantityUnit: QuantityUnit; observedOn: string };
+}
+
 export type Intent =
   | { type: "add"; text: string }
   | { type: "setState"; itemId: string; state: ItemState }
   | { type: "editItem"; itemId: string; fields: Partial<ItemFields> }
+  /**
+   * Everything the item sheet saves, as one batch or not at all. `opened` holds the fields as they were
+   * when the sheet opened: a field still equal to it was not touched by the user and is not written, so
+   * a change made meanwhile on another phone survives. `places` applies in order, then `preferredPlaceId`
+   * (set only when the user moved the star).
+   */
+  | { type: "saveItem"; itemId: string; opened: SheetFields; fields: SheetFields; places: readonly PlaceChange[]; preferredPlaceId?: string }
   | { type: "check"; itemId: string }
   /** Check in Store mode, from any section: `index` is the size of the place's cart before this check (see `cartView`). */
   | { type: "checkAt"; itemId: string; placeId: string; index: number }
@@ -46,7 +66,6 @@ export type Intent =
       amountCents: number;
       quantity: number;
       quantityUnit: QuantityUnit;
-      offer: boolean;
       observedOn: string;
     }
   | { type: "clearPrice"; itemId: string; placeId: string }
@@ -180,8 +199,8 @@ function editItem(state: DomainState, ctx: PlanContext, itemId: string, fields: 
     if (field === "quantity") {
       if (raw !== null && typeof raw !== "string") throw new DomainError("Quantità non valida.");
       if (movingToCatalog) continue;
-      const trimmed = raw === null ? null : raw.trim() || null;
-      value = trimmed === null ? null : checkMaxText(trimmed, "La quantità", "lunga");
+      const quantity = normalizeQuantity(raw);
+      value = quantity === null ? null : checkMaxText(quantity, "La quantità", "lunga");
     }
     changes.push([field, value]);
   }
@@ -323,7 +342,7 @@ function undo(state: DomainState, ctx: PlanContext, events: DomainEvent[]): Doma
     const key = `${e.entity}\u0000${e.entityId}\u0000${e.field}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    if (e.prev !== undefined) out.set(e.entity, e.entityId, e.field, e.prev);
+    if (e.prev !== undefined) out.set(e.entity, e.entityId, e.field, e.entity === "price" ? currentPrice(e.prev) : e.prev);
     else if (e.entity === "item" && e.field === "state") out.set("item", e.entityId, "state", "catalog");
     else if (e.entity === "item" && e.field === "quantity" && e.value !== null) out.set("item", e.entityId, "quantity", null);
     else if (e.entity === "item" && e.field === "boughtAt" && e.value !== null) out.set("item", e.entityId, "boughtAt", null);
@@ -401,9 +420,55 @@ function setPrice(state: DomainState, ctx: PlanContext, i: Extract<Intent, { typ
   checkCents(cents, "Il prezzo");
   const key = priceKey(i.itemId, i.placeId);
   const out = new Emitter(state, ctx);
-  out.setIfChanged("price", key, "price", { cents, observedOn: i.observedOn, offer: i.offer }, state.prices.get(key) ?? null);
+  out.setIfChanged("price", key, "price", { cents, observedOn: i.observedOn }, state.prices.get(key) ?? null);
   preferIfNone(out, item, i.placeId);
   return out.events;
+}
+
+/** The time of the steps inside `saveItem`: later than any real event, so that each step sees the ones before it. */
+const STEP_AT = Number.MAX_SAFE_INTEGER - 1_000_000;
+
+/**
+ * One batch for a whole item sheet. It plans the single changes as their own intents, each on the state
+ * left by the previous ones, then keeps one event per field: its last value, with the `prev` it had
+ * before the save. A field that ends where it started is left out.
+ */
+function saveItem(state: DomainState, ctx: PlanContext, i: Extract<Intent, { type: "saveItem" }>): DomainEvent[] {
+  const { itemId } = i;
+  const item = itemOf(state, itemId);
+  const batch = new Map<string, DomainEvent>();
+  let current = state;
+  let at = STEP_AT;
+  const step = (intent: Intent) => {
+    const events = plan(current, intent, { ...ctx, now: ++at });
+    current = current.with(events);
+    for (const e of events) {
+      const key = `${e.entity}\u0000${e.entityId}\u0000${e.field}`;
+      const first = batch.get(key);
+      const { prev: _, ...rest } = e;
+      const prev = first ? first.prev : e.prev;
+      batch.set(key, { ...rest, at: ctx.now, ...(prev !== undefined && { prev }) } as DomainEvent);
+    }
+  };
+
+  const changed = Object.fromEntries(
+    Object.entries(i.fields).filter(([field, value]) => value !== i.opened[field as keyof SheetFields]),
+  ) as Partial<SheetFields>;
+  // "x2" typed over "2" is no change; the catalog has no quantity, also when another phone moved the item there first.
+  if (changed.state === "catalog" || (changed.quantity !== undefined && normalizeQuantity(changed.quantity) === i.opened.quantity)) delete changed.quantity;
+  step({ type: "editItem", itemId, fields: changed });
+  // Units never convert into each other: a price in the old unit means nothing in the new one.
+  if (changed.unit !== undefined && changed.unit !== item.unit) {
+    for (const placeId of state.places.keys()) step({ type: "clearPrice", itemId, placeId });
+  }
+  for (const { placeId, unlink, available, price } of i.places) {
+    if (unlink) step({ type: "unlinkPlace", itemId, placeId });
+    if (available) step({ type: "setAvailable", itemId, placeId, available });
+    if (price) step({ type: "setPrice", itemId, placeId, ...price });
+  }
+  if (i.preferredPlaceId !== undefined) step({ type: "editItem", itemId, fields: { placeId: i.preferredPlaceId } });
+
+  return [...batch.values()].filter((e) => !same(e.value, e.prev ?? (e.entity === "availability" ? false : null)));
 }
 
 /** Turns a user action into the events that realise it, each carrying `prev` from the current state. */
@@ -419,6 +484,8 @@ export function plan(state: DomainState, intent: Intent, ctx: PlanContext): Doma
     }
     case "editItem":
       return editItem(state, ctx, intent.itemId, intent.fields);
+    case "saveItem":
+      return saveItem(state, ctx, intent);
     case "check":
       return checkEvents(state, ctx, intent.itemId).events;
     case "checkAt": {

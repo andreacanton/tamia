@@ -23,9 +23,11 @@ export interface PriceValue {
   cents: number;
   /** Day the price was observed, `YYYY-MM-DD`. */
   observedOn: string;
-  /** True when the price was a special offer. */
-  offer: boolean;
 }
+
+/** A price as it is today: drops what older events carry (`offer`, the removed special offer flag). */
+export const currentPrice = (price: PriceValue | null): PriceValue | null =>
+  price && { cents: price.cents, observedOn: price.observedOn };
 
 /** Field values per entity. A field missing from an entity has never been set. */
 export interface ItemFields {
@@ -37,7 +39,7 @@ export interface ItemFields {
   /** Preferred place; null only while the item is tied to no place (see `plan`). */
   placeId: string | null;
   note: string;
-  /** Free-text quantity to buy (e.g. "3", "x2"); null when none. */
+  /** Free-text quantity to buy (e.g. "3", "500 g"); null when none. A typed "x2" is saved as "2" (`normalizeQuantity`). */
   quantity: string | null;
   /** When a watchlist item was last bought (ms since epoch): checking it records this instead of changing state. */
   boughtAt: number | null;
@@ -143,8 +145,9 @@ const nullable = (check: (v: unknown) => boolean) => (v: unknown) => v === null 
 const isPosition = (v: unknown): v is Position =>
   isObj(v) && Number.isFinite(v.lat) && Number.isFinite(v.lon) && Math.abs(v.lat as number) <= 90 && Math.abs(v.lon as number) <= 180;
 
+/** `offer` is a legacy flag: old events and phones running an older version still send it, the projection ignores it. */
 const isPrice = (v: unknown): v is PriceValue =>
-  isObj(v) && isCents(v.cents) && isDay(v.observedOn) && typeof v.offer === "boolean";
+  isObj(v) && isCents(v.cents) && isDay(v.observedOn) && (v.offer === undefined || typeof v.offer === "boolean");
 
 const FIELD_CHECKS: { [E in Entity]: { [F in keyof EntityFields[E]]: (v: unknown) => boolean } } = {
   item: {

@@ -100,10 +100,10 @@ export function validateReview(input: unknown): { review: Review } | { errors: s
     if (!isText(e.note)) bad("note");
     if (e.place !== null && !isText(e.place, 1)) bad("place");
     if (!Array.isArray(e.prices)) return bad("prices");
+    // Files written by older versions also have an `offer` flag here: it is ignored.
     e.prices.forEach((p: Record<string, unknown>, j) => {
       if (p?.store !== null && !isText(p?.store, 1)) errors.push(`entry ${i}: invalid price ${j} store`);
       if (!isCents(p?.cents)) errors.push(`entry ${i}: invalid price ${j} cents`);
-      if (typeof p?.offer !== "boolean") errors.push(`entry ${i}: invalid price ${j} offer`);
     });
   });
   return errors.length > 0 ? { errors } : { review: o as unknown as Review };

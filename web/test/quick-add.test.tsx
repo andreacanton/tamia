@@ -35,8 +35,8 @@ describe("quickAddMatches", () => {
     // Archive apple juice to catalog, keep pear juice active
     store.dispatch({ type: "editItem", itemId: apple.id, fields: { unit: "l" } });
     store.dispatch({ type: "setState", itemId: apple.id, state: "catalog" });
-    store.dispatch({ type: "setPrice", itemId: apple.id, placeId: north.id, amountCents: 240, quantity: 1, quantityUnit: "l", offer: false, observedOn: "2026-11-29" });
-    store.dispatch({ type: "setPrice", itemId: apple.id, placeId: center.id, amountCents: 195, quantity: 1, quantityUnit: "l", offer: false, observedOn: "2026-11-29" });
+    store.dispatch({ type: "setPrice", itemId: apple.id, placeId: north.id, amountCents: 240, quantity: 1, quantityUnit: "l", observedOn: "2026-11-29" });
+    store.dispatch({ type: "setPrice", itemId: apple.id, placeId: center.id, amountCents: 195, quantity: 1, quantityUnit: "l", observedOn: "2026-11-29" });
 
     const matches = quickAddMatches(store.getState().domain, "Succo max 2,00");
     expect(matches.map((m) => m.item.name)).toEqual(["Succo di mela", "Succo di pera"]);
@@ -61,7 +61,7 @@ describe("QuickAddPopover", () => {
 
     store.dispatch({ type: "editItem", itemId: whole.id, fields: { unit: "kg" } });
     store.dispatch({ type: "setState", itemId: whole.id, state: "catalog" });
-    store.dispatch({ type: "setPrice", itemId: whole.id, placeId: place.id, amountCents: 320, quantity: 1, quantityUnit: "kg", offer: false, observedOn: "2026-11-29" });
+    store.dispatch({ type: "setPrice", itemId: whole.id, placeId: place.id, amountCents: 320, quantity: 1, quantityUnit: "kg", observedOn: "2026-11-29" });
 
     const matches = quickAddMatches(store.getState().domain, "Pane");
     let selectedId: string | null = null;

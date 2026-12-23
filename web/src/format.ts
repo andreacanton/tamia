@@ -66,6 +66,17 @@ export function formatDay(isoDay: string): string {
   return `${d}/${m}/${y}`;
 }
 
+/** How long ago a price was seen, in calendar days: "oggi", "ieri", "3 giorni fa", "2 settimane fa", "4 mesi fa". */
+export function formatAgo(isoDay: string, today: string = localDay()): string {
+  const days = Math.round((Date.parse(today) - Date.parse(isoDay)) / 86_400_000);
+  if (days <= 0) return "oggi";
+  if (days === 1) return "ieri";
+  if (days < 14) return `${days} giorni fa`;
+  if (days < 60) return `${Math.floor(days / 7)} settimane fa`;
+  if (days < 365) return `${Math.floor(days / 30)} mesi fa`;
+  return "più di un anno fa";
+}
+
 /** Local calendar day of `date` as `YYYY-MM-DD`. */
 export function localDay(date: Date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, "0");

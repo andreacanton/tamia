@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
 import { describe, expect, test } from "bun:test";
 import { collectNodes, textContent } from "./vnode.ts";
-import type { HomeRow, Item, Place, StoreRow, WatchRow } from "@tamia/domain";
+import type { HomeRow, Item, Place, StoreRow } from "@tamia/domain";
 import {
   ElsewhereSection,
   FloatingUndoToast,
@@ -45,7 +45,7 @@ describe("NeededSection", () => {
       {
         item: makeItem(),
         place: samplePlace,
-        price: { cents: 245, observedOn: "2026-11-29", offer: false },
+        price: { cents: 245, observedOn: "2026-11-29" },
       },
     ];
 
@@ -238,20 +238,18 @@ describe("NeededSection", () => {
 });
 
 describe("WatchlistSection", () => {
-  test("renders amber watchlist cards and highlights items below threshold", () => {
+  test("renders watchlist cards with the threshold as reference only", () => {
     let checkedId = "";
-    const rows: WatchRow[] = [
+    const rows: StoreRow[] = [
       {
         item: makeItem({ id: "w1", name: "Olio extra", state: "watchlist", unit: "l", threshold: 800 }),
-        price: { cents: 690, observedOn: "2026-11-29", offer: true },
+        price: { cents: 690, observedOn: "2026-11-29" },
         missingPrice: false,
-        belowThreshold: true,
       },
       {
         item: makeItem({ id: "w2", name: "Caffè macinato", state: "watchlist", unit: "kg", threshold: 1200 }),
         price: null,
         missingPrice: true,
-        belowThreshold: false,
       },
     ];
 
@@ -268,14 +266,15 @@ describe("WatchlistSection", () => {
     const nodes = collectNodes(tree);
     expect(textContent(tree)).toContain("Da tenere d'occhio");
     expect(textContent(tree)).toContain("Solo se conviene");
-    expect(textContent(tree)).toContain("Sotto soglia!");
-    expect(textContent(tree)).toContain("max 8,00 €/l");
+    expect(textContent(tree)).toContain("max 8,00 €");
+    expect(textContent(tree)).not.toContain("Sotto soglia");
+    expect(textContent(tree)).not.toContain("max 8,00 €/l");
     expect(textContent(tree)).toContain("6,90 €/l");
     expect(textContent(tree)).toContain("+ Prezzo");
 
     const cards = nodes.filter((n) => n.type === "li");
     expect(String(cards[0]?.props.class)).toContain("item-card--watchlist");
-    expect(String(cards[0]?.props.class)).toContain("is-below");
+    expect(String(cards[0]?.props.class)).not.toContain("is-below");
 
     const checkBtn = nodes.find((n) => n.type === "button" && n.props.role === "checkbox" && n.props["aria-label"] === "Spunta Olio extra");
     expect(checkBtn).toBeDefined();
@@ -283,12 +282,11 @@ describe("WatchlistSection", () => {
     expect(checkedId).toBe("w1");
   });
   test("on Home shows price and \"max X €\" with no badge, nothing when there is no price, and drag handles", () => {
-    const rows: (HomeRow & { belowThreshold?: boolean })[] = [
+    const rows: (HomeRow)[] = [
       {
         item: makeItem({ id: "w1", name: "Olio extra", state: "watchlist", unit: "l", threshold: 900 }),
         place: samplePlace,
-        price: { cents: 850, observedOn: "2026-11-29", offer: true },
-        belowThreshold: true,
+        price: { cents: 850, observedOn: "2026-11-29" },
       },
       {
         item: makeItem({ id: "w2", name: "Caffè macinato", state: "watchlist", unit: "kg", threshold: 1200, placeId: null }),

@@ -445,7 +445,6 @@ button.quick-add-submit:active {
   padding: 0;
   min-height: 2.75rem;
 }
-.badge,
 .place {
   font-size: 0.75rem;
   color: var(--muted);
@@ -800,13 +799,6 @@ h2.section-title--reminder {
 .item-card--watchlist button.drag-handle {
   align-self: center;
 }
-.item-card--watchlist.is-below {
-  border-color: var(--accent-border);
-  background: color-mix(in srgb, var(--accent-soft) 55%, var(--card));
-}
-.item-card--watchlist.is-below::before {
-  background: var(--accent-text);
-}
 .item-card--reminder {
   border-color: var(--reminder-border);
 }
@@ -864,10 +856,6 @@ button.check-icon-btn--watchlist {
 }
 button.check-icon-btn--watchlist:hover {
   background: var(--amber-border);
-}
-.item-card--watchlist.is-below button.check-icon-btn--watchlist {
-  background: var(--accent-soft);
-  color: var(--accent-text);
 }
 button.check-icon-btn--reminder {
   background: var(--reminder-soft);
@@ -973,12 +961,6 @@ button.store-price-btn.is-missing-watch {
   border: 1px dashed var(--amber-border);
   color: var(--amber-text);
 }
-.offer-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 9999px;
-  background: var(--accent-text);
-}
 .qty-stepper {
   flex-shrink: 0;
   display: inline-flex;
@@ -1066,19 +1048,6 @@ button.qty-text {
   font-size: 11px;
   font-weight: 500;
 }
-.watch-pill--below {
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.watch-pill--threshold {
-  background: var(--amber-soft);
-  border: 1px solid var(--amber-border);
-  color: var(--amber-text);
-}
 .watch-pill--price {
   background: var(--surface);
   color: var(--text-secondary);
@@ -1086,7 +1055,7 @@ button.qty-text {
 .watch-pill--price strong {
   color: var(--text);
 }
-/* Watchlist threshold on Home: plain secondary text, no badge. */
+/* Watchlist threshold: plain secondary text, no badge. */
 .watch-max {
   font-size: 12px;
   color: var(--text-secondary);
@@ -1742,7 +1711,7 @@ main.app-main {
   white-space: nowrap;
 }
 .item-sheet-controls {
-  padding: 12px 20px 0;
+  padding: 0 20px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1754,52 +1723,55 @@ main.app-main {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
-  border-radius: 16px;
+  border-radius: 12px;
   background: var(--bg);
-  border: 1px solid var(--line);
 }
 .state-seg-btn {
-  min-height: 36px;
-  padding: 6px 4px;
-  border-radius: 12px;
+  min-height: 44px;
+  padding: 0 2px;
+  border-radius: 9px;
   background: transparent;
-  color: var(--muted);
-  font-size: 11px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   transition: background-color 0.15s ease, color 0.15s ease;
 }
+.state-seg-btn.is-active {
+  font-weight: 700;
+  box-shadow: 0 1px 3px var(--border-strong);
+}
 .state-seg-btn.is-active[data-state="needed"] {
-  background: var(--accent-soft);
-  color: var(--accent-text);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 .state-seg-btn.is-active[data-state="watchlist"] {
-  background: var(--amber-soft);
-  color: var(--amber-text);
+  background: var(--gold);
+  color: var(--on-gold);
 }
 .state-seg-btn.is-active[data-state="reminder"] {
-  background: var(--reminder-soft);
-  color: var(--reminder);
+  background: var(--reminder);
+  color: var(--bg);
 }
 .state-seg-btn.is-active[data-state="catalog"] {
-  background: var(--surface);
+  background: var(--card);
   color: var(--text);
 }
 .sheet-tabs {
   display: flex;
+  gap: 22px;
   border-bottom: 1px solid var(--line);
 }
 .sheet-tab {
-  flex: 1;
-  min-height: 40px;
-  padding: 0 8px 10px;
+  min-height: 44px;
+  padding: 3px 0 0;
   border-radius: 0;
-  border-bottom: 2px solid transparent;
+  border-bottom: 3px solid transparent;
   background: transparent;
-  color: var(--muted);
-  font-size: 13px;
+  color: var(--text-secondary);
+  font-size: 15px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -1808,26 +1780,27 @@ main.app-main {
   transition: color 0.15s ease, border-color 0.15s ease;
 }
 .sheet-tab.is-active {
-  color: var(--accent-text);
+  color: var(--text);
+  font-weight: 700;
   border-bottom-color: var(--accent-text);
 }
 .sheet-tab-badge {
-  padding: 2px 6px;
+  padding: 1px 7px;
   border-radius: 9999px;
   background: var(--surface);
-  color: var(--text-secondary);
-  font-size: 10px;
-  font-weight: 600;
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.sheet-tab.is-active .sheet-tab-badge {
+  background: var(--accent);
+  color: var(--on-accent);
 }
 .sheet-details-form {
   display: flex;
   flex-direction: column;
   gap: 14px;
-}
-.sheet-grid-2 {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
 }
 .sheet .sheet-field {
   display: flex;
@@ -1867,45 +1840,58 @@ main.app-main {
   outline: none;
   border-color: var(--accent-border);
 }
-/* Quantity in the item sheet: − and + around the free text. */
+/* Quantity in the item sheet: its label, then − and + around the free text. */
+.qty-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sheet label.qty-row-label {
+  flex: none;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
 .qty-field {
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 4px;
   padding: 3px;
   border-radius: 12px;
   background: var(--bg);
-  border: 1px solid var(--line);
 }
 button.qty-field-btn {
   flex: none;
   width: 44px;
-  height: 42px;
-  min-height: 42px;
+  height: 44px;
+  min-height: 44px;
   padding: 0;
-  border: 1px solid var(--line);
   border-radius: 9px;
   background: var(--card);
   color: var(--accent-text);
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 600;
   line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
+  box-shadow: 0 1px 2px var(--border-strong);
 }
 button.qty-field-btn:disabled {
   color: var(--muted-subtle);
   opacity: 0.45;
   cursor: default;
 }
-.sheet-field input.qty-field-input {
-  flex: 1;
+input.qty-field-input {
   min-width: 0;
-  height: 42px;
+  height: 44px;
+  padding: 0 4px;
   border: 0;
+  border-radius: 9px;
   background: transparent;
+  color: var(--text);
   text-align: center;
   font-size: 18px;
   font-weight: 700;
@@ -1914,7 +1900,28 @@ button.qty-field-btn:disabled {
 .sheet-prices-tab {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
+}
+.sheet-places-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sheet-places-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.sheet-places-threshold {
+  font-size: 13px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.sheet-places-threshold strong {
+  color: var(--text);
 }
 .sheet-prices-empty {
   margin: 0;
@@ -1931,20 +1938,19 @@ button.qty-field-btn:disabled {
   flex-direction: column;
   gap: 8px;
 }
-.sheet-places-hint {
-  margin: 0;
-  font-size: 13px;
-  color: var(--muted);
-}
 .price-place-card {
   display: flex;
   flex-direction: column;
-  border-radius: 16px;
+  border-radius: 14px;
   background: var(--card);
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-strong);
   overflow: hidden;
 }
-.price-place-card.is-open {
+.price-place-card.is-preferred {
+  border: 1.5px solid var(--accent-text);
+  background: var(--surface);
+}
+.price-place-card.is-open:not(.is-preferred) {
   border-color: var(--accent-border);
 }
 .price-place-row {
@@ -1953,24 +1959,33 @@ button.qty-field-btn:disabled {
 }
 .price-star {
   flex: none;
-  width: 48px;
-  height: 60px;
+  width: 60px;
+  height: 64px;
   padding: 0;
-  border: 0;
   background: transparent;
   color: var(--muted-subtle);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
 }
 .price-star.is-on {
-  color: var(--accent-text);
+  color: var(--gold);
+}
+.price-star-box {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--bg);
+  display: grid;
+  place-items: center;
+}
+.price-star.is-on .price-star-box {
+  background: var(--accent);
 }
 .price-place-main {
   flex: 1;
   min-width: 0;
-  min-height: 60px;
-  padding: 10px 14px 10px 0;
+  min-height: 64px;
+  padding: 10px 12px 10px 0;
   background: transparent;
   color: inherit;
   text-align: left;
@@ -1993,33 +2008,21 @@ button.qty-field-btn:disabled {
 .price-place-card.is-open .price-place-chevron {
   transform: rotate(90deg);
 }
-.price-place-top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
 .price-place-name {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--text);
+  overflow-wrap: anywhere;
 }
 .price-place-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
 }
 .price-place-amount {
-  color: var(--accent-text);
-}
-.badge--mint {
-  background: var(--accent-soft);
-  color: var(--accent-text);
-}
-.badge--amber {
-  background: var(--amber-soft);
-  color: var(--amber-text);
+  flex: none;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
 }
 .price-editor {
   padding: 12px 14px 14px;
@@ -2031,14 +2034,8 @@ button.qty-field-btn:disabled {
 }
 .price-editor .sheet-field input,
 .price-editor .sheet-field select {
-  height: 40px;
+  height: 44px;
   background: var(--card);
-}
-.price-editor-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
 }
 .price-editor-hint {
   margin: 0;
@@ -2053,7 +2050,7 @@ button.qty-field-btn:disabled {
   height: 44px;
 }
 .price-add-card {
-  border-radius: 16px;
+  border-radius: 14px;
   border: 1px solid var(--accent-border);
   overflow: hidden;
 }
@@ -2062,12 +2059,16 @@ button.qty-field-btn:disabled {
 }
 .price-add-btn {
   height: 48px;
-  border-radius: 16px;
+  border-radius: 14px;
   border: 1.5px dashed var(--accent-border);
   background: transparent;
   color: var(--accent-text);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
 }
 .price-add-btn:hover:not(:disabled) {
   background: var(--accent-soft);
@@ -2085,26 +2086,13 @@ button.qty-field-btn:disabled {
   background: var(--danger-soft);
 }
 .price-preview-pill {
+  align-self: flex-end;
   padding: 4px 10px;
   border-radius: 8px;
   background: var(--accent-soft);
   color: var(--accent-text);
   font-size: 12px;
   font-weight: 700;
-}
-.sheet label.price-offer-check {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-.price-offer-check input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--accent);
 }
 .sheet-footer {
   padding: 14px 20px;
@@ -2210,21 +2198,6 @@ button.qty-field-btn:disabled {
   font-size: 20px;
   font-weight: 700;
   color: var(--accent-text);
-}
-.sheet label.qp-offer-check {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 10px;
-  padding: 2px 0;
-  font-size: 14px;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-.qp-offer-check input[type="checkbox"] {
-  width: 20px;
-  height: 20px;
-  accent-color: var(--accent);
 }
 
 /* Places view and Place Editor bottom sheet */
@@ -2534,9 +2507,10 @@ button.qty-field-btn:disabled {
   font-size: 14px;
   font-weight: 700;
 }
-/* The place editor follows the board: sentence-case labels, a 44px close button, a taller name field. */
+/* The place editor and the item sheet follow the boards: sentence-case labels, a 44px close button, taller fields. */
 .sheet.place-editor-sheet label.sheet-field-label,
-.sheet.place-editor-sheet .sheet-field-label {
+.sheet.place-editor-sheet .sheet-field-label,
+.item-detail-sheet .sheet-field-label {
   font-size: 13px;
   font-weight: 600;
   text-transform: none;
@@ -2547,7 +2521,8 @@ button.qty-field-btn:disabled {
   font-size: 21px;
   line-height: 1.15;
 }
-.place-editor-sheet .sheet-close {
+.place-editor-sheet .sheet-close,
+.item-detail-sheet .sheet-close {
   width: 44px;
   height: 44px;
   min-height: 44px;
@@ -2555,7 +2530,8 @@ button.qty-field-btn:disabled {
   background: var(--bg);
   color: var(--text);
 }
-.place-editor-sheet .sheet-field input {
+.place-editor-sheet .sheet-field input,
+.item-detail-sheet .sheet-details-form :is(input, textarea) {
   height: 46px;
   padding: 0 14px;
   border-radius: 12px;
@@ -2568,8 +2544,105 @@ button.qty-field-btn:disabled {
   line-height: 16px;
   color: var(--text-secondary);
 }
-.place-save-btn {
+.place-save-btn,
+.item-save-btn {
   flex: 2;
+}
+
+/* Item sheet: as tall as the board (96px of the page stay visible), so switching tab does not move it. */
+.sheet.bottom-sheet.item-detail-sheet {
+  height: calc(100% - 96px);
+  max-height: none;
+}
+.item-sheet-form {
+  display: contents;
+}
+.item-detail-sheet .sheet-header {
+  padding: 8px 20px 14px;
+  border-bottom: 0;
+  align-items: flex-start;
+}
+.item-detail-sheet .sheet-title {
+  font-size: 26px;
+  line-height: 1.15;
+}
+.item-detail-sheet .sheet-subtitle {
+  font-size: 14px;
+}
+.item-detail-sheet .sheet-details-form textarea {
+  min-height: 46px;
+  max-height: 140px;
+  padding: 11px 14px;
+  line-height: 1.35;
+  /* Grows with the note where supported; elsewhere it scrolls. */
+  field-sizing: content;
+  height: auto;
+}
+.item-sheet-error {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0 20px 10px;
+}
+.unit-segmented {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--bg);
+}
+.unit-seg-btn {
+  min-height: 44px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 600;
+}
+.unit-seg-btn.is-active {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+.threshold-field {
+  position: relative;
+  display: block;
+}
+.item-detail-sheet .threshold-field input {
+  padding-right: 56px;
+  font-variant-numeric: tabular-nums;
+}
+.threshold-field > span {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+.item-detail-sheet .sheet-footer button {
+  height: 52px;
+  border-radius: 14px;
+  font-size: 16px;
+}
+.item-detail-sheet .sheet-footer .btn-secondary {
+  color: var(--text);
+  font-weight: 600;
+}
+/* Short screens (landscape, or the keyboard open): the whole sheet scrolls, the two buttons stay. */
+@media (max-height: 560px) {
+  .sheet.bottom-sheet.item-detail-sheet {
+    height: calc(100% - 16px);
+    display: block;
+    overflow-y: auto;
+  }
+  .item-detail-sheet .sheet-footer {
+    position: sticky;
+    bottom: 0;
+  }
 }
 
 /* Prices line up digit by digit. */

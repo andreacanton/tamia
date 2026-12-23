@@ -62,11 +62,7 @@ test("add, check, undo, check again and restore from recently checked", async ({
   await expect(page.getByRole("region", { name: /Da comprare/ }).getByText("Latte di prova")).toBeVisible();
 });
 
-test("item sheet details: edit quantity persists and Archivia moves item to catalog with undo", async ({
-  page,
-  browser,
-  baseURL,
-}) => {
+test("item sheet details: edit quantity persists and Catalogo takes the item off the list with undo", async ({ page }) => {
   await page.goto("/");
   const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" });
   const needed = page.getByRole("region", { name: /Da comprare/ });
@@ -76,7 +72,7 @@ test("item sheet details: edit quantity persists and Archivia moves item to cata
   await needed.getByRole("button", { name: "Yogurt di prova", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: /Articolo Yogurt di prova/ });
   await sheet.getByRole("textbox", { name: "Quantità", exact: true }).fill("4 vasetti");
-  await sheet.getByRole("button", { name: "Salva modifiche" }).click();
+  await sheet.getByRole("button", { name: "Salva", exact: true }).click();
   await expect(sheet).toBeHidden();
 
   await expect.poll(() => serverField(page, "Yogurt di prova", "quantity")).toBe("4 vasetti");
@@ -84,27 +80,38 @@ test("item sheet details: edit quantity persists and Archivia moves item to cata
   await needed.getByRole("button", { name: "Yogurt di prova", exact: true }).click();
   await expect(sheet.getByRole("textbox", { name: "Quantità", exact: true })).toHaveValue("4 vasetti");
 
-  // Archivia moves the item to catalog and offers an undo toast.
-  await sheet.getByRole("button", { name: "Archivia" }).click();
+  // Catalogo, saved, takes the item off the list and offers one undo for the whole save.
+  await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Catalogo" }).click();
+  await sheet.getByRole("button", { name: "Salva", exact: true }).click();
   await expect(sheet).toBeHidden();
   await expect(needed.getByText("Yogurt di prova")).toBeHidden();
   const toast = page.getByRole("status");
-  await expect(toast).toContainText("Yogurt di prova");
+  await expect(toast).toContainText("Modificato: Yogurt di prova");
   await toast.getByRole("button", { name: "Annulla" }).click();
   await expect(needed.getByText("Yogurt di prova")).toBeVisible();
+  await expect(needed.getByRole("listitem").filter({ hasText: "Yogurt di prova" })).toContainText("4 vasetti");
+});
 
-  // When an open item moves to catalog, Archivia becomes disabled.
-  await needed.getByRole("button", { name: "Yogurt di prova", exact: true }).click();
-  await expect(sheet.getByRole("button", { name: "Archivia" })).toBeEnabled();
-  const otherContext = await browser.newContext({
-    baseURL,
-    extraHTTPHeaders: { "Tailscale-User-Login": "luca@example.com" },
+test("item sheet: another phone's change to a field left alone survives the save", async ({ page }) => {
+  await page.goto("/");
+  const needed = page.getByRole("region", { name: /Da comprare/ });
+  await page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" }).fill("Kefir di prova");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => serverField(page, "Kefir di prova", "state")).toBe("needed");
+  await needed.getByRole("button", { name: "Kefir di prova", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: /Articolo Kefir di prova/ });
+  await sheet.getByLabel("Nota").fill("Magro");
+
+  const all = (await (await page.request.get("/api/events?after=0")).json()) as { events: LoggedEvent[] };
+  const entityId = all.events.find((e) => e.field === "name" && e.value === "Kefir di prova")!.entityId;
+  const res = await page.request.post("/api/events", {
+    data: { events: [{ id: crypto.randomUUID(), entity: "item", entityId, field: "quantity", value: "6", at: Date.now(), clientId: "e2e-other" }] },
   });
-  const otherPage = await otherContext.newPage();
-  await otherPage.goto("/");
-  await otherPage.getByRole("region", { name: /Da comprare/ }).getByRole("checkbox", { name: "Spunta Yogurt di prova" }).click();
-  await expect(sheet.getByRole("button", { name: "Archivia" })).toBeDisabled({ timeout: 3000 });
-  await otherContext.close();
+  expect(res.ok()).toBe(true);
+  await expect(needed.getByRole("listitem").filter({ hasText: "Kefir di prova" })).toContainText("× 6");
+  await sheet.getByRole("button", { name: "Salva", exact: true }).click();
+  await expect.poll(() => serverField(page, "Kefir di prova", "note")).toBe("Magro");
+  expect(await serverField(page, "Kefir di prova", "quantity")).toBe("6");
 });
 
 test("mobile viewport 390x844 has no horizontal overflow and keeps quick-add visible", async ({ page }) => {
@@ -248,11 +255,11 @@ test.describe("reminders order", () => {
       await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Promemoria" }).click();
       // The first place added becomes the preferred one, where the reminder shows.
       await sheet.getByRole("tab", { name: /Luoghi/ }).click();
-      await sheet.getByRole("button", { name: "+ Aggiungi luogo" }).click();
-      const add = sheet.getByRole("group", { name: "Aggiungi luogo" });
+      await sheet.getByRole("button", { name: "Collega un luogo" }).click();
+      const add = sheet.getByRole("group", { name: "Collega un luogo" });
       await add.locator('select[name="new-place"]').selectOption({ label: "Store R di prova" });
-      await add.getByRole("button", { name: "Aggiungi", exact: true }).click();
-      await sheet.getByRole("button", { name: "Salva modifiche" }).click();
+      await add.getByRole("button", { name: "Collega", exact: true }).click();
+      await sheet.getByRole("button", { name: "Salva", exact: true }).click();
     }
 
     const reminders = page.getByRole("region", { name: /Promemoria/ });
@@ -261,7 +268,8 @@ test.describe("reminders order", () => {
     await expect.poll(names).toEqual(initial);
 
     const handle = reminders.getByRole("button", { name: "Trascina Ricordo A di prova" });
-    await handle.scrollIntoViewIfNeeded();
+    // In the middle of the screen: at the bottom edge the undo toast of the last save would cover it.
+    await handle.evaluate((el) => el.scrollIntoView({ block: "center" }));
     const from = (await handle.boundingBox())!;
     const to = (await reminders.getByRole("listitem").filter({ hasText: "Ricordo B di prova" }).boundingBox())!;
     await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
@@ -313,7 +321,7 @@ test("Home order: drag on Da comprare and on the watchlist, each section on its 
     await needed.getByRole("button", { name, exact: true }).click();
     const sheet = page.getByRole("dialog", { name: new RegExp(`Articolo ${name}`) });
     await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Watchlist", exact: true }).click();
-    await sheet.getByRole("button", { name: "Salva modifiche", exact: true }).click();
+    await sheet.getByRole("button", { name: "Salva", exact: true }).click();
   }
   await expect.poll(neededNames).toEqual(["Burro di prova", "Mele di prova", "Pane di prova"]);
   await expect.poll(watchNames).toEqual(["Aceto di prova", "Olio di prova"]);
@@ -339,7 +347,7 @@ test("Home order: drag on Da comprare and on the watchlist, each section on its 
   await expect(watch.getByRole("button", { name: "Trascina Olio di prova" })).toBeFocused();
   await expect.poll(neededNames).toEqual(neededMoved);
 
-  // The threshold is plain "max X €": no below-threshold or offer badge on Home.
+  // The threshold is plain "max X €": no below-threshold badge.
   const olio = watch.getByRole("listitem").filter({ hasText: "Olio di prova" });
   await expect(olio).toContainText("max 9,00 €");
   await expect(olio).not.toContainText("Sotto soglia");

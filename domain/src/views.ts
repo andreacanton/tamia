@@ -101,10 +101,6 @@ export interface StoreRow {
   missingPrice: boolean;
 }
 
-export interface WatchRow extends StoreRow {
-  belowThreshold: boolean;
-}
-
 export interface ElsewhereRow {
   item: Item;
   place: Place | null;
@@ -113,7 +109,7 @@ export interface ElsewhereRow {
 export interface StoreView {
   needed: StoreRow[];
   elsewhere: ElsewhereRow[];
-  watchlist: WatchRow[];
+  watchlist: StoreRow[];
   reminders: { item: Item }[];
 }
 
@@ -136,13 +132,7 @@ export function storeView(state: DomainState, placeId: string): StoreView {
     elsewhere: needed
       .filter((i) => !isHere(i))
       .map((item) => ({ item, place: suggestedPlace(state, item.id) })),
-    watchlist: itemsIn(state, "watchlist")
-      .filter(isHere)
-      .map((item) => {
-        const row = priced(item);
-        return { ...row, belowThreshold: row.price !== null && item.threshold !== null && row.price.cents <= item.threshold };
-      })
-      .sort((a, b) => Number(b.belowThreshold) - Number(a.belowThreshold) || compareByName(a.item, b.item)),
+    watchlist: itemsIn(state, "watchlist").filter(isHere).map(priced),
     reminders: homeOrdered(state, "reminder")
       .filter((i) => i.placeId === placeId)
       .map((item) => ({ item })),

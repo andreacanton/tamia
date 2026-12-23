@@ -25,7 +25,6 @@ export function QuickPriceSheet({ store, item, place, onClose, onSaved }: QuickP
       amount: form.amount,
       quantity: form.quantity,
       quantityUnit: form.quantityUnit,
-      offer: form.offer,
     });
     if (!res.ok) {
       form.setError(res.error);
@@ -87,16 +86,6 @@ export function QuickPriceSheet({ store, item, place, onClose, onSaved }: QuickP
               {form.preview.kind === "ok" ? formatUnitPrice(form.preview.unitCents, item.unit) : "--"}
             </span>
           </div>
-
-          <label class="qp-offer-check">
-            <input
-              type="checkbox"
-              name="qp-offer"
-              checked={form.offer}
-              onChange={(e) => form.setOffer(e.currentTarget.checked)}
-            />
-            <span>Articolo in offerta / volantino</span>
-          </label>
 
           <PriceFormError preview={form.preview} error={form.error} />
 

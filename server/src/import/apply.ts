@@ -91,7 +91,6 @@ export function applyReview(db: Database, review: Review, opts: { author: string
         amountCents: p.cents,
         quantity: 1,
         quantityUnit: e.unit,
-        offer: p.offer,
         observedOn: review.observedOn,
       });
       counts.prices++;

@@ -1,9 +1,10 @@
 /** @jsxImportSource preact */
 import type { ElsewhereRow, Item, Place, PriceValue } from "@tamia/domain";
-import type { ButtonHTMLAttributes, LiHTMLAttributes } from "preact";
-import { formatThreshold, formatUnitPrice } from "../format.ts";
+import type { ButtonHTMLAttributes, ComponentChildren, LiHTMLAttributes } from "preact";
+import { formatMax, formatUnitPrice, quantityLabel } from "../format.ts";
 import type { UndoToast } from "../use-undo-toast.ts";
-import { BookmarkIcon, CheckIcon, EyeIcon, GripIcon } from "./icons.tsx";
+import { ChevronDownIcon, GripIcon } from "./icons.tsx";
+import { Toast } from "./toast.tsx";
 
 type Accent = "needed" | "watchlist" | "reminder";
 
@@ -26,14 +27,43 @@ function SectionHeader({
   return (
     <div class="section-header">
       <div class="section-header-left">
-        <span class={`section-dot section-dot--${accent}`} aria-hidden="true" />
-        <h2 id={titleId} class={`section-title section-title--${accent}`}>
+        <h2 id={titleId} class="section-title">
           {title}
         </h2>
         <span class={`section-count section-count--${accent}`}>{count}</span>
       </div>
-      {hint ? <span class={`section-hint section-hint--${accent}`}>{hint}</span> : null}
+      {hint ? <span class="section-hint">{hint}</span> : null}
     </div>
+  );
+}
+
+function DragHandle({ name, props }: { name: string; props: ButtonHTMLAttributes<HTMLButtonElement> }) {
+  return (
+    <button type="button" aria-label={`Trascina ${name}`} {...props}>
+      <GripIcon size={16} />
+    </button>
+  );
+}
+
+/** Missing price in Store mode: the dashed ochre "+ prezzo" button. */
+function MissingPriceButton({ item, onClick }: { item: Item; onClick(item: Item): void }) {
+  return (
+    <button
+      type="button"
+      class="store-price-btn is-missing"
+      aria-label={`Prezzo mancante ${item.name}`}
+      onClick={() => onClick(item)}
+    >
+      + prezzo
+    </button>
+  );
+}
+
+function StorePriceButton({ item, price, onClick }: { item: Item; price: PriceValue; onClick(item: Item): void }) {
+  return (
+    <button type="button" class="store-price-btn" onClick={() => onClick(item)}>
+      {formatUnitPrice(price.cents, item.unit)}
+    </button>
   );
 }
 
@@ -50,23 +80,17 @@ export interface NeededSectionProps<T extends NeededListRow> {
   onCheck(row: T): void;
   onOpen(itemId: string): void;
   onPriceClick?(item: Item): void;
-  onQuantityChange?(item: Item, quantity: string | null): void;
   dragRowProps?: DragRowPropsFn;
   dragHandleProps?: DragHandlePropsFn;
+  /** Shown at the end of the section, under the list (the cart in Store mode). */
+  children?: ComponentChildren;
 }
 
 /**
- * Returns the positive integer quantity for stepper controls (treating `null` as 1),
- * or `undefined` when non-numeric / < 1 so the stepper is hidden.
+ * "Da comprare": checkbox, name, one meta line, price on the right, drag handle. The quantity is a "× N"
+ * badge under the price on Home and plain text at the start of the meta line in Store mode, where the price
+ * is a button (or the dashed "+ prezzo" one while missing).
  */
-function stepperQuantity(quantity: string | null): number | undefined {
-  if (quantity === null) return 1;
-  if (!/^\d+$/.test(quantity)) return undefined;
-  const n = Number(quantity);
-  return n >= 1 ? n : undefined;
-}
-
-/** Renders the "Da comprare" section with mint accent and optional route drag handles. */
 export function NeededSection<T extends NeededListRow>({
   rows,
   emptyMessage,
@@ -74,9 +98,9 @@ export function NeededSection<T extends NeededListRow>({
   onCheck,
   onOpen,
   onPriceClick,
-  onQuantityChange,
   dragRowProps,
   dragHandleProps,
+  children,
 }: NeededSectionProps<T>) {
   return (
     <section aria-labelledby="section-needed" class="list-section">
@@ -93,10 +117,12 @@ export function NeededSection<T extends NeededListRow>({
         <ul class="cards-list">
           {rows.map((row, i) => {
             const rp = dragRowProps?.(i);
-            const meta = row.item.note;
-            const qtyStep = stepperQuantity(row.item.quantity);
+            const qty = quantityLabel(row.item.quantity);
+            const storePrice = storeMode && onPriceClick !== undefined;
+            const meta = storePrice ? [qty, row.item.note].filter(Boolean).join(" · ") : row.item.note;
+            const showPlace = !storePrice && row.place;
             return (
-              <li key={row.item.id} {...rp} class={["item-card item-card--needed", rp?.class].filter(Boolean).join(" ")}>
+              <li key={row.item.id} {...rp} class={["item-card", rp?.class].filter(Boolean).join(" ")}>
                 <input
                   type="checkbox"
                   class="item-check"
@@ -104,71 +130,36 @@ export function NeededSection<T extends NeededListRow>({
                   aria-label={`Spunta ${row.item.name}`}
                   onChange={() => onCheck(row)}
                 />
-                <button type="button" class="item-main name" onClick={() => onOpen(row.item.id)}>
-                  <span class="item-name">{row.item.name}</span>
-                  {meta ? <span class="item-meta">{meta}</span> : null}
-                </button>
-                {onQuantityChange && qtyStep !== undefined ? (
-                  <div class="qty-stepper" role="group" aria-label={`Quantità ${row.item.name}`}>
-                    <button
-                      type="button"
-                      class="qty-btn"
-                      aria-label="Diminuisci quantità"
-                      disabled={qtyStep <= 1}
-                      onClick={() => onQuantityChange(row.item, qtyStep <= 2 ? null : String(qtyStep - 1))}
-                    >
-                      −
-                    </button>
-                    {row.item.quantity !== null ? <span class="qty-value">{row.item.quantity}</span> : null}
-                    <button
-                      type="button"
-                      class="qty-btn"
-                      aria-label="Aumenta quantità"
-                      onClick={() => onQuantityChange(row.item, String(qtyStep + 1))}
-                    >
-                      +
-                    </button>
-                  </div>
-                ) : row.item.quantity !== null ? (
-                  <span class="qty-badge">{row.item.quantity}</span>
-                ) : null}
-                {storeMode && onPriceClick ? (
-                  row.price ? (
-                    <button type="button" class="store-price-btn" onClick={() => onPriceClick(row.item)}>
-                      <span>{formatUnitPrice(row.price.cents, row.item.unit)}</span>
-                      {row.price.offer ? <span class="offer-dot" aria-label="In offerta" /> : null}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      class="store-price-btn is-missing"
-                      aria-label={`Prezzo mancante ${row.item.name}`}
-                      onClick={() => onPriceClick(row.item)}
-                    >
-                      + Prezzo
-                    </button>
-                  )
-                ) : row.place ? (
-                  <span class={`price-pill${row.price ? "" : " is-place-only"}`}>
-                    {row.place.name}
-                    {row.price ? (
-                      <>
-                        {" "}
-                        · <strong>{formatUnitPrice(row.price.cents, row.item.unit)}</strong>
-                      </>
-                    ) : null}
-                  </span>
-                ) : null}
-                {dragHandleProps ? (
-                  <button type="button" aria-label={`Trascina ${row.item.name}`} {...dragHandleProps(i)}>
-                    <GripIcon size={16} />
+                <div class="item-body">
+                  <button type="button" class="item-main name" onClick={() => onOpen(row.item.id)}>
+                    {row.item.name}
                   </button>
+                  {showPlace || meta ? (
+                    <div class="item-meta-line">
+                      {showPlace ? <span class="place-tag">{row.place!.name}</span> : null}
+                      {meta ? <span class="item-meta">{meta}</span> : null}
+                    </div>
+                  ) : null}
+                </div>
+                {storePrice ? (
+                  row.price ? (
+                    <StorePriceButton item={row.item} price={row.price} onClick={onPriceClick} />
+                  ) : (
+                    <MissingPriceButton item={row.item} onClick={onPriceClick} />
+                  )
+                ) : row.price || qty ? (
+                  <div class="item-side">
+                    {row.price ? <span class="item-price">{formatUnitPrice(row.price.cents, row.item.unit)}</span> : null}
+                    {qty ? <span class="qty-badge">{qty}</span> : null}
+                  </div>
                 ) : null}
+                {dragHandleProps ? <DragHandle name={row.item.name} props={dragHandleProps(i)} /> : null}
               </li>
             );
           })}
         </ul>
       )}
+      {children}
     </section>
   );
 }
@@ -177,7 +168,6 @@ export interface WatchlistListRow {
   item: Item;
   price: PriceValue | null;
   place?: Place | null;
-  belowThreshold?: boolean;
 }
 
 export interface WatchlistSectionProps<T extends WatchlistListRow> {
@@ -186,83 +176,68 @@ export interface WatchlistSectionProps<T extends WatchlistListRow> {
   onCheck(row: T): void;
   onOpen(itemId: string): void;
   onPriceClick?(item: Item): void;
+  dragRowProps?: DragRowPropsFn;
+  dragHandleProps?: DragHandlePropsFn;
 }
 
-/** Renders the "Da tenere d'occhio" (Watchlist) section with amber accent and threshold highlights. */
+/**
+ * "Da tenere d'occhio". On Home a row shows its price and its threshold as "max X €" in plain text: a
+ * reference only, never compared with the price. In Store mode the price is a button and the threshold
+ * sits on the meta line.
+ */
 export function WatchlistSection<T extends WatchlistListRow>({
   rows,
   storeMode = false,
   onCheck,
   onOpen,
   onPriceClick,
+  dragRowProps,
+  dragHandleProps,
 }: WatchlistSectionProps<T>) {
   return (
     <section aria-labelledby="section-watchlist" class="list-section">
-      <SectionHeader
-        titleId="section-watchlist"
-        title="Da tenere d'occhio"
-        count={rows.length}
-        accent="watchlist"
-        hint="Solo se conviene"
-      />
+      <SectionHeader titleId="section-watchlist" title="Da tenere d'occhio" count={rows.length} accent="watchlist" />
       {rows.length > 0 ? (
         <ul class="cards-list">
-          {rows.map((row) => {
-            const hasPills = row.belowThreshold || row.item.threshold !== null || row.price !== null || row.place != null;
+          {rows.map((row, i) => {
+            const rp = dragRowProps?.(i);
+            const max = row.item.threshold === null ? null : formatMax(row.item.threshold);
+            const storePrice = storeMode && onPriceClick !== undefined;
+            const showPlace = !storePrice && row.place;
             return (
-              <li
-                key={row.item.id}
-                class={`item-card item-card--watchlist${row.belowThreshold ? " is-below" : ""}`}
-              >
+              <li key={row.item.id} {...rp} class={["item-card", rp?.class].filter(Boolean).join(" ")}>
                 <button
                   type="button"
                   role="checkbox"
                   aria-checked={false}
                   aria-label={`Spunta ${row.item.name}`}
-                  class="check-icon-btn check-icon-btn--watchlist"
+                  class="item-check item-check--watchlist"
                   onClick={() => onCheck(row)}
-                >
-                  <EyeIcon size={18} />
-                </button>
-                <div class="item-card-body">
-                  <div class="item-card-top">
-                    <button type="button" class="item-main name" onClick={() => onOpen(row.item.id)}>
-                      <span class="item-name">{row.item.name}</span>
-                    </button>
-                    {storeMode && onPriceClick ? (
-                      row.price ? (
-                        <button type="button" class="store-price-btn" onClick={() => onPriceClick(row.item)}>
-                          Aggiorna
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          class="store-price-btn is-missing-watch"
-                          aria-label={`Prezzo mancante ${row.item.name}`}
-                          onClick={() => onPriceClick(row.item)}
-                        >
-                          + Prezzo
-                        </button>
-                      )
-                    ) : null}
-                  </div>
-                  {hasPills ? (
-                    <div class="watch-pills">
-                      {row.belowThreshold ? <span class="watch-pill watch-pill--below">Sotto soglia!</span> : null}
-                      {row.item.threshold !== null ? (
-                        <span class="watch-pill watch-pill--threshold">{formatThreshold(row.item.threshold, row.item.unit)}</span>
-                      ) : null}
-                      {row.price ? (
-                        <span class="watch-pill watch-pill--price">
-                          {row.place ? `${row.place.name} · ` : ""}
-                          <strong>{formatUnitPrice(row.price.cents, row.item.unit)}</strong>
-                        </span>
-                      ) : row.place ? (
-                        <span class="watch-pill watch-pill--price">{row.place.name}</span>
-                      ) : null}
+                />
+                <div class="item-body">
+                  <button type="button" class="item-main name" onClick={() => onOpen(row.item.id)}>
+                    {row.item.name}
+                  </button>
+                  {showPlace || (storePrice && max) ? (
+                    <div class="item-meta-line">
+                      {showPlace ? <span class="place-tag">{row.place!.name}</span> : null}
+                      {storePrice && max ? <span class="item-meta">{max}</span> : null}
                     </div>
                   ) : null}
                 </div>
+                {storePrice ? (
+                  row.price ? (
+                    <StorePriceButton item={row.item} price={row.price} onClick={onPriceClick} />
+                  ) : (
+                    <MissingPriceButton item={row.item} onClick={onPriceClick} />
+                  )
+                ) : row.price || max ? (
+                  <div class="item-side">
+                    {row.price ? <span class="item-price">{formatUnitPrice(row.price.cents, row.item.unit)}</span> : null}
+                    {max ? <span class="item-max">{max}</span> : null}
+                  </div>
+                ) : null}
+                {dragHandleProps ? <DragHandle name={row.item.name} props={dragHandleProps(i)} /> : null}
               </li>
             );
           })}
@@ -279,7 +254,6 @@ export interface ReminderListRow {
 
 export interface RemindersSectionProps<T extends ReminderListRow> {
   rows: T[];
-  storeMode?: boolean;
   emptyMessage?: string;
   onCheck(row: T): void;
   onOpen(itemId: string): void;
@@ -287,10 +261,9 @@ export interface RemindersSectionProps<T extends ReminderListRow> {
   dragHandleProps?: DragHandlePropsFn;
 }
 
-/** Renders the "Promemoria" section with indigo accent and optional drag handles in Home mode. */
+/** "Promemoria": dashed rows with a round checkbox and a "place · note" meta line. Drag handles on Home only. */
 export function RemindersSection<T extends ReminderListRow>({
   rows,
-  storeMode = false,
   emptyMessage,
   onCheck,
   onOpen,
@@ -299,19 +272,14 @@ export function RemindersSection<T extends ReminderListRow>({
 }: RemindersSectionProps<T>) {
   return (
     <section aria-labelledby="section-reminders" class="list-section">
-      <SectionHeader
-        titleId="section-reminders"
-        title="Promemoria"
-        count={rows.length}
-        accent="reminder"
-        hint={storeMode ? "Filtrati per luogo" : undefined}
-      />
+      <SectionHeader titleId="section-reminders" title="Promemoria" count={rows.length} accent="reminder" />
       {rows.length === 0 ? (
         emptyMessage ? <div class="empty-card">{emptyMessage}</div> : null
       ) : (
         <ul class="cards-list">
           {rows.map((row, i) => {
             const rp = dragRowProps?.(i);
+            const meta = [row.place?.name, row.item.note].filter(Boolean).join(" · ");
             return (
               <li key={row.item.id} {...rp} class={["item-card item-card--reminder", rp?.class].filter(Boolean).join(" ")}>
                 <button
@@ -319,25 +287,16 @@ export function RemindersSection<T extends ReminderListRow>({
                   role="checkbox"
                   aria-checked={false}
                   aria-label={`Spunta ${row.item.name}`}
-                  class="check-icon-btn check-icon-btn--reminder"
+                  class="item-check item-check--reminder"
                   onClick={() => onCheck(row)}
-                >
-                  <BookmarkIcon size={16} />
-                </button>
-                <button type="button" class="item-main name" onClick={() => onOpen(row.item.id)}>
-                  <span class="item-name">{row.item.name}</span>
-                  {row.place || row.item.note ? (
-                    <span class="reminder-meta">
-                      {row.place ? <span class="reminder-place-pill">{row.place.name}</span> : null}
-                      {row.item.note ? <span class="item-meta">{row.item.note}</span> : null}
-                    </span>
-                  ) : null}
-                </button>
-                {dragHandleProps ? (
-                  <button type="button" aria-label={`Trascina ${row.item.name}`} {...dragHandleProps(i)}>
-                    <GripIcon size={16} />
+                />
+                <div class="item-body">
+                  <button type="button" class="item-main name" onClick={() => onOpen(row.item.id)}>
+                    {row.item.name}
                   </button>
-                ) : null}
+                  {meta ? <div class="item-meta-line"><span class="item-meta">{meta}</span></div> : null}
+                </div>
+                {dragHandleProps ? <DragHandle name={row.item.name} props={dragHandleProps(i)} /> : null}
               </li>
             );
           })}
@@ -356,15 +315,13 @@ export function ElsewhereSection({ rows }: { rows: ElsewhereRow[] }) {
         <span class="elsewhere-summary-title">
           Per altri luoghi <span class="elsewhere-count">{rows.length}</span>
         </span>
-        <span class="elsewhere-chevron" aria-hidden="true">
-          ▾
-        </span>
+        <ChevronDownIcon size={18} class="elsewhere-chevron" />
       </summary>
       <ul class="elsewhere-list">
         {rows.map(({ item, place }) => (
           <li key={item.id} class="elsewhere-row">
             <span class="elsewhere-name">{item.name}</span>
-            {place ? <span class="price-pill is-place-only">{place.name}</span> : null}
+            {place ? <span class="place-tag">{place.name}</span> : null}
           </li>
         ))}
       </ul>
@@ -372,22 +329,8 @@ export function ElsewhereSection({ rows }: { rows: ElsewhereRow[] }) {
   );
 }
 
-/** Floating undo toast positioned above the sticky bottom quick-add bar. */
+/** The "Annulla" toast of the action just made, above the bottom add bar. */
 export function FloatingUndoToast({ toast, onUndo }: { toast: UndoToast | null; onUndo: () => void }) {
   if (!toast) return null;
-  return (
-    <div class="toast-wrap">
-      <div class="toast" role="status">
-        <div class="toast-content">
-          <span class="toast-icon" aria-hidden="true">
-            <CheckIcon size={14} />
-          </span>
-          <span class="toast-label">{toast.label}</span>
-        </div>
-        <button type="button" class="toast-undo" onClick={onUndo}>
-          Annulla
-        </button>
-      </div>
-    </div>
-  );
+  return <Toast actionLabel="Annulla" onAction={onUndo}>{toast.label}</Toast>;
 }

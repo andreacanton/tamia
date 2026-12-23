@@ -7,7 +7,6 @@ export interface ParsedPrice {
   store: string | null;
   /** Unit price in euro cents. */
   cents: number;
-  offer: boolean;
 }
 
 export interface ParsedLine {
@@ -87,8 +86,8 @@ export function parseLine(raw: string): ParsedLine {
     text = text.replace(BRAND_RE, " ");
   }
 
-  const offer = new RegExp(OFFER_RE.source, "i").test(text);
-  if (offer) text = text.replace(OFFER_RE, " ");
+  // Special offers are not recorded: the word is only kept out of the name.
+  text = text.replace(OFFER_RE, " ");
 
   let maxText: string | null = null;
   let maxUnit: Unit | null = null;
@@ -132,7 +131,7 @@ export function parseLine(raw: string): ParsedLine {
       continue;
     }
     if (p.store === null) partial = true;
-    kept.push({ store: p.store, cents: p.cents, offer });
+    kept.push({ store: p.store, cents: p.cents });
   }
 
   let threshold: number | null = null;

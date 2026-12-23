@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
 import { describe, expect, test } from "bun:test";
 import { collectNodes, textContent } from "./vnode.ts";
-import { MAX_CENTS, homeView, priceKey } from "@tamia/domain";
+import { MAX_CENTS, homeView } from "@tamia/domain";
 import { formatDay, formatUnitPrice, inputToQuantity, localDay } from "../src/format.ts";
 import {
   PriceFields,
@@ -23,7 +23,7 @@ function setup() {
 
 const priceOf = (store: Store, itemId: string, placeId: string) => store.getState().domain.prices.get(`${itemId}|${placeId}`);
 const addPlace = (store: Store, name: string) => {
-  store.dispatch({ type: "addPlace", name, kind: "store", position: null });
+  store.dispatch({ type: "addPlace", name, position: null });
   return [...store.getState().domain.places.values()].find((p) => p.name === name)!;
 };
 
@@ -59,10 +59,10 @@ describe("prices in the store", () => {
   test("1,89 € for 500 g saves 378 cents/kg, a second price at the same place replaces it", () => {
     const { store, itemId } = setup();
     const a = addPlace(store, "Store A");
-    store.dispatch({ type: "setPrice", itemId, placeId: a.id, amountCents: 189, quantity: 500, quantityUnit: "g", offer: false, observedOn: "2026-11-13" });
-    expect(priceOf(store, itemId, a.id)).toEqual({ cents: 378, observedOn: "2026-11-13", offer: false });
-    store.dispatch({ type: "setPrice", itemId, placeId: a.id, amountCents: 200, quantity: 1, quantityUnit: "kg", offer: true, observedOn: "2026-11-14" });
-    expect(priceOf(store, itemId, a.id)).toEqual({ cents: 200, observedOn: "2026-11-14", offer: true });
+    store.dispatch({ type: "setPrice", itemId, placeId: a.id, amountCents: 189, quantity: 500, quantityUnit: "g", observedOn: "2026-11-13" });
+    expect(priceOf(store, itemId, a.id)).toEqual({ cents: 378, observedOn: "2026-11-13" });
+    store.dispatch({ type: "setPrice", itemId, placeId: a.id, amountCents: 200, quantity: 1, quantityUnit: "kg", observedOn: "2026-11-14" });
+    expect(priceOf(store, itemId, a.id)).toEqual({ cents: 200, observedOn: "2026-11-14" });
     expect(store.getState().domain.prices.size).toBe(1);
   });
 
@@ -70,7 +70,7 @@ describe("prices in the store", () => {
     const { store, itemId } = setup();
     const a = addPlace(store, "Store A");
     const before = store.getState().log.length;
-    expect(() => store.dispatch({ type: "setPrice", itemId, placeId: a.id, amountCents: 189, quantity: 500, quantityUnit: "ml", offer: false, observedOn: "2026-11-13" })).toThrow();
+    expect(() => store.dispatch({ type: "setPrice", itemId, placeId: a.id, amountCents: 189, quantity: 500, quantityUnit: "ml", observedOn: "2026-11-13" })).toThrow();
     expect(store.getState().log.length).toBe(before);
   });
 
@@ -86,7 +86,7 @@ describe("prices in the store", () => {
     const { store, itemId } = setup();
     const a = addPlace(store, "Store A");
     const b = addPlace(store, "Store B");
-    const set = (placeId: string, amountCents: number) => store.dispatch({ type: "setPrice", itemId, placeId, amountCents, quantity: 1, quantityUnit: "kg", offer: false, observedOn: "2026-11-13" });
+    const set = (placeId: string, amountCents: number) => store.dispatch({ type: "setPrice", itemId, placeId, amountCents, quantity: 1, quantityUnit: "kg", observedOn: "2026-11-13" });
     set(a.id, 240);
     set(b.id, 210);
     const row = () => homeView(store.getState().domain).needed[0]!;
@@ -114,15 +114,13 @@ describe("submitPriceEntry", () => {
       amount: "2,45",
       quantity: "500",
       quantityUnit: "g",
-      offer: true,
     });
     expect(first.ok).toBe(true);
     if (first.ok) {
-      expect(first.kind).toBe("price");
       expect(first.replacedPrevious).toBe(false);
       expect(first.events.length).toBeGreaterThan(0);
     }
-    expect(priceOf(store, itemId, a.id)).toEqual({ cents: 490, observedOn: localDay(), offer: true });
+    expect(priceOf(store, itemId, a.id)).toEqual({ cents: 490, observedOn: localDay() });
 
     const second = submitPriceEntry(store, {
       item,
@@ -130,22 +128,20 @@ describe("submitPriceEntry", () => {
       amount: "4,20",
       quantity: "1",
       quantityUnit: "kg",
-      offer: false,
     });
     expect(second.ok).toBe(true);
     if (second.ok) {
-      expect(second.kind).toBe("price");
       expect(second.replacedPrevious).toBe(true);
       expect(second.events.length).toBeGreaterThan(0);
-      expect(priceOf(store, itemId, a.id)).toEqual({ cents: 420, observedOn: localDay(), offer: false });
+      expect(priceOf(store, itemId, a.id)).toEqual({ cents: 420, observedOn: localDay() });
 
       const reverted = store.undo(second.events);
       expect(reverted.length).toBeGreaterThan(0);
-      expect(priceOf(store, itemId, a.id)).toEqual({ cents: 490, observedOn: localDay(), offer: true });
+      expect(priceOf(store, itemId, a.id)).toEqual({ cents: 490, observedOn: localDay() });
     }
   });
 
-  test("rejects missing place, invalid preview, blank price when availability is disallowed, and MAX_CENTS overflow", () => {
+  test("rejects missing place, invalid preview, blank price, and MAX_CENTS overflow", () => {
     const { store, itemId } = setup();
     const a = addPlace(store, "Bottega Alfa");
     const item = store.getState().domain.items.get(itemId)!;
@@ -157,7 +153,6 @@ describe("submitPriceEntry", () => {
         amount: "2,00",
         quantity: "1",
         quantityUnit: "kg",
-        offer: false,
       }),
     ).toEqual({ ok: false, error: "Seleziona un negozio." });
 
@@ -167,7 +162,6 @@ describe("submitPriceEntry", () => {
       amount: "abc",
       quantity: "1",
       quantityUnit: "kg",
-      offer: false,
     });
     expect(badAmount.ok).toBe(false);
     if (!badAmount.ok) expect(badAmount.error).toContain("importo");
@@ -179,7 +173,6 @@ describe("submitPriceEntry", () => {
         amount: "",
         quantity: "1",
         quantityUnit: "kg",
-        offer: false,
       }),
     ).toEqual({ ok: false, error: "Scrivi prezzo e quantità." });
 
@@ -190,7 +183,6 @@ describe("submitPriceEntry", () => {
         amount: "2,00",
         quantity: "",
         quantityUnit: "kg",
-        offer: false,
       }),
     ).toEqual({ ok: false, error: "Scrivi prezzo e quantità." });
 
@@ -200,48 +192,9 @@ describe("submitPriceEntry", () => {
       amount: String(MAX_CENTS / 100 + 1),
       quantity: "1",
       quantityUnit: "kg",
-      offer: false,
     });
     expect(tooHigh.ok).toBe(false);
     expect(priceOf(store, itemId, a.id)).toBeUndefined();
-  });
-
-  test("falls back to availability when allowAvailabilityOnly is true and amount is blank", () => {
-    const { store, itemId } = setup();
-    const a = addPlace(store, "Bottega Alfa");
-    const item = store.getState().domain.items.get(itemId)!;
-
-    const created = submitPriceEntry(store, {
-      item,
-      placeId: a.id,
-      amount: "  ",
-      quantity: "1",
-      quantityUnit: "kg",
-      offer: false,
-      allowAvailabilityOnly: true,
-      alreadyLinked: false,
-    });
-    expect(created.ok).toBe(true);
-    if (created.ok) {
-      expect(created.kind).toBe("availability");
-      expect(created.replacedPrevious).toBe(false);
-      expect(created.events.length).toBeGreaterThan(0);
-    }
-    expect(store.getState().domain.available.has(priceKey(itemId, a.id))).toBe(true);
-
-    const logBefore = store.getState().log.length;
-    const noop = submitPriceEntry(store, {
-      item,
-      placeId: a.id,
-      amount: "",
-      quantity: "1",
-      quantityUnit: "kg",
-      offer: false,
-      allowAvailabilityOnly: true,
-      alreadyLinked: true,
-    });
-    expect(noop).toEqual({ ok: true, kind: "availability", events: [], replacedPrevious: false });
-    expect(store.getState().log.length).toBe(logBefore);
   });
 });
 

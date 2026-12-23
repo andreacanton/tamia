@@ -1,5 +1,5 @@
 /** @jsxImportSource preact */
-import { DomainError, type DomainEvent, homeView } from "@tamia/domain";
+import { DomainError, type DomainEvent, type HomeRow, homeView } from "@tamia/domain";
 import { useMemo, useState } from "preact/hooks";
 import {
   FloatingUndoToast,
@@ -35,13 +35,18 @@ export function Home({ store }: { store: Store }) {
     }
   }
 
-  const reminderDrag = useRowDrag(
-    view.reminders.map((r) => r.item.id),
-    (from, to) => {
-      const row = view.reminders[from];
-      if (row) run(() => store.dispatch({ type: "moveReminder", itemId: row.item.id, to }), `Spostato: ${row.item.name}`);
-    },
-  );
+  // One drag per section, all writing the household Home order (`moveHome`).
+  const useSectionDrag = (rows: HomeRow[]) =>
+    useRowDrag(
+      rows.map((r) => r.item.id),
+      (from, to) => {
+        const row = rows[from];
+        if (row) run(() => store.dispatch({ type: "moveHome", itemId: row.item.id, to }), `Spostato: ${row.item.name}`);
+      },
+    );
+  const neededDrag = useSectionDrag(view.needed);
+  const watchlistDrag = useSectionDrag(view.watchlist);
+  const reminderDrag = useSectionDrag(view.reminders);
 
   const sheetItem = sheetItemId ? domain.items.get(sheetItemId) : undefined;
 
@@ -60,15 +65,16 @@ export function Home({ store }: { store: Store }) {
           emptyMessage="Tutto preso! Usa la barra in basso per aggiungere articoli."
           onCheck={(r) => run(() => store.dispatch({ type: "check", itemId: r.item.id }), `Spuntato: ${r.item.name}`)}
           onOpen={setSheetItemId}
-          onQuantityChange={(item, quantity) =>
-            run(() => store.dispatch({ type: "editItem", itemId: item.id, fields: { quantity } }))
-          }
+          dragRowProps={neededDrag.rowProps}
+          dragHandleProps={neededDrag.handleProps}
         />
 
         <WatchlistSection
           rows={view.watchlist}
           onCheck={(r) => run(() => store.dispatch({ type: "check", itemId: r.item.id }), `Spuntato: ${r.item.name}`)}
           onOpen={setSheetItemId}
+          dragRowProps={watchlistDrag.rowProps}
+          dragHandleProps={watchlistDrag.handleProps}
         />
 
         <RemindersSection
@@ -86,7 +92,7 @@ export function Home({ store }: { store: Store }) {
           store={store}
           item={sheetItem}
           onClose={() => setSheetItemId(null)}
-          onStateChanged={(i, events) => offer(`${i.name}: stato cambiato`, events)}
+          onSaved={(name, events) => offer(`Modificato: ${name}`, events)}
         />
       ) : null}
 

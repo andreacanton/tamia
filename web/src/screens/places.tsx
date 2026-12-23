@@ -1,66 +1,43 @@
 /** @jsxImportSource preact */
-import { DEFAULT_RADIUS_M, DomainError, MAX_TEXT, PLACE_KINDS, compareByName, type Place, type PlaceKind, type Position } from "@tamia/domain";
+import {
+  DEFAULT_RADIUS_M,
+  DomainError,
+  MAX_TEXT,
+  RADIUS_STEPS,
+  compareByName,
+  nearestRadiusStep,
+  type Place,
+  type Position,
+} from "@tamia/domain";
 import { useMemo, useState } from "preact/hooks";
 import { useStore, type Store } from "../store/index.ts";
-import { CloseIcon, CrosshairIcon, MapIcon, PinIcon, PlusIcon, StarIcon } from "../components/icons.tsx";
-import { MapPicker } from "../components/map-picker.tsx";
-
-const KIND_LABELS: Record<PlaceKind, string> = { store: "Negozio", other: "Altro" };
+import { ChevronLeftIcon, CloseIcon, CrosshairIcon, MapIcon, PinIcon, PinOffIcon, PlusIcon, StarIcon } from "../components/icons.tsx";
+import { PlaceMap } from "../components/map-picker.tsx";
 
 const message = (err: unknown) => (err instanceof DomainError ? err.message : "Salvataggio non riuscito.");
-
-function parseCoordinate(text: string, min: number, max: number): number | undefined {
-  const n = Number(text.trim().replace(",", "."));
-  return text.trim() !== "" && Number.isFinite(n) && n >= min && n <= max ? n : undefined;
-}
-
-/** The position typed in the fields, when both are valid. */
-function fieldsPosition(lat: string, lon: string): Position | undefined {
-  const la = parseCoordinate(lat, -90, 90);
-  const lo = parseCoordinate(lon, -180, 180);
-  return la === undefined || lo === undefined ? undefined : { lat: la, lon: lo };
-}
 
 export interface PlaceFormInput {
   place?: Place;
   name: string;
-  kind: PlaceKind;
-  radius: string;
+  /** Radius in metres, one of `RADIUS_STEPS`. */
+  radius: number;
   favorite: boolean;
-  lat: string;
-  lon: string;
+  /** The position of the editor draft, `null` for none. */
+  position: Position | null;
 }
 
 /** Validates place form fields and dispatches `addPlace` or `editPlace`. */
 export function savePlace(store: Store, input: PlaceFormInput): { ok: true } | { ok: false; error: string } {
-  let position: Position | null = null;
-  if (input.lat.trim() !== "" || input.lon.trim() !== "") {
-    const pos = fieldsPosition(input.lat, input.lon);
-    if (!pos) {
-      return { ok: false, error: "Latitudine e longitudine devono essere numeri validi." };
-    }
-    position = pos;
-  }
-  const r = Number(input.radius.trim());
-  if (!Number.isInteger(r)) {
-    return { ok: false, error: "Il raggio deve essere un numero intero di metri." };
-  }
+  const { position } = input;
   try {
     if (input.place) {
       store.dispatch({
         type: "editPlace",
         placeId: input.place.id,
-        fields: { name: input.name, kind: input.kind, radius: r, position, favorite: input.favorite },
+        fields: { name: input.name, radius: input.radius, position, favorite: input.favorite },
       });
     } else {
-      store.dispatch({
-        type: "addPlace",
-        name: input.name,
-        kind: input.kind,
-        radius: r,
-        position,
-        favorite: input.favorite,
-      });
+      store.dispatch({ type: "addPlace", name: input.name, radius: input.radius, position, favorite: input.favorite });
     }
     return { ok: true };
   } catch (err) {
@@ -68,16 +45,24 @@ export function savePlace(store: Store, input: PlaceFormInput): { ok: true } | {
   }
 }
 
+/**
+ * Moves every place whose radius is not on a step to the nearest step, through the normal edit intent.
+ * Returns how many places it changed; it writes nothing when every radius is already on a step.
+ */
+export function normalizeRadii(store: Store): number {
+  let changed = 0;
+  for (const place of store.getState().domain.places.values()) {
+    const radius = nearestRadiusStep(place.radius);
+    if (radius === place.radius) continue;
+    store.dispatch({ type: "editPlace", placeId: place.id, fields: { radius } });
+    changed++;
+  }
+  return changed;
+}
+
 /** Toggles a place's favorite flag directly in the store. */
 export function togglePlaceFavorite(store: Store, placeId: string, favorite: boolean): void {
   store.dispatch({ type: "editPlace", placeId, fields: { favorite } });
-}
-
-export interface PlacesViewProps {
-  places: Place[];
-  onAdd(): void;
-  onEdit(placeId: string): void;
-  onToggleFavorite(placeId: string, favorite: boolean): void;
 }
 
 /** Places in Italian alphabetical order, favorites included: the Luoghi list never reorders. */
@@ -85,28 +70,46 @@ export function alphabeticalPlaces(places: Iterable<Place>): Place[] {
   return [...places].sort(compareByName);
 }
 
-/** Presentational view for the "Luoghi" screen. */
-export function PlacesView({ places, onAdd, onEdit, onToggleFavorite }: PlacesViewProps) {
+export interface PlacesHeaderProps {
+  places: readonly Place[];
+  onAdd(): void;
+}
+
+/** Sticky header of the "Luoghi" screen: back to Home, title, counts and the "Nuovo" button. */
+export function PlacesHeader({ places, onAdd }: PlacesHeaderProps) {
   const gpsCount = places.filter((p) => p.position !== null).length;
   const placesWord = places.length === 1 ? "luogo" : "luoghi";
+  return (
+    <header class="places-nav">
+      <a href="#/" class="places-back" aria-label="Torna a Casa">
+        <ChevronLeftIcon size={20} />
+      </a>
+      <div class="places-header-info">
+        <h2 id="places-title" class="places-title">
+          Luoghi
+        </h2>
+        <p class="places-subtitle">
+          {places.length} {placesWord} · {gpsCount} con GPS attivo
+        </p>
+      </div>
+      <button type="button" class="places-add-btn" aria-label="Aggiungi luogo" onClick={onAdd}>
+        <PlusIcon size={16} />
+        <span>Nuovo</span>
+      </button>
+    </header>
+  );
+}
 
+export interface PlacesViewProps {
+  places: Place[];
+  onEdit(placeId: string): void;
+  onToggleFavorite(placeId: string, favorite: boolean): void;
+}
+
+/** Presentational list of the "Luoghi" screen. */
+export function PlacesView({ places, onEdit, onToggleFavorite }: PlacesViewProps) {
   return (
     <section class="places-screen" aria-labelledby="places-title">
-      <div class="places-header">
-        <div class="places-header-info">
-          <h2 id="places-title" class="places-title">
-            Luoghi
-          </h2>
-          <p class="places-subtitle">
-            {places.length} {placesWord} · {gpsCount} con GPS attivo
-          </p>
-        </div>
-        <button type="button" class="places-add-btn" aria-label="Aggiungi luogo" onClick={onAdd}>
-          <PlusIcon size={16} />
-          <span>Nuovo</span>
-        </button>
-      </div>
-
       {places.length === 0 ? (
         <p class="empty-card">Nessun luogo.</p>
       ) : (
@@ -123,30 +126,19 @@ export function PlacesView({ places, onAdd, onEdit, onToggleFavorite }: PlacesVi
                     aria-label={p.favorite ? "Rimuovi dai preferiti" : "Segna come preferito"}
                     onClick={() => onToggleFavorite(p.id, !p.favorite)}
                   >
-                    <StarIcon size={18} filled={p.favorite} />
+                    <StarIcon size={20} filled={p.favorite} />
                   </button>
                   <button type="button" class="place-card-main" onClick={() => onEdit(p.id)}>
-                    <div class="place-card-left">
-                      <span class={hasGps ? "place-card-icon is-gps" : "place-card-icon"} aria-hidden="true">
-                        <PinIcon size={18} />
+                    <span class={hasGps ? "place-card-icon is-gps" : "place-card-icon"} aria-hidden="true">
+                      <PinIcon size={18} />
+                    </span>
+                    <span class="place-card-name">{p.name}</span>
+                    {hasGps ? (
+                      <span class="place-gps-badge">
+                        <span class="place-gps-dot" aria-hidden="true" />
+                        GPS · {p.radius} m
                       </span>
-                      <div class="place-card-info">
-                        <span class="place-card-name">{p.name}</span>
-                        <span class={p.kind === "other" ? "place-kind-badge is-other" : "place-kind-badge"}>
-                          {KIND_LABELS[p.kind]}
-                        </span>
-                      </div>
-                    </div>
-                    <div class="place-card-status">
-                      {hasGps ? (
-                        <span class="place-gps-badge">
-                          <span class="place-gps-dot" aria-hidden="true" />
-                          GPS · {p.radius} m
-                        </span>
-                      ) : (
-                        <span class="place-manual-badge">Manuale</span>
-                      )}
-                    </div>
+                    ) : null}
                   </button>
                 </div>
               </li>
@@ -158,24 +150,24 @@ export function PlacesView({ places, onAdd, onEdit, onToggleFavorite }: PlacesVi
   );
 }
 
-/** "Luoghi": list of places, with a sheet to add or edit one. */
-export function Places({ store }: { store: Store }) {
+/** What the "Luoghi" screen is editing: `null` nothing, "new" a new place, otherwise a place id. */
+export type PlaceEditing = string | "new" | null;
+
+/** "Luoghi": list of places, with a sheet to add or edit one. The header is `PlacesHeader`. */
+export function Places({ store, editing, onEditing }: { store: Store; editing: PlaceEditing; onEditing(next: PlaceEditing): void }) {
   const { domain } = useStore(store);
   const places = useMemo(() => alphabeticalPlaces(domain.places.values()), [domain]);
-  // `null` closed, "new" adding, otherwise the id of the place being edited.
-  const [editing, setEditing] = useState<string | "new" | null>(null);
   const place = editing && editing !== "new" ? domain.places.get(editing) : undefined;
 
   return (
     <>
       <PlacesView
         places={places}
-        onAdd={() => setEditing("new")}
-        onEdit={(id) => setEditing(id)}
+        onEdit={(id) => onEditing(id)}
         onToggleFavorite={(id, favorite) => togglePlaceFavorite(store, id, favorite)}
       />
       {editing === "new" || place ? (
-        <PlaceSheet key={editing} store={store} place={place} onClose={() => setEditing(null)} />
+        <PlaceSheet key={editing} store={store} place={place} onClose={() => onEditing(null)} />
       ) : null}
     </>
   );
@@ -183,15 +175,15 @@ export function Places({ store }: { store: Store }) {
 
 function PlaceSheet({ store, place, onClose }: { store: Store; place?: Place; onClose(): void }) {
   const [name, setName] = useState(place?.name ?? "");
-  const [kind, setKind] = useState<PlaceKind>(place?.kind ?? "store");
-  const [radius, setRadius] = useState(String(place?.radius ?? DEFAULT_RADIUS_M));
+  // A radius saved outside the steps is shown, and saved, on the nearest one.
+  const [radius, setRadius] = useState(nearestRadiusStep(place?.radius ?? DEFAULT_RADIUS_M));
   const [favorite, setFavorite] = useState(place?.favorite ?? false);
   const currentFavorite = place ? place.favorite : favorite;
-  const [lat, setLat] = useState(place?.position ? String(place.position.lat) : "");
-  const [lon, setLon] = useState(place?.position ? String(place.position.lon) : "");
+  // The position is part of the draft: only moving the map, "Usa la mia posizione" and "Rimuovi posizione" change it.
+  const [position, setPosition] = useState<Position | null>(place?.position ?? null);
+  const [mapOpen, setMapOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
-  const [picking, setPicking] = useState(false);
 
   function handleFavorite(value: boolean) {
     if (place) {
@@ -206,8 +198,8 @@ function PlaceSheet({ store, place, onClose }: { store: Store; place?: Place; on
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        setLat(pos.coords.latitude.toFixed(6));
-        setLon(pos.coords.longitude.toFixed(6));
+        setPosition({ lat: Number(pos.coords.latitude.toFixed(6)), lon: Number(pos.coords.longitude.toFixed(6)) });
+        setMapOpen(true);
         setError(null);
         setLocating(false);
       },
@@ -221,15 +213,13 @@ function PlaceSheet({ store, place, onClose }: { store: Store; place?: Place; on
 
   function save(e: Event) {
     e.preventDefault();
-    const res = savePlace(store, { place, name, kind, radius, favorite: currentFavorite, lat, lon });
+    const res = savePlace(store, { place, name, radius, favorite: currentFavorite, position });
     if (!res.ok) {
       setError(res.error);
       return;
     }
     onClose();
   }
-
-  const radiusM = Number(radius.trim());
 
   return (
     <div class="sheet-backdrop" onClick={onClose}>
@@ -254,106 +244,105 @@ function PlaceSheet({ store, place, onClose }: { store: Store; place?: Place; on
           </div>
 
           <div class="sheet-body thin-scroll place-sheet-body">
-            <div class="sheet-field">
-              <label class="sheet-field-label" for="place-name-input">
-                Nome luogo
-              </label>
-              <div class="place-name-row">
+            <div class="place-name-row">
+              <label class="sheet-field">
+                <span class="sheet-field-label">Nome</span>
                 <input
-                  id="place-name-input"
                   name="name"
                   maxLength={MAX_TEXT}
                   placeholder="es. Conad, Farmacia..."
                   value={name}
                   onInput={(e) => setName(e.currentTarget.value)}
                 />
-                <button
-                  type="button"
-                  class={currentFavorite ? "place-favorite-btn is-favorite" : "place-favorite-btn"}
-                  aria-pressed={currentFavorite}
-                  aria-label={currentFavorite ? "Rimuovi dai preferiti" : "Segna come preferito"}
-                  title={currentFavorite ? "Rimuovi dai preferiti" : "Segna come preferito"}
-                  onClick={() => handleFavorite(!currentFavorite)}
-                >
-                  <StarIcon size={20} filled={currentFavorite} />
-                </button>
+              </label>
+              <button
+                type="button"
+                class={currentFavorite ? "place-favorite-btn is-favorite" : "place-favorite-btn"}
+                aria-pressed={currentFavorite}
+                aria-label={currentFavorite ? "Rimuovi dai preferiti" : "Segna come preferito"}
+                title={currentFavorite ? "Rimuovi dai preferiti" : "Segna come preferito"}
+                onClick={() => handleFavorite(!currentFavorite)}
+              >
+                <StarIcon size={20} filled={currentFavorite} />
+              </button>
+            </div>
+
+            <div class="place-radius-field">
+              <div class="place-radius-head">
+                <label class="sheet-field-label" for="place-radius">
+                  Raggio di rilevamento
+                </label>
+                <output for="place-radius" class="place-radius-value">
+                  {radius} m
+                </output>
               </div>
-            </div>
-
-            <div class="sheet-grid-2">
-              <label class="sheet-field">
-                <span class="sheet-field-label">Tipo</span>
-                <select name="kind" value={kind} onChange={(e) => setKind(e.currentTarget.value as PlaceKind)}>
-                  {PLACE_KINDS.map((k) => (
-                    <option key={k} value={k}>
-                      {KIND_LABELS[k]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label class="sheet-field">
-                <span class="sheet-field-label">Raggio (metri)</span>
-                <input
-                  name="radius"
-                  inputMode="numeric"
-                  placeholder={String(DEFAULT_RADIUS_M)}
-                  value={radius}
-                  onInput={(e) => setRadius(e.currentTarget.value)}
-                />
-              </label>
-            </div>
-
-            {picking ? (
-              <MapPicker
-                initial={fieldsPosition(lat, lon)}
-                radius={Number.isInteger(radiusM) && radiusM > 0 ? radiusM : DEFAULT_RADIUS_M}
-                onPick={(p) => {
-                  setLat(p.lat.toFixed(6));
-                  setLon(p.lon.toFixed(6));
-                  setError(null);
-                  setPicking(false);
-                }}
-                onCancel={() => setPicking(false)}
+              <input
+                id="place-radius"
+                name="radius"
+                type="range"
+                min={RADIUS_STEPS[0]}
+                max={RADIUS_STEPS[RADIUS_STEPS.length - 1]}
+                step={RADIUS_STEPS[1] - RADIUS_STEPS[0]}
+                value={radius}
+                aria-valuetext={`${radius} m`}
+                onInput={(e) => setRadius(nearestRadiusStep(Number(e.currentTarget.value)))}
               />
-            ) : (
-              <div class="place-location-actions">
-                <button type="button" class="place-loc-btn is-accent" disabled={locating} onClick={useMyPosition}>
-                  <CrosshairIcon size={16} />
-                  <span>{locating ? "Cerco la posizione…" : "Usa la mia posizione"}</span>
-                </button>
-                <button type="button" class="place-loc-btn" onClick={() => setPicking(true)}>
-                  <MapIcon size={16} />
-                  <span>Scegli sulla mappa</span>
-                </button>
+              <div class="place-radius-ticks" aria-hidden="true">
+                {RADIUS_STEPS.map((step) => (
+                  <span key={step} class={step === radius ? "is-current" : undefined}>
+                    {step}
+                  </span>
+                ))}
               </div>
-            )}
-
-            <div class="sheet-grid-2">
-              <label class="sheet-field">
-                <span class="sheet-field-label">Latitudine</span>
-                <input
-                  class="place-coord-input"
-                  name="lat"
-                  inputMode="decimal"
-                  placeholder="—"
-                  value={lat}
-                  onInput={(e) => setLat(e.currentTarget.value)}
-                />
-              </label>
-              <label class="sheet-field">
-                <span class="sheet-field-label">Longitudine</span>
-                <input
-                  class="place-coord-input"
-                  name="lon"
-                  inputMode="decimal"
-                  placeholder="—"
-                  value={lon}
-                  onInput={(e) => setLon(e.currentTarget.value)}
-                />
-              </label>
             </div>
 
-            <p class="place-gps-hint">Senza posizione il luogo non viene mai rilevato: si sceglie a mano.</p>
+            <div class="place-position-field">
+              <div class="place-position-head">
+                <span class="sheet-field-label">Posizione</span>
+                {position ? (
+                  <span class="place-position-status">
+                    <span class="place-gps-dot" aria-hidden="true" />
+                    Impostata · GPS attivo
+                  </span>
+                ) : (
+                  <span class="place-position-status is-unset">Non impostata</span>
+                )}
+              </div>
+              <button type="button" class="place-loc-btn" disabled={locating} onClick={useMyPosition}>
+                <CrosshairIcon size={16} />
+                <span>{locating ? "Cerco la posizione…" : "Usa la mia posizione"}</span>
+              </button>
+              {position ? (
+                <button type="button" class="place-remove-pos-btn" onClick={() => setPosition(null)}>
+                  <PinOffIcon size={16} />
+                  <span>Rimuovi posizione</span>
+                </button>
+              ) : null}
+            </div>
+
+            {mapOpen ? (
+              <>
+                <PlaceMap
+                  position={position ?? undefined}
+                  radius={radius}
+                  onMove={(p) => {
+                    setPosition({ lat: Number(p.lat.toFixed(6)), lon: Number(p.lon.toFixed(6)) });
+                    setError(null);
+                  }}
+                />
+                <div class="place-map-foot">
+                  <p class="place-gps-hint">Il punto sotto il mirino diventa la posizione.</p>
+                  <button type="button" class="place-map-toggle" aria-expanded="true" onClick={() => setMapOpen(false)}>
+                    Nascondi mappa
+                  </button>
+                </div>
+              </>
+            ) : (
+              <button type="button" class="place-map-open-btn" aria-expanded="false" onClick={() => setMapOpen(true)}>
+                <MapIcon size={18} />
+                <span>Mostra mappa</span>
+              </button>
+            )}
 
             {error ? (
               <p role="alert" class="error">
@@ -363,10 +352,10 @@ function PlaceSheet({ store, place, onClose }: { store: Store; place?: Place; on
           </div>
 
           <div class="sheet-footer">
-            <button type="button" class="btn-secondary" onClick={onClose}>
-              Chiudi
+            <button type="button" class="btn-secondary btn-flex" onClick={onClose}>
+              Annulla
             </button>
-            <button type="submit" class="btn-primary btn-flex">
+            <button type="submit" class="btn-primary place-save-btn">
               Salva
             </button>
           </div>

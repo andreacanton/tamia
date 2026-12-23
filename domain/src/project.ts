@@ -1,4 +1,4 @@
-import { DEFAULT_RADIUS_M, ENTITIES, type DomainEvent, type Entity, type ItemFields, type PlaceFields, type PriceValue } from "./model.ts";
+import { DEFAULT_RADIUS_M, ENTITIES, currentPrice, type DomainEvent, type Entity, type ItemFields, type PlaceFields, type PriceValue } from "./model.ts";
 
 export type Item = ItemFields & { id: string };
 export type Place = PlaceFields & { id: string };
@@ -72,7 +72,9 @@ export class DomainState {
             note: (f.note as string) ?? "",
             quantity: (f.quantity as string | null) ?? null,
             boughtAt: (f.boughtAt as number | null) ?? null,
+            homeOrder: (f.homeOrder as number | null) ?? null,
             reminderOrder: (f.reminderOrder as number | null) ?? null,
+            checkPlace: (f.checkPlace as string | null) ?? null,
           }
         : undefined,
     );
@@ -81,7 +83,6 @@ export class DomainState {
         ? {
             id,
             name: f.name,
-            kind: (f.kind as Place["kind"]) ?? "store",
             position: (f.position as Place["position"]) ?? null,
             radius: (f.radius as number) ?? DEFAULT_RADIUS_M,
             favorite: (f.favorite as boolean) ?? false,
@@ -104,7 +105,8 @@ export class DomainState {
     for (const e of events) {
       if (!(ENTITIES as readonly string[]).includes(e.entity)) continue;
       const key = slotKey(e.entity, e.entityId, e.field);
-      const next: Slot = { entity: e.entity, entityId: e.entityId, field: e.field, value: e.value, at: e.at, clientId: e.clientId, id: e.id };
+      const value = e.entity === "price" ? currentPrice(e.value) : e.value;
+      const next: Slot = { entity: e.entity, entityId: e.entityId, field: e.field, value, at: e.at, clientId: e.clientId, id: e.id };
       const current = (slots ?? this.#slots).get(key);
       if (current && !wins(next, current)) continue;
       slots ??= new Map(this.#slots);

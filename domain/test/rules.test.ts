@@ -5,7 +5,9 @@ import {
   MAX_CENTS,
   MAX_TEXT,
   applyEvents,
+  VISIT_GAP_MS,
   bestPrice,
+  cartView,
   comparePlaces,
   homeView,
   linkedPlaces,
@@ -14,8 +16,7 @@ import {
   plan,
   priceKey,
   project,
-  recentlyChecked,
-  routeKey,
+    routeKey,
   search,
   storeView,
   suggestedPlace,
@@ -23,6 +24,7 @@ import {
   quantityUnitsFor,
   unitPrice,
   validateEvent,
+  nearestRadiusStep,
   type DomainEvent,
   type Intent,
 } from "../src/index.ts";
@@ -58,8 +60,8 @@ describe("project", () => {
       state = r.state;
       all.push(...r.events);
     };
-    step({ type: "addPlace", name: "Store A", kind: "store", position: { lat: 45, lon: 9 } }, 1, "a");
-    step({ type: "addPlace", name: "Store B", kind: "store" }, 2, "b");
+    step({ type: "addPlace", name: "Store A", position: { lat: 45, lon: 9 } }, 1, "a");
+    step({ type: "addPlace", name: "Store B" }, 2, "b");
     step({ type: "add", text: "Olio max 9 €/l" }, 3, "a");
     step({ type: "add", text: "Pane" }, 4, "b");
     step({ type: "add", text: "Latte" }, 5, "a");
@@ -69,7 +71,7 @@ describe("project", () => {
     step({ type: "setState", itemId: pane, state: "needed" }, 7, "a");
     step({ type: "checkAt", itemId: pane, placeId: a, index: 4 }, 8, "a");
     step({ type: "editItem", itemId: pane, fields: { note: "integrale" } }, 9, "b");
-    step({ type: "setPrice", itemId: pane, placeId: a, amountCents: 300, quantity: 1, quantityUnit: "piece", offer: false, observedOn: "2026-01-01" }, 10, "a");
+    step({ type: "setPrice", itemId: pane, placeId: a, amountCents: 300, quantity: 1, quantityUnit: "piece", observedOn: "2026-01-01" }, 10, "a");
     return all;
   })();
 
@@ -193,7 +195,7 @@ describe("plan", () => {
   test("invalid intents throw DomainError", () => {
     expect(() => plan(DomainState.empty, { type: "add", text: "  " }, ctxAt(1))).toThrow(DomainError);
     expect(() => plan(DomainState.empty, { type: "check", itemId: "nope" }, ctxAt(1))).toThrow(DomainError);
-    expect(() => plan(DomainState.empty, { type: "addPlace", name: "", kind: "store" }, ctxAt(1))).toThrow(DomainError);
+    expect(() => plan(DomainState.empty, { type: "addPlace", name: "" }, ctxAt(1))).toThrow(DomainError);
   });
 
   test("setState and editItem only emit changed fields", () => {
@@ -237,7 +239,7 @@ describe("plan", () => {
 
   test("moving an item to catalog clears a non-null quantity with prev and undo restores it", () => {
     let state = seed(
-      { type: "addPlace", name: "Store A", kind: "store" },
+      { type: "addPlace", name: "Store A" },
       { type: "add", text: "Item A 3" },
       { type: "add", text: "Item B 2" },
       { type: "add", text: "Item C 4" },
@@ -338,7 +340,7 @@ describe("plan", () => {
     expect([...undone.state.items.values()][0]!.state).toBe("catalog");
   });
 
-  test("undo of a single recentlyChecked event restores needed, reminder, and watchlist items", () => {
+  test("undo of a single check event restores needed, reminder, and watchlist items", () => {
     let state = DomainState.empty;
     const log: DomainEvent[] = [];
     const step = (intent: Intent, now: number) => {
@@ -348,6 +350,7 @@ describe("plan", () => {
       return r;
     };
 
+    const lastCheck = (id: string) => [...log].reverse().find((e) => e.entityId === id && (e.field === "state" || e.field === "boughtAt") && e.value !== "needed" && e.value !== "reminder" && e.value !== "watchlist")!;
     step({ type: "add", text: "Pane 2" }, 100);
     step({ type: "add", text: "Portare scarpe" }, 110);
     step({ type: "add", text: "Ritirare giacca" }, 120);
@@ -360,44 +363,42 @@ describe("plan", () => {
     ];
     step({ type: "setState", itemId: scarpe, state: "reminder" }, 140);
     step({ type: "setState", itemId: giacca, state: "reminder" }, 150);
-    step({ type: "moveReminder", itemId: giacca, to: 0 }, 160);
-    const savedOrder = state.items.get(giacca)!.reminderOrder;
+    step({ type: "moveHome", itemId: giacca, to: 0 }, 160);
+    const savedOrder = state.items.get(giacca)!.homeOrder;
     expect(savedOrder).not.toBeNull();
     step({ type: "setState", itemId: olio, state: "watchlist" }, 170);
 
     // 1. Checked needed item: undoing only the single state event restores state to needed and leaves cleared quantity as null.
     step({ type: "check", itemId: pane }, 200);
     expect(state.items.get(pane)).toMatchObject({ state: "catalog", quantity: null });
-    const paneRecent = recentlyChecked(log, 10).find((e) => e.entityId === pane)!;
+    const paneRecent = lastCheck(pane);
     expect(paneRecent.field).toBe("state");
     step({ type: "undo", events: [paneRecent] }, 210);
     expect(state.items.get(pane)).toMatchObject({ state: "needed", quantity: null });
-    expect(recentlyChecked(log, 10).some((e) => e.entityId === pane)).toBe(false);
 
-    // 2. Checked reminder item: undoing the single state event restores state to reminder and preserves reminderOrder.
+    // 2. Checked reminder item: undoing the single state event restores state to reminder and preserves homeOrder.
     step({ type: "check", itemId: giacca }, 300);
     expect(state.items.get(giacca)!.state).toBe("catalog");
-    const giaccaRecent = recentlyChecked(log, 10).find((e) => e.entityId === giacca)!;
+    const giaccaRecent = lastCheck(giacca);
     expect(giaccaRecent.field).toBe("state");
     step({ type: "undo", events: [giaccaRecent] }, 310);
-    expect(state.items.get(giacca)).toMatchObject({ state: "reminder", reminderOrder: savedOrder });
+    expect(state.items.get(giacca)).toMatchObject({ state: "reminder", homeOrder: savedOrder });
     expect(homeView(state).reminders.map((r) => r.item.name)).toEqual(["Ritirare giacca", "Portare scarpe"]);
 
-    // 3. First-time checked watchlist item: boughtAt has prev === undefined; undo sets boughtAt to null and removes it from recentlyChecked.
+    // 3. First-time checked watchlist item: boughtAt has prev === undefined; undo sets boughtAt to null and .
     step({ type: "check", itemId: olio }, 400);
     expect(state.items.get(olio)).toMatchObject({ state: "watchlist", boughtAt: 400 });
-    const firstWatchRecent = recentlyChecked(log, 10).find((e) => e.entityId === olio)!;
+    const firstWatchRecent = lastCheck(olio);
     expect(firstWatchRecent.field).toBe("boughtAt");
     expect(firstWatchRecent.prev).toBeUndefined();
     step({ type: "undo", events: [firstWatchRecent] }, 410);
     expect(state.items.get(olio)).toMatchObject({ state: "watchlist", boughtAt: null });
-    expect(recentlyChecked(log, 10).some((e) => e.entityId === olio)).toBe(false);
 
     // 4. Repeat-checked watchlist item: boughtAt has prev set to the earlier timestamp; undo restores that earlier timestamp.
     step({ type: "check", itemId: olio }, 500);
     step({ type: "check", itemId: olio }, 600);
     expect(state.items.get(olio)!.boughtAt).toBe(600);
-    const repeatWatchRecent = recentlyChecked(log, 10).find((e) => e.entityId === olio)!;
+    const repeatWatchRecent = lastCheck(olio);
     expect(repeatWatchRecent.field).toBe("boughtAt");
     expect(repeatWatchRecent.prev).toBe(500);
     step({ type: "undo", events: [repeatWatchRecent] }, 610);
@@ -405,34 +406,34 @@ describe("plan", () => {
   });
 
   test("setPrice normalises the unit price and rejects incompatible units", () => {
-    let state = seed({ type: "add", text: "Farina max 2 €/kg" }, { type: "addPlace", name: "Store A", kind: "store" });
+    let state = seed({ type: "add", text: "Farina max 2 €/kg" }, { type: "addPlace", name: "Store A" });
     const item = itemId(state, "Farina");
     const place = placeId(state, "Store A");
-    const price = { type: "setPrice", itemId: item, placeId: place, amountCents: 189, quantity: 500, quantityUnit: "g", offer: true, observedOn: "2026-02-01" } as const;
+    const price = { type: "setPrice", itemId: item, placeId: place, amountCents: 189, quantity: 500, quantityUnit: "g", observedOn: "2026-02-01" } as const;
     state = run(state, price).state;
-    expect(state.prices.get(priceKey(item, place))).toEqual({ cents: 378, observedOn: "2026-02-01", offer: true });
+    expect(state.prices.get(priceKey(item, place))).toEqual({ cents: 378, observedOn: "2026-02-01" });
     expect(() => plan(state, { ...price, quantityUnit: "ml" }, ctxAt(1))).toThrow(DomainError);
     const cleared = run(state, { type: "clearPrice", itemId: item, placeId: place });
     expect(cleared.state.prices.size).toBe(0);
-    expect(cleared.events[0]!.prev).toEqual({ cents: 378, observedOn: "2026-02-01", offer: true });
+    expect(cleared.events[0]!.prev).toEqual({ cents: 378, observedOn: "2026-02-01" });
   });
 
   test("addPlace defaults the radius", () => {
-    const state = seed({ type: "addPlace", name: "Store A", kind: "store" });
+    const state = seed({ type: "addPlace", name: "Store A" });
     expect([...state.places.values()][0]).toMatchObject({ radius: 100, position: null });
   });
 
   test("addPlace writes the favorite flag and defaults it to false", () => {
-    const favorite = run(DomainState.empty, { type: "addPlace", name: "Store A", kind: "store", favorite: true }, 1);
+    const favorite = run(DomainState.empty, { type: "addPlace", name: "Store A", favorite: true }, 1);
     expect(favorite.events.find((e) => e.entity === "place" && e.field === "favorite")).toMatchObject({ value: true });
     expect([...favorite.state.places.values()][0]!.favorite).toBe(true);
-    const plain = run(DomainState.empty, { type: "addPlace", name: "Store B", kind: "store" }, 1);
+    const plain = run(DomainState.empty, { type: "addPlace", name: "Store B" }, 1);
     expect(plain.events.find((e) => e.entity === "place" && e.field === "favorite")).toMatchObject({ value: false });
     expect([...plain.state.places.values()][0]!.favorite).toBe(false);
   });
 
   test("editPlace toggles favorite with the previous value and writes nothing when unchanged", () => {
-    const state = seed({ type: "addPlace", name: "Store A", kind: "store", favorite: true });
+    const state = seed({ type: "addPlace", name: "Store A", favorite: true });
     const id = placeId(state, "Store A");
     const off = run(state, { type: "editPlace", placeId: id, fields: { favorite: false } });
     expect(off.events).toEqual([expect.objectContaining({ entity: "place", entityId: id, field: "favorite", value: false, prev: true })]);
@@ -535,10 +536,10 @@ describe("plan", () => {
     expect(toCatalog.state.items.get(id)!.quantity).toBeNull();
 
     // addPlace & editPlace: boundary-valid and over-limit names
-    const addedPlace = run(added.state, { type: "addPlace", name: `  ${"p".repeat(MAX_TEXT)}  `, kind: "store" }, 70);
+    const addedPlace = run(added.state, { type: "addPlace", name: `  ${"p".repeat(MAX_TEXT)}  ` }, 70);
     expectAllValid(addedPlace.events);
     const pid = placeId(addedPlace.state, "p".repeat(MAX_TEXT));
-    expectRejectsWithoutEmitting(added.state, { type: "addPlace", name: "p".repeat(MAX_TEXT + 1), kind: "store" });
+    expectRejectsWithoutEmitting(added.state, { type: "addPlace", name: "p".repeat(MAX_TEXT + 1) });
 
     const editedPlace = run(addedPlace.state, { type: "editPlace", placeId: pid, fields: { name: "q".repeat(MAX_TEXT) } }, 80);
     expectAllValid(editedPlace.events);
@@ -547,14 +548,14 @@ describe("plan", () => {
     // setPrice: boundary-valid (0 and MAX_CENTS) and over-limit (direct and via unit conversion)
     const zeroPrice = run(
       addedPlace.state,
-      { type: "setPrice", itemId: id, placeId: pid, amountCents: 0, quantity: 1, quantityUnit: "kg", offer: false, observedOn: "2026-02-01" },
+      { type: "setPrice", itemId: id, placeId: pid, amountCents: 0, quantity: 1, quantityUnit: "kg", observedOn: "2026-02-01" },
       90,
     );
     expectAllValid(zeroPrice.events);
 
     const maxPrice = run(
       zeroPrice.state,
-      { type: "setPrice", itemId: id, placeId: pid, amountCents: MAX_CENTS, quantity: 1, quantityUnit: "kg", offer: false, observedOn: "2026-02-01" },
+      { type: "setPrice", itemId: id, placeId: pid, amountCents: MAX_CENTS, quantity: 1, quantityUnit: "kg", observedOn: "2026-02-01" },
       100,
     );
     expectAllValid(maxPrice.events);
@@ -566,7 +567,6 @@ describe("plan", () => {
       amountCents: MAX_CENTS + 1,
       quantity: 1,
       quantityUnit: "kg",
-      offer: false,
       observedOn: "2026-02-01",
     });
     expectRejectsWithoutEmitting(addedPlace.state, {
@@ -576,7 +576,6 @@ describe("plan", () => {
       amountCents: 100_000,
       quantity: 0.5,
       quantityUnit: "g",
-      offer: false,
       observedOn: "2026-02-01",
     });
   });
@@ -585,7 +584,7 @@ describe("plan", () => {
 describe("route", () => {
   const base = () =>
     seed(
-      { type: "addPlace", name: "Store A", kind: "store" },
+      { type: "addPlace", name: "Store A" },
       { type: "add", text: "Pane" },
       { type: "add", text: "Latte" },
       { type: "add", text: "Mele" },
@@ -638,7 +637,7 @@ describe("route", () => {
     });
 
     test("moves to any target index, and projecting the log agrees", () => {
-      let state = seed(...["Arance", "Burro", "Cipolle", "Datteri", "Erbette"].map((text) => ({ type: "add", text }) as const), { type: "addPlace", name: "Store A", kind: "store" });
+      let state = seed(...["Arance", "Burro", "Cipolle", "Datteri", "Erbette"].map((text) => ({ type: "add", text }) as const), { type: "addPlace", name: "Store A" });
       const a = placeId(state, "Store A");
       const start = state;
       expect(names(state, a)).toEqual(["Arance", "Burro", "Cipolle", "Datteri", "Erbette"]);
@@ -718,11 +717,13 @@ describe("route", () => {
   });
 });
 
-describe("reminder order", () => {
+describe("home order", () => {
   const reminders = (state: DomainState) => homeView(state).reminders.map((r) => r.item.name);
+  const needed = (state: DomainState) => homeView(state).needed.map((r) => r.item.name);
+  const watchlist = (state: DomainState) => homeView(state).watchlist.map((r) => r.item.name);
   const base = () => {
     let state = seed(
-      { type: "addPlace", name: "Store A", kind: "store" },
+      { type: "addPlace", name: "Store A" },
       { type: "add", text: "Ritirare giacca" },
       { type: "add", text: "Comprare francobolli" },
       { type: "add", text: "Portare scarpe" },
@@ -731,20 +732,67 @@ describe("reminder order", () => {
       state = run(state, { type: "setState", itemId: itemId(state, name), state: "reminder" }).state;
     return state;
   };
-  const mvTo = (state: DomainState, name: string, to: number, now = 1000) => run(state, { type: "moveReminder", itemId: itemId(state, name), to }, now);
+  const mvTo = (state: DomainState, name: string, to: number, now = 1000, clientId = "phone-a") =>
+    run(state, { type: "moveHome", itemId: itemId(state, name), to }, now, clientId);
 
   test("unordered reminders sort by name; moves reorder them and projecting the log agrees", () => {
     const start = base();
     expect(reminders(start)).toEqual(["Comprare francobolli", "Portare scarpe", "Ritirare giacca"]);
     const first = mvTo(start, "Ritirare giacca", 0);
     expect(reminders(first.state)).toEqual(["Ritirare giacca", "Comprare francobolli", "Portare scarpe"]);
-    expect(first.events.every((e) => e.entity === "item" && e.field === "reminderOrder")).toBe(true);
+    expect(first.events.every((e) => e.entity === "item" && e.field === "homeOrder")).toBe(true);
     const second = mvTo(first.state, "Comprare francobolli", 2);
     expect(reminders(second.state)).toEqual(["Ritirare giacca", "Portare scarpe", "Comprare francobolli"]);
     expect(reminders(applyEvents(start, [...first.events, ...second.events]))).toEqual(reminders(second.state));
   });
 
-  test("a reminder entering again goes to the bottom, an undone check returns to its place", () => {
+  test("needed and watchlist items are ordered by hand too, each section on its own", () => {
+    let state = seed({ type: "add", text: "Pane" }, { type: "add", text: "Latte" }, { type: "add", text: "Mele" }, { type: "add", text: "Olio" }, { type: "add", text: "Caffè" });
+    for (const name of ["Olio", "Caffè"]) state = run(state, { type: "setState", itemId: itemId(state, name), state: "watchlist" }).state;
+    expect(needed(state)).toEqual(["Latte", "Mele", "Pane"]);
+    expect(watchlist(state)).toEqual(["Caffè", "Olio"]);
+    state = mvTo(state, "Pane", 0).state;
+    expect(needed(state)).toEqual(["Pane", "Latte", "Mele"]);
+    state = mvTo(state, "Olio", 0).state;
+    expect(watchlist(state)).toEqual(["Olio", "Caffè"]);
+    expect(needed(state)).toEqual(["Pane", "Latte", "Mele"]);
+    state = mvTo(state, "Latte", 2).state;
+    expect(needed(state)).toEqual(["Pane", "Mele", "Latte"]);
+  });
+
+  test("never ordered items come after the ordered ones, by name", () => {
+    let state = seed({ type: "add", text: "Zucchero" }, { type: "add", text: "Burro" }, { type: "add", text: "Mele" });
+    state = mvTo(state, "Zucchero", 0).state;
+    expect(needed(state)).toEqual(["Zucchero", "Burro", "Mele"]);
+    expect(state.items.get(itemId(state, "Zucchero"))!.homeOrder).not.toBeNull();
+    expect(state.items.get(itemId(state, "Mele"))!.homeOrder).toBeNull();
+    state = run(state, { type: "add", text: "Aglio" }).state;
+    expect(needed(state)).toEqual(["Zucchero", "Aglio", "Burro", "Mele"]);
+  });
+
+  test("the legacy reminder order is read until homeOrder is set, and only for reminders", () => {
+    let state = base();
+    const legacy = (name: string, order: number) =>
+      (state = run(state, { type: "editItem", itemId: itemId(state, name), fields: { reminderOrder: order } }).state);
+    legacy("Portare scarpe", 0);
+    legacy("Ritirare giacca", 1);
+    expect(reminders(state)).toEqual(["Portare scarpe", "Ritirare giacca", "Comprare francobolli"]);
+    // A move reads the legacy orders and writes only homeOrder.
+    const moved = mvTo(state, "Comprare francobolli", 1);
+    expect(moved.events.every((e) => e.field === "homeOrder")).toBe(true);
+    expect(reminders(moved.state)).toEqual(["Portare scarpe", "Comprare francobolli", "Ritirare giacca"]);
+    // homeOrder wins over a legacy order once set.
+    const scarpe = itemId(state, "Portare scarpe");
+    const set = run(moved.state, { type: "editItem", itemId: scarpe, fields: { homeOrder: 5 } }).state;
+    expect(set.items.get(scarpe)!.reminderOrder).toBe(0);
+    expect(reminders(set)).toEqual(["Comprare francobolli", "Ritirare giacca", "Portare scarpe"]);
+    // A stale legacy order on an item that is no longer a reminder is ignored.
+    let other = seed({ type: "add", text: "Burro" }, { type: "add", text: "Zucchero" });
+    other = run(other, { type: "editItem", itemId: itemId(other, "Zucchero"), fields: { reminderOrder: 0 } }).state;
+    expect(needed(other)).toEqual(["Burro", "Zucchero"]);
+  });
+
+  test("an item entering a Home section goes after the ordered ones, an undone check returns to its place", () => {
     let state = mvTo(base(), "Ritirare giacca", 0).state;
     state = mvTo(state, "Comprare francobolli", 2).state;
     expect(reminders(state)).toEqual(["Ritirare giacca", "Portare scarpe", "Comprare francobolli"]);
@@ -756,22 +804,56 @@ describe("reminder order", () => {
     const giacca = itemId(state, "Ritirare giacca");
     const back = run(run(state, { type: "setState", itemId: giacca, state: "catalog" }).state, { type: "setState", itemId: giacca, state: "reminder" });
     expect(reminders(back.state)).toEqual(["Portare scarpe", "Comprare francobolli", "Ritirare giacca"]);
-    expect(back.state.items.get(giacca)!.reminderOrder).toBeNull();
+    expect(back.state.items.get(giacca)).toMatchObject({ homeOrder: null, reminderOrder: null });
 
     const viaAdd = run(run(state, { type: "check", itemId: giacca }).state, { type: "add", text: "Ritirare giacca" }).state;
+    expect(viaAdd.items.get(giacca)!.homeOrder).toBeNull();
     const viaEdit = run(viaAdd, { type: "editItem", itemId: giacca, fields: { state: "reminder" } }).state;
     expect(reminders(viaEdit)).toEqual(["Portare scarpe", "Comprare francobolli", "Ritirare giacca"]);
 
     const checked = run(state, { type: "check", itemId: giacca }, 2000);
+    expect(checked.events.some((e) => e.field === "homeOrder")).toBe(false);
     const undone = run(checked.state, { type: "undo", events: checked.events }, 3000);
     expect(reminders(undone.state)).toEqual(["Ritirare giacca", "Portare scarpe", "Comprare francobolli"]);
   });
 
-  test("undo of a first move returns the reminders to their name order", () => {
+  test("undo of a first move returns the items to their name order", () => {
     const start = base();
     const moved = mvTo(start, "Ritirare giacca", 0);
     const undone = run(moved.state, { type: "undo", events: moved.events }, 2000);
     expect(reminders(undone.state)).toEqual(["Comprare francobolli", "Portare scarpe", "Ritirare giacca"]);
+    expect([...undone.state.items.values()].every((i) => i.homeOrder === null)).toBe(true);
+  });
+
+  test("one order for the household: two phones moving the same item, the later move wins on both", () => {
+    const start = mvTo(base(), "Comprare francobolli", 0).state;
+    expect(reminders(start)).toEqual(["Comprare francobolli", "Portare scarpe", "Ritirare giacca"]);
+    const a = mvTo(start, "Comprare francobolli", 2, 5000, "phone-a");
+    const b = mvTo(start, "Comprare francobolli", 1, 5001, "phone-b");
+    expect(reminders(a.state)).toEqual(["Portare scarpe", "Ritirare giacca", "Comprare francobolli"]);
+    expect(reminders(b.state)).toEqual(["Portare scarpe", "Comprare francobolli", "Ritirare giacca"]);
+    const onA = applyEvents(a.state, b.events);
+    const onB = applyEvents(b.state, a.events);
+    expect(reminders(onA)).toEqual(["Portare scarpe", "Comprare francobolli", "Ritirare giacca"]);
+    expect(reminders(onB)).toEqual(reminders(onA));
+    // Same time: the tie is broken by client id, the same way on both phones.
+    const c = mvTo(start, "Comprare francobolli", 2, 6000, "phone-c");
+    const d = mvTo(start, "Comprare francobolli", 1, 6000, "phone-d");
+    expect(reminders(applyEvents(c.state, d.events))).toEqual(reminders(applyEvents(d.state, c.events)));
+  });
+
+  test("the Home order is independent from the route of a place", () => {
+    let state = seed({ type: "addPlace", name: "Store A" }, { type: "add", text: "Latte" }, { type: "add", text: "Mele" }, { type: "add", text: "Pane" });
+    const a = placeId(state, "Store A");
+    const route = () => storeView(state, a).needed.map((r) => r.item.name);
+    state = run(state, { type: "move", placeId: a, itemId: itemId(state, "Pane"), to: 0 }).state;
+    expect(route()).toEqual(["Pane", "Latte", "Mele"]);
+    expect(needed(state)).toEqual(["Latte", "Mele", "Pane"]);
+    const home = mvTo(state, "Mele", 0);
+    expect(home.events.every((e) => e.entity === "item" && e.field === "homeOrder")).toBe(true);
+    state = home.state;
+    expect(needed(state)).toEqual(["Mele", "Latte", "Pane"]);
+    expect(route()).toEqual(["Pane", "Latte", "Mele"]);
   });
 
   test("storeView reminders follow the Home order for that place", () => {
@@ -785,21 +867,23 @@ describe("reminder order", () => {
     expect(storeView(state, a).reminders.map((r) => r.item.name)).toEqual(["Portare scarpe", "Ritirare giacca"]);
   });
 
-  test("target equal to the current index does nothing; invalid targets and non-reminders throw", () => {
+  test("target equal to the current index does nothing; invalid targets and catalog items throw", () => {
     const state = base();
     expect(mvTo(state, "Portare scarpe", 1).events).toEqual([]);
     for (const bad of [-1, 3, 1.5]) expect(() => mvTo(state, "Portare scarpe", bad)).toThrow(DomainError);
     const withNeeded = seed({ type: "add", text: "Pane" });
-    expect(() => mvTo(withNeeded, "Pane", 0)).toThrow(DomainError);
+    expect(mvTo(withNeeded, "Pane", 0).events).toEqual([]);
+    const archived = run(withNeeded, { type: "setState", itemId: itemId(withNeeded, "Pane"), state: "catalog" }).state;
+    expect(() => mvTo(archived, "Pane", 0)).toThrow(DomainError);
   });
 });
 
 describe("views", () => {
   test("bestPrice returns the lowest price across places and ignores preferred place", () => {
     let state = seed(
-      { type: "addPlace", name: "Store A", kind: "store" },
-      { type: "addPlace", name: "Store B", kind: "store" },
-      { type: "addPlace", name: "Store C", kind: "store" },
+      { type: "addPlace", name: "Store A" },
+      { type: "addPlace", name: "Store B" },
+      { type: "addPlace", name: "Store C" },
       { type: "add", text: "Farina max 5 €/kg" },
     );
     const [a, b, c, item] = [
@@ -808,25 +892,25 @@ describe("views", () => {
       placeId(state, "Store C"),
       itemId(state, "Farina"),
     ] as [string, string, string, string];
-    const price = (placeId: string, amountCents: number, observedOn = "2026-01-01", offer = false) =>
-      ({ type: "setPrice", itemId: item, placeId, amountCents, quantity: 1, quantityUnit: "kg", offer, observedOn }) as const;
+    const price = (placeId: string, amountCents: number, observedOn = "2026-01-01") =>
+      ({ type: "setPrice", itemId: item, placeId, amountCents, quantity: 1, quantityUnit: "kg", observedOn }) as const;
 
     expect(bestPrice(state, item)).toBeNull();
     state = run(state, { type: "setAvailable", itemId: item, placeId: a, available: true }).state;
     expect(bestPrice(state, item)).toBeNull();
 
-    state = run(state, price(a, 240, "2026-01-01", false)).state;
-    state = run(state, price(b, 210, "2026-01-02", true)).state;
+    state = run(state, price(a, 240, "2026-01-01")).state;
+    state = run(state, price(b, 210, "2026-01-02")).state;
     expect(bestPrice(state, item)).toEqual({
       place: state.places.get(b)!,
-      price: { cents: 210, observedOn: "2026-01-02", offer: true },
+      price: { cents: 210, observedOn: "2026-01-02" },
     });
 
     // Ties break deterministically by state.places iteration order (Store B before Store C).
-    state = run(state, price(c, 210, "2026-01-03", false)).state;
+    state = run(state, price(c, 210, "2026-01-03")).state;
     expect(bestPrice(state, item)).toEqual({
       place: state.places.get(b)!,
-      price: { cents: 210, observedOn: "2026-01-02", offer: true },
+      price: { cents: 210, observedOn: "2026-01-02" },
     });
 
     // Setting a preferred place does not affect bestPrice, while suggestedPlace still prefers it.
@@ -836,10 +920,10 @@ describe("views", () => {
   });
 
   test("suggestedPlace picks the lowest price for an item with no preferred place, else the preferred one", () => {
-    let state = seed({ type: "addPlace", name: "Store A", kind: "store" }, { type: "addPlace", name: "Store B", kind: "store" }, { type: "add", text: "Farina max 5 €/kg" });
+    let state = seed({ type: "addPlace", name: "Store A" }, { type: "addPlace", name: "Store B" }, { type: "add", text: "Farina max 5 €/kg" });
     const [a, b, item] = [placeId(state, "Store A"), placeId(state, "Store B"), itemId(state, "Farina")] as [string, string, string];
     const price = (placeId: string, amountCents: number) =>
-      ({ type: "setPrice", itemId: item, placeId, amountCents, quantity: 1, quantityUnit: "kg", offer: false, observedOn: "2026-01-01" }) as const;
+      ({ type: "setPrice", itemId: item, placeId, amountCents, quantity: 1, quantityUnit: "kg", observedOn: "2026-01-01" }) as const;
     expect(suggestedPlace(state, item)).toBeNull();
     // Data written before every linked item had a preferred place: prices but no placeId.
     const withoutPreferred = (intent: Intent) => plan(state, intent, ctxAt(50)).filter((e) => e.field !== "placeId");
@@ -854,20 +938,20 @@ describe("views", () => {
 
   test("nearestPlace picks the nearer overlapping place and ignores others", () => {
     const state = seed(
-      { type: "addPlace", name: "Store A", kind: "store", position: { lat: 45.0, lon: 9.0 }, radius: 200 },
-      { type: "addPlace", name: "Store B", kind: "store", position: { lat: 45.001, lon: 9.0 }, radius: 200 },
-      { type: "addPlace", name: "Tailor", kind: "other" },
-      { type: "addPlace", name: "Store C", kind: "store", position: { lat: 46, lon: 9 } },
+      { type: "addPlace", name: "Store A", position: { lat: 45.0, lon: 9.0 }, radius: 200 },
+      { type: "addPlace", name: "Store B", position: { lat: 45.001, lon: 9.0 }, radius: 200 },
+      { type: "addPlace", name: "Tailor" },
+      { type: "addPlace", name: "Store C", position: { lat: 46, lon: 9 } },
     );
     expect(nearestPlace(state, { lat: 45.0007, lon: 9.0 })!.name).toBe("Store B");
     expect(nearestPlace(state, { lat: 45.0002, lon: 9.0 })!.name).toBe("Store A");
     expect(nearestPlace(state, { lat: 50, lon: 9 })).toBeNull();
   });
 
-  test("watchlist rows flag belowThreshold and missingPrice; reminders by place", () => {
+  test("watchlist rows flag missingPrice; reminders by place", () => {
     let state = seed(
-      { type: "addPlace", name: "Store A", kind: "store" },
-      { type: "addPlace", name: "Store B", kind: "store" },
+      { type: "addPlace", name: "Store A" },
+      { type: "addPlace", name: "Store B" },
       { type: "add", text: "Olio max 9 €/l" },
       { type: "add", text: "Ritirare giacca" },
       { type: "add", text: "Pane" },
@@ -876,9 +960,10 @@ describe("views", () => {
     state = run(state, { type: "setState", itemId: olio, state: "watchlist" }).state;
     state = run(state, { type: "editItem", itemId: giacca, fields: { state: "reminder", placeId: b } }).state;
     state = run(state, { type: "editItem", itemId: pane, fields: { placeId: b } }).state;
-    state = run(state, { type: "setPrice", itemId: olio, placeId: a, amountCents: 850, quantity: 1, quantityUnit: "l", offer: false, observedOn: "2026-01-01" }).state;
-    expect(storeView(state, a).watchlist[0]).toMatchObject({ belowThreshold: true, missingPrice: false });
-    expect(storeView(state, b).watchlist[0]).toMatchObject({ belowThreshold: false, missingPrice: true });
+    state = run(state, { type: "setPrice", itemId: olio, placeId: a, amountCents: 850, quantity: 1, quantityUnit: "l", observedOn: "2026-01-01" }).state;
+    expect(storeView(state, a).watchlist[0]).toMatchObject({ missingPrice: false });
+    // Olio is linked to Store A only (its price): Store B's watchlist leaves it out, like Needed.
+    expect(storeView(state, b).watchlist).toEqual([]);
     expect(storeView(state, a).reminders).toEqual([]);
     expect(storeView(state, b).reminders.map((r) => r.item.name)).toEqual(["Ritirare giacca"]);
     expect(storeView(state, a).elsewhere.map((r) => r.item.name)).toEqual(["Pane"]);
@@ -886,9 +971,27 @@ describe("views", () => {
     expect(storeView(state, b).needed[0]).toMatchObject({ missingPrice: true });
   });
 
-  test("storeView sorts belowThreshold watchlist items first, keeping name order within each group", () => {
+  test("storeView watchlist follows the Needed rule at every place: linked here or linked nowhere", () => {
     let state = seed(
-      { type: "addPlace", name: "Store A", kind: "store" },
+      { type: "addPlace", name: "Store A" },
+      { type: "addPlace", name: "Store B" },
+      { type: "add", text: "Caffè" },
+      { type: "add", text: "Riso" },
+      { type: "add", text: "Sale" },
+    );
+    const [a, b] = [placeId(state, "Store A"), placeId(state, "Store B")];
+    const [caffe, riso, sale] = ["Caffè", "Riso", "Sale"].map((n) => itemId(state, n)) as [string, string, string];
+    for (const id of [caffe, riso, sale]) state = run(state, { type: "setState", itemId: id, state: "watchlist" }).state;
+    state = run(state, { type: "setAvailable", itemId: caffe, placeId: a, available: true }).state;
+    state = run(state, { type: "setAvailable", itemId: riso, placeId: b, available: true }).state;
+    const names = (placeId: string) => storeView(state, placeId).watchlist.map((r) => r.item.name);
+    expect(names(a)).toEqual(["Caffè", "Sale"]);
+    expect(names(b)).toEqual(["Riso", "Sale"]);
+  });
+
+  test("storeView keeps the watchlist by name: the threshold never changes the order", () => {
+    let state = seed(
+      { type: "addPlace", name: "Store A" },
       { type: "add", text: "Farina max 3 €/kg" },
       { type: "add", text: "Tonno max 15 €/kg" },
       { type: "add", text: "Burro max 5 €/kg" },
@@ -905,7 +1008,7 @@ describe("views", () => {
     ];
     for (const id of [farina, tonno, burro, olio, aceto]) state = run(state, { type: "setState", itemId: id, state: "watchlist" }).state;
     const price = (itemId: string, amountCents: number, quantityUnit: "kg" | "l") =>
-      ({ type: "setPrice", itemId, placeId: a, amountCents, quantity: 1, quantityUnit, offer: false, observedOn: "2026-01-01" }) as const;
+      ({ type: "setPrice", itemId, placeId: a, amountCents, quantity: 1, quantityUnit, observedOn: "2026-01-01" }) as const;
     // Tonno: strictly below threshold; Olio: at threshold; Aceto & Farina: above threshold; Burro: missing price.
     state = run(state, price(tonno, 1200, "kg")).state;
     state = run(state, price(olio, 900, "l")).state;
@@ -913,21 +1016,15 @@ describe("views", () => {
     state = run(state, price(farina, 350, "kg")).state;
 
     const watchlist = storeView(state, a).watchlist;
-    expect(watchlist.map((r) => [r.item.name, r.belowThreshold])).toEqual([
-      ["Olio", true],
-      ["Tonno", true],
-      ["Aceto", false],
-      ["Burro", false],
-      ["Farina", false],
-    ]);
+    expect(watchlist.map((r) => r.item.name)).toEqual(["Aceto", "Burro", "Farina", "Olio", "Tonno"]);
   });
 
   describe("places without a price", () => {
     const price = (itemId: string, placeId: string) =>
-      ({ type: "setPrice", itemId, placeId, amountCents: 300, quantity: 1, quantityUnit: "kg", offer: false, observedOn: "2026-01-01" }) as const;
+      ({ type: "setPrice", itemId, placeId, amountCents: 300, quantity: 1, quantityUnit: "kg", observedOn: "2026-01-01" }) as const;
     const stores = () =>
       seed(
-        ...["Store A", "Store B", "Store C", "Store D"].map((name) => ({ type: "addPlace", name, kind: "store" }) as const),
+        ...["Store A", "Store B", "Store C", "Store D"].map((name) => ({ type: "addPlace", name }) as const),
         { type: "add", text: "Farina max 5 €/kg" },
         { type: "add", text: "Sale" },
         { type: "add", text: "Zucchero" },
@@ -979,43 +1076,6 @@ describe("views", () => {
     });
   });
 
-  test("recentlyChecked returns the latest check per item, newest first", () => {
-    const events = [
-      ev("1", 10, "a", "state", "catalog", "x"),
-      ev("2", 20, "a", "state", "catalog", "y"),
-      ev("3", 30, "a", "state", "catalog", "x"),
-      ev("4", 40, "a", "state", "needed", "y"),
-      ev("5", 50, "a", "note", "n", "z"),
-    ];
-    expect(recentlyChecked(events, 10).map((e) => e.id)).toEqual(["3"]);
-    expect(recentlyChecked(events.slice(0, 3), 10).map((e) => e.id)).toEqual(["3", "2"]);
-    expect(recentlyChecked(events.slice(0, 3), 1).map((e) => e.id)).toEqual(["3"]);
-  });
-
-  test("recentlyChecked leaves out items created straight in catalog", () => {
-    const created = { id: "c", entity: "item", entityId: "n", field: "state", value: "catalog", at: 5, clientId: "a" } as DomainEvent;
-    expect(recentlyChecked([created], 10)).toEqual([]);
-  });
-
-  test("recentlyChecked leaves out undone or superseded checks", () => {
-    const added = run(DomainState.empty, { type: "add", text: "Pane" });
-    const id = itemId(added.state, "Pane");
-    const check = run(added.state, { type: "check", itemId: id }, 2000);
-    const undo = run(check.state, { type: "undo", events: check.events }, 3000);
-    const log = [...added.events, ...check.events];
-    expect(recentlyChecked(log, 10)).toHaveLength(1);
-    expect(recentlyChecked([...log, ...undo.events], 10)).toEqual([]);
-    const again = run(undo.state, { type: "check", itemId: id }, 4000);
-    const listed = recentlyChecked([...log, ...undo.events, ...again.events], 10);
-    expect(listed.map((e) => e.id)).toEqual(again.events.map((e) => e.id));
-
-    const watched = run(added.state, { type: "setState", itemId: id, state: "watchlist" }, 2500);
-    const bought = run(watched.state, { type: "check", itemId: id }, 5000);
-    expect(recentlyChecked([...added.events, ...watched.events, ...bought.events], 10).map((e) => e.field)).toEqual(["boughtAt"]);
-    const moved = run(bought.state, { type: "setState", itemId: id, state: "needed" }, 6000);
-    expect(recentlyChecked([...added.events, ...watched.events, ...bought.events, ...moved.events], 10)).toEqual([]);
-  });
-
   test("search matches name prefix, then name, then note, accent-insensitive", () => {
     let state = seed({ type: "add", text: "Caffè" }, { type: "add", text: "Decaffeinato" }, { type: "add", text: "Biscotti" }, { type: "add", text: "Olio" });
     state = run(state, { type: "editItem", itemId: itemId(state, "Biscotti"), fields: { note: "Caffetteria Z" } }).state;
@@ -1033,6 +1093,25 @@ describe("views", () => {
     const next = applyEvents(state, [legacy as unknown as DomainEvent]);
     expect(next.items.get(id)).not.toHaveProperty("brand");
     expect(validateEvent({ ...legacy, field: "colour" })).toEqual({ error: "unknown field for item" });
+  });
+
+  test("a place kind event from the log or an older phone is valid but not projected", () => {
+    const state = seed({ type: "addPlace", name: "Store A" });
+    const id = placeId(state, "Store A");
+    const legacy = { id: "legacy-2", entity: "place", entityId: id, field: "kind", value: "other", at: 99, clientId: "old-phone" };
+    expect(validateEvent(legacy)).toEqual({ event: legacy as unknown as DomainEvent });
+    expect(validateEvent({ ...legacy, value: "shop" })).toEqual({ error: "invalid value for place.kind" });
+    const next = applyEvents(state, [legacy as unknown as DomainEvent]);
+    expect(next.places.get(id)).not.toHaveProperty("kind");
+  });
+
+  test("addPlace no longer writes a kind", () => {
+    const events = plan(DomainState.empty, { type: "addPlace", name: "Store A" }, ctxAt(1));
+    expect(events.map((e) => e.field)).toEqual(["name", "position", "radius", "favorite"]);
+  });
+
+  test("nearestRadiusStep puts any valid radius on one of the four steps", () => {
+    expect([10, 50, 74, 75, 76, 120, 125, 150, 175, 200, 5000].map(nearestRadiusStep)).toEqual([50, 50, 50, 50, 100, 100, 100, 150, 150, 200, 200]);
   });
 });
 
@@ -1114,7 +1193,7 @@ describe("availability projection", () => {
 });
 
 describe("setAvailable", () => {
-  const base = () => seed({ type: "add", text: "Latte" }, { type: "addPlace", name: "Mercato", kind: "store" });
+  const base = () => seed({ type: "add", text: "Latte" }, { type: "addPlace", name: "Mercato" });
 
   test("emits one availability event keyed by item and place (plus the preferred place of an unlinked item)", () => {
     const state = base();
@@ -1151,9 +1230,9 @@ describe("setAvailable", () => {
 
 describe("preferred place", () => {
   const price = (itemId: string, placeId: string, amountCents: number) =>
-    ({ type: "setPrice", itemId, placeId, amountCents, quantity: 1, quantityUnit: "l", offer: false, observedOn: "2026-01-01" }) as const;
+    ({ type: "setPrice", itemId, placeId, amountCents, quantity: 1, quantityUnit: "l", observedOn: "2026-01-01" }) as const;
   const base = () =>
-    seed(...["Store A", "Store B", "Store C", "Store D"].map((name) => ({ type: "addPlace", name, kind: "store" }) as const), { type: "add", text: "Olio max 9 €/l" });
+    seed(...["Store A", "Store B", "Store C", "Store D"].map((name) => ({ type: "addPlace", name }) as const), { type: "add", text: "Olio max 9 €/l" });
   const ids = (state: DomainState) =>
     [itemId(state, "Olio"), ...["Store A", "Store B", "Store C", "Store D"].map((n) => placeId(state, n))] as [string, string, string, string, string];
 
@@ -1236,5 +1315,242 @@ describe("preferred place", () => {
     const undone = run(priced.state, { type: "undo", events: priced.events }, 3000).state;
     expect(undone.items.get(item)!.placeId).toBeNull();
     expect(undone.prices.has(priceKey(item, a))).toBe(false);
+  });
+});
+
+describe("shared cart", () => {
+  const HOUR = 3_600_000;
+  const T0 = 1_000_000_000;
+
+  /** Two places, items needed; every step goes through `plan` and is kept in the log. */
+  function setup(names: string[]) {
+    let state = DomainState.empty;
+    const log: DomainEvent[] = [];
+    const step = (intent: Intent, now: number, client = "phone-a") => {
+      const r = run(state, intent, now, client);
+      state = r.state;
+      log.push(...r.events);
+      return r.events;
+    };
+    step({ type: "addPlace", name: "Store A" }, 1);
+    step({ type: "addPlace", name: "Store B" }, 2);
+    names.forEach((name, k) => step({ type: "add", text: name }, 3 + k));
+    const a = placeId(state, "Store A");
+    const b = placeId(state, "Store B");
+    const id = (name: string) => itemId(state, name);
+    const cart = (place: string, now: number) => cartView(state, log, place, now).map((r) => r.item.name);
+    const check = (name: string, place: string, now: number, client = "phone-a") =>
+      step({ type: "checkAt", itemId: id(name), placeId: place, index: cartView(state, log, place, now).length }, now, client);
+    return { step, check, cart, id, a, b, get state() { return state; }, log };
+  }
+
+  test("checkAt writes checkPlace with the state and the route weight, also when it is unchanged", () => {
+    const s = setup(["Pane"]);
+    const first = s.check("Pane", s.a, T0);
+    expect(first.map((e) => `${e.entity}.${e.field}`).sort()).toEqual(["item.checkPlace", "item.state", "route.weight"]);
+    expect(first.find((e) => e.field === "checkPlace")).toMatchObject({ value: s.a });
+    expect(first.find((e) => e.field === "checkPlace")!.prev).toBeUndefined();
+    s.step({ type: "setState", itemId: s.id("Pane"), state: "needed" }, T0 + 1);
+    const again = s.check("Pane", s.a, T0 + 2);
+    expect(again.find((e) => e.field === "checkPlace")).toMatchObject({ value: s.a, prev: s.a });
+  });
+
+  test("editItem refuses to write checkPlace", () => {
+    const s = setup(["Pane"]);
+    expect(() => s.step({ type: "editItem", itemId: s.id("Pane"), fields: { checkPlace: s.a } }, T0)).toThrow(DomainError);
+  });
+
+  test("the cart holds this visit's checks at the place, newest first, and its size is the next route index", () => {
+    const s = setup(["Arance", "Burro", "Cipolle"]);
+    s.check("Burro", s.a, T0);
+    s.check("Arance", s.a, T0 + 10 * 60_000);
+    const third = s.check("Cipolle", s.a, T0 + 20 * 60_000);
+    expect(third.find((e) => e.entity === "route")).toMatchObject({ value: 2 });
+    expect(s.cart(s.a, T0 + 30 * 60_000)).toEqual(["Cipolle", "Arance", "Burro"]);
+    expect(s.cart(s.b, T0 + 30 * 60_000)).toEqual([]);
+  });
+
+  test("a visit ends after a gap over two hours between checks, or two hours after its last check", () => {
+    const s = setup(["Arance", "Burro", "Cipolle"]);
+    s.check("Arance", s.a, T0);
+    s.check("Burro", s.a, T0 + VISIT_GAP_MS);
+    expect(s.cart(s.a, T0 + VISIT_GAP_MS)).toEqual(["Burro", "Arance"]);
+    s.check("Cipolle", s.a, T0 + 2 * VISIT_GAP_MS + 1);
+    expect(s.cart(s.a, T0 + 2 * VISIT_GAP_MS + 1)).toEqual(["Cipolle"]);
+    expect(s.cart(s.a, T0 + 3 * VISIT_GAP_MS + 1)).toEqual(["Cipolle"]);
+    expect(s.cart(s.a, T0 + 3 * VISIT_GAP_MS + 2)).toEqual([]);
+  });
+
+  test("everyone at the place sees the same cart, checks by other devices included", () => {
+    const s = setup(["Arance", "Burro"]);
+    s.check("Arance", s.a, T0, "phone-a");
+    const second = s.check("Burro", s.a, T0 + 60_000, "phone-b");
+    expect(second.find((e) => e.entity === "route")).toMatchObject({ value: 1 });
+    expect(s.cart(s.a, T0 + 2 * 60_000)).toEqual(["Burro", "Arance"]);
+    // Same answer whatever order the log arrived in.
+    expect(cartView(s.state, [...s.log].reverse(), s.a, T0 + 2 * 60_000).map((r) => r.item.name)).toEqual(["Burro", "Arance"]);
+  });
+
+  test("an item leaves the cart when it is needed again or checked again without a place", () => {
+    const s = setup(["Arance", "Burro"]);
+    s.check("Arance", s.a, T0);
+    s.check("Burro", s.a, T0 + 1);
+    s.step({ type: "setState", itemId: s.id("Arance"), state: "needed" }, T0 + 2);
+    expect(s.cart(s.a, T0 + 3)).toEqual(["Burro"]);
+    s.step({ type: "check", itemId: s.id("Arance") }, T0 + 4);
+    expect(s.cart(s.a, T0 + 5)).toEqual(["Burro"]);
+    s.step({ type: "setState", itemId: s.id("Arance"), state: "needed" }, T0 + 5);
+    s.check("Arance", s.b, T0 + 6);
+    expect(s.cart(s.a, T0 + 7)).toEqual(["Burro"]);
+    expect(s.cart(s.b, T0 + 7)).toEqual(["Arance"]);
+  });
+
+  test("putting back undoes the check: state, quantity, route weight and checkPlace", () => {
+    const s = setup(["Arance", "Burro"]);
+    s.step({ type: "editItem", itemId: s.id("Arance"), fields: { quantity: "2" } }, T0 - 2);
+    // An earlier visit at B leaves a weight there; a first check at A then has no weight or place before it.
+    s.check("Arance", s.b, T0 - HOUR * 24);
+    s.step({ type: "setState", itemId: s.id("Arance"), state: "needed" }, T0 - 1);
+    s.step({ type: "editItem", itemId: s.id("Arance"), fields: { quantity: "2" } }, T0);
+    s.check("Burro", s.a, T0 + 1);
+    s.check("Arance", s.a, T0 + 2);
+    const row = cartView(s.state, s.log, s.a, T0 + 3).find((r) => r.item.name === "Arance")!;
+    expect(row.checkedAt).toBe(T0 + 2);
+    expect(row.events.map((e) => `${e.entity}.${e.field}`).sort()).toEqual(["item.checkPlace", "item.quantity", "item.state", "route.weight"]);
+    s.step({ type: "undo", events: row.events }, T0 + 4, "phone-b");
+    expect(s.state.items.get(s.id("Arance"))).toMatchObject({ state: "needed", quantity: "2", checkPlace: s.b });
+    expect(s.state.routes.has(routeKey(s.id("Arance"), s.a))).toBe(false);
+    expect(s.state.routes.has(routeKey(s.id("Arance"), s.b))).toBe(true);
+    expect(s.cart(s.a, T0 + 5)).toEqual(["Burro"]);
+    // A first-ever check put back leaves no check place.
+    const burro = cartView(s.state, s.log, s.a, T0 + 5)[0]!;
+    s.step({ type: "undo", events: burro.events }, T0 + 6);
+    expect(s.state.items.get(s.id("Burro"))).toMatchObject({ state: "needed", checkPlace: null });
+    expect(s.cart(s.a, T0 + 7)).toEqual([]);
+  });
+
+  test("putting back the middle check of a visit does not split it", () => {
+    const s = setup(["Arance", "Burro", "Cipolle"]);
+    s.check("Arance", s.a, T0);
+    s.check("Burro", s.a, T0 + 1.9 * HOUR);
+    s.check("Cipolle", s.a, T0 + 3.8 * HOUR);
+    const burro = cartView(s.state, s.log, s.a, T0 + 3.8 * HOUR).find((r) => r.item.name === "Burro")!;
+    s.step({ type: "undo", events: burro.events }, T0 + 3.8 * HOUR + 1);
+    expect(s.cart(s.a, T0 + 3.8 * HOUR + 2)).toEqual(["Cipolle", "Arance"]);
+    const next = s.check("Burro", s.a, T0 + 3.8 * HOUR + 3);
+    expect(next.find((e) => e.entity === "route")).toMatchObject({ value: 2 });
+  });
+
+  test("known limitation: undoing a re-add of an item in the cart leaves it out of the cart", () => {
+    const s = setup(["Arance", "Burro"]);
+    s.check("Arance", s.a, T0);
+    s.check("Burro", s.a, T0 + 1);
+    const readd = s.step({ type: "add", text: "Arance" }, T0 + 2);
+    expect(s.cart(s.a, T0 + 3)).toEqual(["Burro"]);
+    s.step({ type: "undo", events: readd }, T0 + 4);
+    // Checked again, but by the undo, not by a Store mode check: the cart no longer finds it.
+    expect(s.state.items.get(s.id("Arance"))?.state).toBe("catalog");
+    expect(s.cart(s.a, T0 + 5)).toEqual(["Burro"]);
+  });
+
+  test("a watchlist item goes into the cart, stays watched, and put back it is as it was, also after an earlier purchase here", () => {
+    const s = setup(["Arance", "Olio"]);
+    const olio = s.id("Olio");
+    s.step({ type: "setState", itemId: olio, state: "watchlist" }, T0 - 30 * HOUR);
+    s.step({ type: "editItem", itemId: olio, fields: { quantity: "2" } }, T0 - 30 * HOUR + 1);
+    s.step({ type: "moveHome", itemId: s.id("Arance"), to: 0 }, T0 - 30 * HOUR + 2);
+    // First ever check: nothing before it.
+    s.check("Olio", s.a, T0 - 24 * HOUR);
+    expect(s.cart(s.a, T0 - 24 * HOUR + 1)).toEqual(["Olio"]);
+    expect(s.cart(s.b, T0 - 24 * HOUR + 1)).toEqual([]);
+    const before = s.state.items.get(olio)!;
+    const weight = s.state.routes.get(routeKey(olio, s.a));
+    expect(before).toMatchObject({ state: "watchlist", quantity: "2", boughtAt: T0 - 24 * HOUR, checkPlace: s.a, placeId: null });
+    expect(weight).toBe(0);
+
+    s.check("Arance", s.a, T0);
+    const events = s.check("Olio", s.a, T0 + 1);
+    expect(events.map((e) => `${e.entity}.${e.field}`).sort()).toEqual(["item.boughtAt", "item.checkPlace", "route.weight"]);
+    expect(s.state.routes.get(routeKey(olio, s.a))).toBeCloseTo(0.3);
+    expect(s.cart(s.a, T0 + 2)).toEqual(["Olio", "Arance"]);
+    const row = cartView(s.state, s.log, s.a, T0 + 2)[0]!;
+    expect(row.events).toEqual(events);
+    // The undo writes back an older purchase and the same place: that is not a check.
+    s.step({ type: "undo", events: row.events }, T0 + 3, "phone-b");
+    expect(s.state.items.get(olio)).toEqual(before);
+    expect(s.state.routes.get(routeKey(olio, s.a))).toBe(weight!);
+    expect(s.cart(s.a, T0 + 4)).toEqual(["Arance"]);
+    expect(s.cart(s.a, T0 + VISIT_GAP_MS + 2)).toEqual([]);
+  });
+
+  test("a first check of a watchlist item put back leaves no purchase, place or route weight", () => {
+    const s = setup(["Olio"]);
+    s.step({ type: "setState", itemId: s.id("Olio"), state: "watchlist" }, T0 - 1);
+    s.step({ type: "undo", events: s.check("Olio", s.a, T0) }, T0 + 1);
+    expect(s.state.items.get(s.id("Olio"))).toMatchObject({ state: "watchlist", boughtAt: null, checkPlace: null });
+    expect(s.state.routes.size).toBe(0);
+    expect(s.cart(s.a, T0 + 2)).toEqual([]);
+  });
+
+  test("a reminder of another place goes into the cart and is put back with its quantity, place and Home order", () => {
+    const s = setup(["Cambiare pile", "Ritirare pacco"]);
+    for (const name of ["Cambiare pile", "Ritirare pacco"]) s.step({ type: "setState", itemId: s.id(name), state: "reminder" }, T0 - 5);
+    const pacco = s.id("Ritirare pacco");
+    s.step({ type: "editItem", itemId: pacco, fields: { quantity: "1", placeId: s.b } }, T0 - 4);
+    s.step({ type: "moveHome", itemId: pacco, to: 0 }, T0 - 3);
+    const before = s.state.items.get(pacco)!;
+    expect(before.homeOrder).not.toBeNull();
+    s.check("Ritirare pacco", s.a, T0);
+    expect(s.state.items.get(pacco)).toMatchObject({ state: "catalog", quantity: null, placeId: s.b, checkPlace: s.a });
+    expect(s.cart(s.a, T0 + 1)).toEqual(["Ritirare pacco"]);
+    s.step({ type: "undo", events: cartView(s.state, s.log, s.a, T0 + 1)[0]!.events }, T0 + 2);
+    expect(s.state.items.get(pacco)).toEqual(before);
+    expect(homeView(s.state).reminders.map((r) => r.item.name)).toEqual(["Ritirare pacco", "Cambiare pile"]);
+    expect(storeView(s.state, s.b).reminders.map((r) => r.item.name)).toEqual(["Ritirare pacco"]);
+    expect(s.state.routes.size).toBe(0);
+    expect(s.cart(s.a, T0 + 3)).toEqual([]);
+  });
+
+  test("two devices share watchlist, reminder and needed checks, which teach one route used when the items are needed", () => {
+    const s = setup(["Arance", "Olio", "Pile"]);
+    s.step({ type: "setState", itemId: s.id("Olio"), state: "watchlist" }, T0 - 2);
+    s.step({ type: "setState", itemId: s.id("Pile"), state: "reminder" }, T0 - 1);
+    s.check("Pile", s.a, T0, "phone-a");
+    s.check("Olio", s.a, T0 + 1, "phone-b");
+    s.check("Arance", s.a, T0 + 2, "phone-a");
+    expect(s.cart(s.a, T0 + 3)).toEqual(["Arance", "Olio", "Pile"]);
+    expect(cartView(s.state, [...s.log].reverse(), s.a, T0 + 3).map((r) => r.item.name)).toEqual(["Arance", "Olio", "Pile"]);
+    for (const name of ["Arance", "Olio", "Pile"]) s.step({ type: "setState", itemId: s.id(name), state: "needed" }, T0 + 4);
+    expect(s.cart(s.a, T0 + 5)).toEqual([]);
+    expect(storeView(s.state, s.a).needed.map((r) => r.item.name)).toEqual(["Pile", "Olio", "Arance"]);
+  });
+
+  test("two devices checking the same watchlist item make one cart row, the later check", () => {
+    const s = setup(["Olio"]);
+    s.step({ type: "setState", itemId: s.id("Olio"), state: "watchlist" }, T0 - 1);
+    const intent: Intent = { type: "checkAt", itemId: s.id("Olio"), placeId: s.a, index: 0 };
+    const one = plan(s.state, intent, ctxAt(T0, "phone-a"));
+    const two = plan(s.state, intent, ctxAt(T0 + 1, "phone-b"));
+    const log = [...s.log, ...two, ...one];
+    const rows = cartView(project(log), log, s.a, T0 + 2);
+    expect(rows.map((r) => r.checkedAt)).toEqual([T0 + 1]);
+    const back = plan(project(log), { type: "undo", events: rows[0]!.events }, ctxAt(T0 + 3));
+    expect(cartView(project([...log, ...back]), [...log, ...back], s.a, T0 + 4)).toEqual([]);
+  });
+
+  test("a plain check of a watchlist item or a reminder (Home, or an older phone) stays valid and out of the cart", () => {
+    const s = setup(["Olio", "Pile"]);
+    s.step({ type: "setState", itemId: s.id("Olio"), state: "watchlist" }, T0 - 2);
+    s.step({ type: "setState", itemId: s.id("Pile"), state: "reminder" }, T0 - 1);
+    for (const name of ["Olio", "Pile"]) s.step({ type: "check", itemId: s.id(name) }, T0);
+    expect(s.cart(s.a, T0 + 1)).toEqual([]);
+    expect(s.state.routes.size).toBe(0);
+  });
+
+  test("a check without checkPlace (an older phone) never shows in a cart", () => {
+    const s = setup(["Arance"]);
+    const events = plan(s.state, { type: "checkAt", itemId: s.id("Arance"), placeId: s.a, index: 0 }, ctxAt(T0));
+    const old = events.filter((e) => e.field !== "checkPlace");
+    expect(cartView(applyEvents(s.state, old), [...s.log, ...old], s.a, T0)).toEqual([]);
   });
 });

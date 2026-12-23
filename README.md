@@ -93,9 +93,9 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 | State | Meaning | What the person in the store sees |
 |---|---|---|
 | Needed | To buy | At the top, in route order |
-| Watchlist | Buy only below a threshold (e.g. oil, max 9 €/l) | Separate section, highlighted if the price is below the threshold |
+| Watchlist | Buy only below a threshold (e.g. oil, max 9 €/l) | Separate section, with the threshold shown as "max X €" |
 | Reminder | Not a purchase: something to do or remember | Only at its associated place |
-| Catalog | Not needed now, can be reactivated | Hidden; recoverable via search or "recently checked" |
+| Catalog | Not needed now, can be reactivated | Hidden; recoverable via search (quick add reactivates it) |
 
 *Why four states:* a two-state list cannot distinguish "buy it" from "buy it only if cheap". The watchlist is the missing state, and it is what prevents wrong purchases.
 
@@ -104,9 +104,9 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 1. **A dedicated threshold field per item is the single source of truth**, in the same unit as the item (€/kg, €/l, €/piece). It is editable by hand.
 2. **"max X" is recognised on quick add and in the Keep import**, and stored into the field.
 3. **If "max X" uses a different unit from the item's** (e.g. €/kg on a per-piece item), it does not become a threshold and goes into the item's note.
-4. **In Store mode a watchlist item is highlighted** when the latest unit price at *that* store is at or below the threshold. If that store has no price yet, the item shows as "missing price" like any other.
+4. **The threshold is a reference, not an alarm**: a watchlist row shows it as "max X €" next to the price, on Home and in Store mode, and the person decides. Nothing compares it with prices: no highlight, no badge, no reordering, no notification.
 
-*Why a field and not text:* a stored number can be compared and edited reliably, while text parsed at read time is ambiguous and cannot be corrected.
+*Why a field and not text:* a stored number can be shown and edited reliably, while text parsed at read time is ambiguous and cannot be corrected.
 
 ### Checking and undo
 
@@ -115,13 +115,20 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 3. **Checking a done reminder** moves it to catalog and clears its quantity.
 4. **Moving any item to catalog clears its quantity.** The reset is recorded as an event carrying the previous value, so the quantity does not carry over to future trips while remaining recoverable.
 5. **Undo** is a new event that restores the previous value of each changed field, timestamped now — so undoing a check or catalog move restores the quantity along with the state, and undoing adding a new item returns it to catalog and clears its quantity. It syncs like any edit and never rewrites history.
-6. **Each person undoes their own last action** with a short-lived "Undo" toast. Older actions are recovered from "recently checked".
+6. **Each person undoes their own last action** with a short-lived "Undo" toast. A check in Store mode shows no toast: the item goes into the cart, and a tap there puts it back (see "Shared cart"). There is no "recently checked" list: an older action is put right from the item sheet or by quick add, which reactivates a catalog item.
+
+### Item sheet
+
+1. **One Save for everything.** State, quantity, name, note, unit, threshold, prices, linked places and the preferred place are a draft until "Salva", which writes them as one batch with one toast, "Modificato: <name>", whose "Annulla" undoes all of it. "Annulla", the close button and the backdrop discard the draft. A save with no changes writes nothing.
+2. **Only what the user changed is written** (`saveItem` in `domain`), compared with the state when the sheet opened, so a change made meanwhile on another phone to another field is kept. The save is validated first and is all or nothing.
+3. **Changing the unit clears the prices in the old unit**, after a confirmation; prices entered in the new unit in the same draft are kept.
 
 ### Places
 
 "Place" is broader than a supermarket: any place tied to a purchase or a reminder (a tailor, a pharmacy). An item is tied to places in three ways: a preferred place, a price recorded there, or an explicit "available here" mark, which links it to a place without needing a price.
 
-- A needed item shows at every linked place; an item with no linked place is needed everywhere.
+- A needed item shows at every linked place; an item with no linked place is needed everywhere. The watchlist in Store mode follows the same rule.
+- **Places have no kind.** Every place works the same way in Store mode: Needed, then watchlist, then the reminders of that place. *Why:* the store/other split only changed the order of the sections, and the watchlist listed every watched item at every store; the link rule above already keeps a pharmacy's list short. Old `place.kind` events stay in the log and still pass validation, like `item.brand`, but the projection ignores them and nothing writes them any more (place editor, `addPlace`, Keep import).
 - An item tied to at least one place always has exactly one preferred place, so there is no "no preferred place" case to understand: the first place an item is tied to (a price or "available here") becomes its preferred one, and the preferred place can be moved but not cleared while the item is tied to places.
 - Unlinking the preferred place hands it over to the cheapest remaining place, else to the first available one by name, else to none. Once set, the preferred place does not follow later price changes: only a person moves it.
 - A place where an item is only linked (not preferred) shows it as an alternative.
@@ -138,11 +145,14 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 
 ## User flow
 
-1. **GPS picks the mode on open**: Home or Store. Both modes write to the same catalog, synced across devices.
+1. **GPS picks the mode on open**: Home or Store. Both modes write to the same catalog, synced across devices. When the GPS switches by itself, a toast says "Sei al <luogo>: Modalità Negozio attivata dal GPS" with "Annulla", which goes back to Home and does not switch again in that session; the "Casa" chip does the same. A slow answer, or one that arrives after the user already touched something, never moves the screen: the toast then offers it ("Sei al <luogo>?", "Apri"). The detected place keeps an ochre dot on its chip. In Store mode the header is blue and the active chip gold; there is no banner.
 2. **In Store mode the detected store can always be changed by hand.** GPS is a hint, not an authority.
-3. **Reminders appear only in their place's view**, so a tailor reminder never clutters a grocery trip. On Home the reminders are ordered by hand, by dragging a row by its handle: a `moveReminder` intent sets the item's reminder order, and a new reminder goes to the bottom.
+3. **Reminders appear only in their place's view**, so a tailor reminder never clutters a grocery trip.
 4. **Quick add**: a single field with autocomplete from the catalog. Picking an existing item reactivates it with its prices and stores. Quick add also recognises an optional trailing positive integer (`N` or `xN`, case-insensitive `x`, placed before any `max X` suffix, e.g. `Item A 3` or `Item A x2 max 9 €/l`) and stores it as the item's quantity (`"3"`, `"2"`); zero, leading zeroes, decimals or standalone numbers stay part of the name. Providing a quantity sets it for both new and existing items, while omitting it leaves an existing item's quantity unchanged (`null` for new items).
-5. **Editing quantity**: an item's quantity can be edited directly as free text (for example `"3"`, `"x2"` or `"2 packs"`; trimmed, with blank text clearing it to `null`), and is cleared automatically whenever the item moves to catalog. If a single edit both changes quantity and moves the item to catalog, the catalog move clears it.
+5. **Editing quantity**: an item's quantity can be edited directly as free text (for example `"3"` or `"2 packs"`; trimmed, with blank text clearing it to `null`, and a typed `"x2"` saved as `"2"`: `normalizeQuantity` in `domain`), and is cleared automatically whenever the item moves to catalog. If a single edit both changes quantity and moves the item to catalog, the catalog move clears it.
+6. **Quantity stays free text, with a stepper for counts only in the item sheet**: there, − and + step the quantity by 1 when the text is a count (`"2"`, `"x2"`, or empty for 1; 1 is stored as `null`); on any other text (`"500 g"`) they are disabled and a tap edits the text. Rows have no stepper, on Home or in Store mode: they show `× 2` from 2 up and free text as is (a badge under the price on Home, the start of the meta line in Store mode). The rule is `quantityCount` in `domain`. *Why:* a quantity can be a weight or a pack size, which a number field would lose.
+7. **Home order**: the three Home sections (needed, watchlist, reminders) are ordered by hand, by dragging a row by its handle (or the arrow keys on the handle). A `moveHome` intent writes the item's `homeOrder`: one order for the whole household (last write wins), independent from the route of a place (`route.weight`). Never ordered items come after the ordered ones, by name; an item entering a section from another state goes there too, while an undone check returns to its place. `reminderOrder`, the old order of the reminders, is a legacy field read for reminders until `homeOrder` is set. *Why:* the order at home is the household's own (what matters first), not the walk through a store.
+8. **No price, no dash**: a row with no price shows nothing in its place. A watchlist row shows its price and its threshold as "max X €", with no badge.
 
 ## Non-goals
 
@@ -157,9 +167,9 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 
 | Entity | Fields | Key |
 |---|---|---|
-| `item` | Name, unit, state, threshold, preferred place, note, quantity (optional free text), last bought (watchlist), reminder order (manual position among reminders) | Item id |
-| `place` | Name, kind (store or other), position (optional), radius and favorite flag | Place id |
-| `price` | The latest unit price of an item at a place, with observation day and offer flag | Item × place |
+| `item` | Name, unit, state, threshold, preferred place, note, quantity (optional free text), last bought (watchlist), Home order (manual position on Home, shared by its three sections), reminder order (legacy, read for reminders until the Home order is set), check place (where the last Store mode check happened) | Item id |
+| `place` | Name, position (optional), radius and favorite flag | Place id |
+| `price` | The latest unit price of an item at a place, with observation day | Item × place |
 | `availability` | Whether an item is available at a place, independent of any price (a boolean, true or false) | Item × place |
 | `route` | Learned position of an item in a place's route | Item × place |
 
@@ -168,11 +178,12 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 The code (`domain/src/model.ts`) is the source of truth for fields and values. The choices that matter:
 
 1. **Last-write-wins per field, not per item.** A check and a threshold change made at the same time do not overwrite each other. Changes are ordered by the time they were made on the phone, with ties broken by `client_id`. *Why:* an offline check at 10:00 synced at 10:30 must lose to an edit made at 10:15. Phone clocks are network-synced, so skew is negligible for a small household.
-2. **The event log drives everything else.** Every event carries the previous value of its field as the author saw it, so undo is a new event restoring it. "Recently checked" is a query on state and purchase events, newest first. Sync exchanges events.
+2. **The event log drives everything else.** Every event carries the previous value of its field as the author saw it, so undo is a new event restoring it. Sync exchanges events.
 3. **One price per item × place**: a new price replaces the old one; the model has no room for history by design.
 4. **No brand field: the brand goes in the note.** It was rarely filled in, and the note already holds this kind of detail (brand, size, packaging); search looks at the note after the name. Old `brand` events stay in the log and still pass validation, so a phone running an older version can sync, but the projection ignores them.
-4. **Amounts are integer euro cents per unit** (per kg, per l or per piece), thresholds included, so comparisons never suffer from rounding.
-5. **Quantity is optional free text (`null` when unset).** When set, it is a non-empty string (1 to 500 characters; blank edits clear it to `null`), scoped to the current trip and independent of unit prices and thresholds. Concurrent quantity edits resolve by the same per-field last-write-wins rule.
+5. **No special offers.** A price is just the latest one seen: a flag for offers was one more thing to fill in and never changed a decision. Old price events with `offer` stay valid and the projection ignores the flag. New price events do not have it, and a server older than this change rejects them, so **update the server before the phones**.
+6. **Amounts are integer euro cents per unit** (per kg, per l or per piece), thresholds included, so comparisons never suffer from rounding.
+7. **Quantity is optional free text (`null` when unset).** When set, it is a non-empty string (1 to 500 characters; blank edits clear it to `null`), scoped to the current trip and independent of unit prices and thresholds. Concurrent quantity edits resolve by the same per-field last-write-wins rule.
 
 ## Architecture
 
@@ -181,14 +192,14 @@ Stack: Bun, Hono, SQLite (`bun:sqlite`), Preact + Vite PWA, accessed over Tailsc
 1. **Client**: a PWA that works without network, applying checks, prices and reorders locally.
 2. **Server**: serves the PWA, stores the data and is the authority when devices disagree. It reapplies the same events.
 3. **Identity**: delegated to Tailscale — no passwords, users created on first request, server bound to `127.0.0.1` only, cross-site writes refused.
-4. **Privacy**: no telemetry and no external calls, with one exception: while the place map picker is open, the browser loads OpenStreetMap tiles from `tile.openstreetmap.org`, only for the visible area. The tile requests reveal the approximate area being looked at and the browser's IP address; nothing else leaves the device, and no coordinates are sent anywhere else.
+4. **Privacy**: no telemetry and no external calls, with one exception: while the map in the place editor is open (it opens closed, with "Mostra mappa"), it loads OpenStreetMap tiles from `tile.openstreetmap.org`, only for the visible area. The tile requests reveal the approximate area being looked at and the browser's IP address; nothing else leaves the device, and no coordinates are sent anywhere else.
 
 ### Domain module
 
 Offline-first means the client applies checks and reorders without network. The repository has a pure `domain/` module (no I/O) at the root, next to `server/` and `web/`, imported by both. *Why:* one implementation means client and server cannot disagree about what an event does.
 
-1. **It contains**: event validation, projecting the log into entities, turning user intents into events (add, edit, check, undo, set a price, move in route, move a reminder), unit price normalisation and suggested store, route ordering (EMA), threshold evaluation, nearest place, and parsing of trailing quantity and "max X" on quick add.
-2. **Its interface is small**: `project(events)` builds the state from any set of events, in any order, with the same result; `plan(state, intent, context)` returns the events for a user action; views (`homeView`, `storeView`, `recentlyChecked`, `search`) answer what a screen shows. The rules stay behind these functions, so server, client and import cannot each reinvent them.
+1. **It contains**: event validation, projecting the log into entities, turning user intents into events (add, edit, check, undo, save the item sheet, set a price, move in route, move on Home), unit price normalisation and suggested store, route ordering (EMA), nearest place, and parsing of trailing quantity and "max X" on quick add.
+2. **Its interface is small**: `project(events)` builds the state from any set of events, in any order, with the same result; `plan(state, intent, context)` returns the events for a user action; views (`homeView`, `storeView`, `cartView`, `search`) answer what a screen shows. The rules stay behind these functions, so server, client and import cannot each reinvent them.
 3. **The server is the authority**: it validates every event, assigns its author from the Tailscale identity and its position in the log, and reapplies the same events.
 4. **The Keep parser stays in the server**, because it is only used by the import. It reuses the domain's "max X" parsing and emits events through `plan`, like a phone.
 5. **The service worker stays self-contained** and does not import `domain/`.
@@ -206,23 +217,38 @@ Signal is poor in supermarkets, so sync is real time and offline-first.
 3. **Offline**: the log and the queue of unsent events are saved in IndexedDB and sent when the network returns. Storage is append-only (events by id, pending ids, last position) and never deletes what a tab does not know, so several tabs can share it; one tab's events reach the others through the server.
 4. **Conflicts**: last-write-wins per field, ordered by the client timestamp, ties broken by `client_id` (see [Data model](#data-model)). A CRDT is overkill for a small household.
 
+### Sync status
+
+The header has no sync button or label. A crossed-out cloud ("Offline") shows while offline or after a sync error, a small spinner ("Sincronizzazione in corso") while syncing, and nothing when synced. The spinner appears only after about 400 ms, so a quick sync does not flicker, and it does not turn under `prefers-reduced-motion`. The header carries `data-sync` (`synced`, `syncing` or `offline`), which the end-to-end tests wait on before a reload. The app syncs on reconnect, when it becomes visible again and on a timer.
+
 ### GPS
 
 GPS is read only on open: find the nearest place within its radius and open Store mode. There is no background geofencing and no notifications. It is simpler, costs no battery and needs no permission beyond the foreground one.
 
-1. **Each place has a radius, 100 m by default**, editable per place. 100 m covers a supermarket and its car park, given indoor GPS errors of a few tens of metres.
+1. **Each place has a radius, 100 m by default**, set per place with a four-step slider: 50, 100, 150 or 200 m. 100 m covers a supermarket and its car park, given indoor GPS errors of a few tens of metres. *Why steps:* nobody can tell 120 m from 130 m on a phone, and four steps cover a kiosk to a large store. Validation still accepts 10–5000 m, so older values stay valid; when the app loads, a place left off the steps is moved to the nearest one (halfway goes to the smaller one) with a normal edit, once the saved log and the first sync are in; nothing is written when every radius is on a step.
 2. **When several places match, the nearest centre wins.** Stores close to each other get a smaller radius; the detected store can always be changed by hand.
-3. **Coordinates are optional for every place.** A place without them (a tailor, a pharmacy that is only visited occasionally) is never detected, only chosen by hand; it still shows its reminders when chosen. Coordinates can be taken from the phone's position while standing there, typed by hand, or picked on a map (OpenStreetMap tiles, loaded only while the picker is open); no geocoding or address search service is used.
+3. **Coordinates are optional for every place.** A place without them (a tailor, a pharmacy that is only visited occasionally) is never detected, only chosen by hand; it still shows its reminders when chosen. The position is part of the editor's draft and is saved only with "Salva". It is set by moving the map (the point under the crosshair) or with "Usa la mia posizione", and cleared with "Rimuovi posizione"; there are no latitude and longitude fields. The map is closed when the editor opens and requests no tiles; "Mostra mappa" opens it (centred on the phone's position when the place has none) and "Nascondi mappa" closes it, and opening or closing it never changes the position. The phone's position is asked only by "Mostra mappa" on a place without a position and by "Usa la mia posizione", never when the editor opens. No geocoding or address search service is used.
 4. **If GPS is denied or unavailable**, the PWA opens in Home mode.
 
 ### Route learning
 
-1. Each check in Store mode records the check's index in the session.
+1. Each check in Store mode records its index in the visit: the size of the place's cart (see "Shared cart") before the check. Checks by every person at the place count, and putting an item back takes its check out.
 2. The item's weight at that place is updated with an exponential moving average, so recent trips count more than old ones.
 3. Manual reorder in Store mode is a drag of the row by its handle (or the arrow keys on the handle) and is one `move` intent that takes the target position in the list: it overrides the learned weight by setting it strictly between its new neighbours, and gives weights to a few neighbours too only when they are tied or unweighted.
-4. Only checks of needed ("Da comprare") items teach the route; watchlist and reminder checks do not.
+4. Every Store mode check teaches the route, also of a watchlist item or a reminder: if the item is needed later, it is already in its place on the route.
 
 *Why learn it:* nobody wants to maintain the route by hand, and stores get rearranged.
+
+### Shared cart
+
+1. **A Store mode check records its place**: `checkAt` writes the item's `checkPlace` together with the state (the purchase, for a watchlist item) and the route weight, in one batch, for needed items, watchlist items and reminders alike. A check made on Home writes no place.
+2. **"In cart" at a place** ("Nel carrello", under "Da comprare") lists the items whose winning check is a Store mode check at that place, still checked, made during the current visit. A watchlist item is still watched after a check, but Store mode at that place shows it only in the cart until the visit ends. A visit is the run of Store mode checks made there, put back ones included, with no gap over two hours; it ends two hours after its last check. Putting back a check in the middle of a visit therefore does not split it.
+3. **Everyone at the place sees the same cart**, because it is a view of the shared log (`cartView`), not a counter on one phone.
+4. **Tap to put back** undoes that check: state, quantity, last bought, route weight and `checkPlace` return to their previous values, so the item is back in its own section (needed, watchlist or reminders) and no longer teaches the route.
+5. **Clocks**: visits are measured on the checks' device times against this phone's clock, so a device whose clock runs more than two hours ahead can hide the other phones' checks until the clocks agree again.
+6. **Known limitation**: undoing ("Annulla") an accidental re-add of an item that was in the cart checks it again, but by the undo, not by a Store mode check, so it does not come back into the cart; it just shows in its section again.
+
+*Why derive it from the log:* two people shopping together each check items on their own phone; a per-phone counter gave each of them a partial cart and a different route index. The check batch already carries everything needed, so no new table and no migration are required, and old events stay valid.
 
 ### Google Keep import
 
@@ -244,7 +270,7 @@ Steps, from the repo root, with the export placed in `data/`:
 2. Edit the review file by hand. Every entry keeps the original `text`; `status` is informational. Fix or remove entries with an empty `name` (unparsed lines, whose text is in `note`), set `state` to `reminder` for non-grocery lines, assign a `store` to prices that have none (prices without store are skipped), and adjust `observedOn` if needed (default: the note's last edit day).
 3. With `DATABASE_PATH` set: `bun run import --apply data/keep-review.json --author <tailscale-login>`. Open clients pick the new events up on their next sync. Items and prices are created through the same domain rules as the app, as `keep-import` events, in one transaction. On a DB that already has items it refuses, unless `--replace` is given: existing items move to catalog and nothing is deleted.
 
-Catalog items are created directly with their final state, so they do not show in "recently checked". With `--replace`, existing items that move to catalog are real state changes and do show there.
+Catalog items are created directly with their final state, with a single state event. With `--replace`, existing items that move to catalog are real state changes.
 
 #### With Docker
 
@@ -277,6 +303,8 @@ loginctl enable-linger "$USER"   # keeps user timers running without a login ses
 Logs: `journalctl --user -u tamia-update`. Next run: `systemctl --user list-timers tamia-update.timer`.
 
 Rollback: pin `TAMIA_IMAGE=ghcr.io/andreacanton/tamia:sha-<short>` in `.env` and run `docker compose pull && docker compose up -d`. When ready to track `latest` again, remove the `TAMIA_IMAGE` override from `.env` and run `docker compose pull && docker compose up -d` (or wait for the next timer run).
+
+Rolling back to an image older than a new event field (for example `item.checkPlace`, from the shared cart) makes the server reject the queued batches that carry it, and the phones drop them as invalid. Release server and PWA together (they ship in one image) and never release only part of a set of changes to the event fields.
 
 ## License
 

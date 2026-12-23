@@ -1,0 +1,158 @@
+/* Design tokens: every colour and font family of the app. Dark values follow the phone setting. */
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("./fonts/instrument-sans-latin.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Young Serif";
+  src: url("./fonts/young-serif-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+:root {
+  color-scheme: light dark;
+
+  --font-body: "Instrument Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Young Serif", Georgia, "Times New Roman", serif;
+
+  --bg: #f5f3ec;
+  --card: #ffffff;
+  --outer-bg: color-mix(in srgb, var(--bg) 93%, #0f2840);
+  --sheet-bg: var(--card);
+  --popover-bg: var(--card);
+  --surface: #eef3f8;
+  --surface-hover: color-mix(in srgb, var(--surface) 92%, var(--text));
+  --text: #0f2840;
+  --text-secondary: #5b6676;
+  --muted: #5b6676;
+  --muted-subtle: #8a94a3;
+  --line: rgba(15, 40, 64, 0.08);
+  --border-strong: rgba(15, 40, 64, 0.14);
+
+  /* Aegean blue: `accent` fills, `accent-text` is for text and outlines. */
+  --accent: #1e4e79;
+  --accent-hover: color-mix(in srgb, var(--accent) 85%, #000000);
+  --on-accent: #ffffff;
+  --accent-text: #1e4e79;
+  --accent-soft: rgba(30, 78, 121, 0.1);
+  --accent-border: rgba(30, 78, 121, 0.28);
+
+  /* Ochre gold is a fill only: it fails contrast as text on light backgrounds. */
+  --gold: #e0a83b;
+  --gold-hover: color-mix(in srgb, var(--gold) 90%, #000000);
+  --on-gold: #0f2840;
+  --amber-text: #7a5410;
+  --amber-soft: rgba(224, 168, 59, 0.14);
+  --amber-border: rgba(224, 168, 59, 0.55);
+
+  --reminder: #0f2840;
+  --reminder-soft: rgba(15, 40, 64, 0.07);
+  --reminder-border: rgba(15, 40, 64, 0.22);
+
+  --ok: #2e7d5b;
+  --ok-soft: color-mix(in srgb, var(--ok) 12%, transparent);
+  --ok-border: color-mix(in srgb, var(--ok) 30%, transparent);
+
+  --danger: #c62828;
+  --danger-soft: rgba(198, 40, 40, 0.1);
+  --danger-border: rgba(198, 40, 40, 0.28);
+
+  --place-bg: #efeadb;
+  --place-text: #4a4535;
+  --qty-bg: #eef3f8;
+  --qty-text: #1e4e79;
+
+  --brand-mark: #1e4e79;
+  --chip-active-bg: #0f2840;
+  --chip-active-text: #ffffff;
+  --toast-bg: #0f2840;
+  --toast-text: #ffffff;
+  --toast-icon: #e0a83b;
+
+  /* Store mode header: blue with white text. */
+  --brand-mark-store: #f5f3ec;
+  --on-header-soft: rgba(255, 255, 255, 0.12);
+  --on-header-line: rgba(255, 255, 255, 0.25);
+  --on-header-icon: #b8c6d6;
+  --on-gold-soft: rgba(15, 40, 64, 0.2);
+  --chip-active-icon: #e0a83b;
+
+  /* The dashed "+ prezzo" button and the ochre check box of the watchlist. */
+  --amber-line: #b37e1a;
+  --missing-bg: #fffbf1;
+
+  --shadow-sm: 0 1px 3px rgba(15, 40, 64, 0.05);
+  --shadow-bar: 0 -6px 20px rgba(15, 40, 64, 0.06);
+  --shadow-toast: 0 12px 30px rgba(15, 40, 64, 0.3);
+
+  /* Map overlays sit on OpenStreetMap tiles, which stay light: the dark theme keeps these values. */
+  --map-ink: #0f2840;
+  --map-overlay: rgba(255, 255, 255, 0.92);
+  --map-overlay-text: #1e4e79;
+  --map-radius-border: #1e4e79;
+  --map-radius-fill: rgba(30, 78, 121, 0.14);
+  --map-shadow: 0 1px 4px rgba(15, 40, 64, 0.2);
+
+  --backdrop: rgba(15, 40, 64, 0.45);
+  --shadow-lg: 0 16px 40px rgba(15, 40, 64, 0.14);
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235b6676' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b1b2c;
+    --card: #13283f;
+    --outer-bg: color-mix(in srgb, var(--bg) 70%, #000000);
+    --surface: color-mix(in srgb, var(--card) 92%, var(--text));
+    --text: #eef2f6;
+    --text-secondary: #a3b1c2;
+    --muted: #a3b1c2;
+    --muted-subtle: #8593a5;
+    --line: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.16);
+
+    --accent-text: #7fb0e0;
+    --accent-soft: rgba(127, 176, 224, 0.16);
+    --accent-border: rgba(127, 176, 224, 0.3);
+
+    --amber-text: #e0a83b;
+
+    --reminder: #eef2f6;
+    --reminder-soft: rgba(238, 242, 246, 0.1);
+    --reminder-border: rgba(255, 255, 255, 0.22);
+
+    --ok: #6fbf98;
+
+    --danger: #f29b9b;
+    --danger-soft: rgba(242, 155, 155, 0.12);
+    --danger-border: rgba(242, 155, 155, 0.3);
+
+    --place-bg: rgba(224, 168, 59, 0.14);
+    --place-text: #ebd7ac;
+    --qty-bg: rgba(127, 176, 224, 0.16);
+    --qty-text: #a9ccee;
+
+    --brand-mark: #f5f3ec;
+    --chip-active-bg: #e0a83b;
+    --chip-active-text: #0f2840;
+    --toast-bg: #eef2f6;
+    --toast-text: #0f2840;
+    --toast-icon: #7a5410;
+
+    --chip-active-icon: #0f2840;
+
+    --amber-line: #e0a83b;
+    --missing-bg: rgba(224, 168, 59, 0.14);
+
+    --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
+    --shadow-bar: 0 -6px 20px rgba(0, 0, 0, 0.3);
+    --shadow-toast: 0 12px 30px rgba(0, 0, 0, 0.55);
+
+    --backdrop: rgba(0, 0, 0, 0.65);
+    --shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.55);
+    --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a3b1c2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  }
+}

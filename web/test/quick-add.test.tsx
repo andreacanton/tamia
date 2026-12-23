@@ -20,8 +20,8 @@ describe("quickAddMatches", () => {
     const store = createStore({ clientId: "c1", transport: noopTransport, persistence: createMemoryPersistence() });
     await store.start();
 
-    store.dispatch({ type: "addPlace", name: "Supermercato Nord", kind: "store", radius: 100 });
-    store.dispatch({ type: "addPlace", name: "Bottega Centro", kind: "store", radius: 100 });
+    store.dispatch({ type: "addPlace", name: "Supermercato Nord", radius: 100 });
+    store.dispatch({ type: "addPlace", name: "Bottega Centro", radius: 100 });
     const places = [...store.getState().domain.places.values()];
     const north = places.find((p) => p.name === "Supermercato Nord")!;
     const center = places.find((p) => p.name === "Bottega Centro")!;
@@ -35,8 +35,8 @@ describe("quickAddMatches", () => {
     // Archive apple juice to catalog, keep pear juice active
     store.dispatch({ type: "editItem", itemId: apple.id, fields: { unit: "l" } });
     store.dispatch({ type: "setState", itemId: apple.id, state: "catalog" });
-    store.dispatch({ type: "setPrice", itemId: apple.id, placeId: north.id, amountCents: 240, quantity: 1, quantityUnit: "l", offer: false, observedOn: "2026-11-29" });
-    store.dispatch({ type: "setPrice", itemId: apple.id, placeId: center.id, amountCents: 195, quantity: 1, quantityUnit: "l", offer: false, observedOn: "2026-11-29" });
+    store.dispatch({ type: "setPrice", itemId: apple.id, placeId: north.id, amountCents: 240, quantity: 1, quantityUnit: "l", observedOn: "2026-11-29" });
+    store.dispatch({ type: "setPrice", itemId: apple.id, placeId: center.id, amountCents: 195, quantity: 1, quantityUnit: "l", observedOn: "2026-11-29" });
 
     const matches = quickAddMatches(store.getState().domain, "Succo max 2,00");
     expect(matches.map((m) => m.item.name)).toEqual(["Succo di mela", "Succo di pera"]);
@@ -51,7 +51,7 @@ describe("QuickAddPopover", () => {
     const store = createStore({ clientId: "c1", transport: noopTransport, persistence: createMemoryPersistence() });
     await store.start();
 
-    store.dispatch({ type: "addPlace", name: "Mercato Sud", kind: "store", radius: 100 });
+    store.dispatch({ type: "addPlace", name: "Mercato Sud", radius: 100 });
     const place = [...store.getState().domain.places.values()][0]!;
 
     store.dispatch({ type: "add", text: "Pane integrale" });
@@ -61,7 +61,7 @@ describe("QuickAddPopover", () => {
 
     store.dispatch({ type: "editItem", itemId: whole.id, fields: { unit: "kg" } });
     store.dispatch({ type: "setState", itemId: whole.id, state: "catalog" });
-    store.dispatch({ type: "setPrice", itemId: whole.id, placeId: place.id, amountCents: 320, quantity: 1, quantityUnit: "kg", offer: false, observedOn: "2026-11-29" });
+    store.dispatch({ type: "setPrice", itemId: whole.id, placeId: place.id, amountCents: 320, quantity: 1, quantityUnit: "kg", observedOn: "2026-11-29" });
 
     const matches = quickAddMatches(store.getState().domain, "Pane");
     let selectedId: string | null = null;

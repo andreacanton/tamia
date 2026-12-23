@@ -1,6 +1,7 @@
 /** @jsxImportSource preact */
-import { DomainError, type DomainEvent, storeView, type Item } from "@tamia/domain";
-import { useMemo, useRef, useState } from "preact/hooks";
+import { cartView, DomainError, type CartRow, type DomainEvent, storeView, type Item } from "@tamia/domain";
+import { useMemo, useState } from "preact/hooks";
+import { CartSection } from "../components/cart-section.tsx";
 import {
   ElsewhereSection,
   FloatingUndoToast,
@@ -13,31 +14,31 @@ import { QuickPriceSheet } from "../components/quick-price-sheet.tsx";
 import { useRowDrag } from "../components/row-drag.ts";
 import { useStore, type Store } from "../store/index.ts";
 import { useUndoToast } from "../use-undo-toast.ts";
-import { nextCheckIndex, openVisit, recordCheck, undoCheck } from "../visit.ts";
 import { ItemSheet } from "./item-sheet.tsx";
 
 const message = (err: unknown) => (err instanceof DomainError ? err.message : "Operazione non riuscita.");
 
 /** Store mode: what to buy at one place, in the order of the route. */
 export function StoreMode({ store, placeId }: { store: Store; placeId: string }) {
-  const { domain } = useStore(store);
+  const { domain, log } = useStore(store);
   const place = domain.places.get(placeId);
   const view = useMemo(() => storeView(domain, placeId), [domain, placeId]);
+  // Read at render: the visit is over for good once its last check is 2 h old, and any change renders again.
+  const cart = useMemo(() => cartView(domain, log, placeId, Date.now()), [domain, log, placeId]);
+  // A checked watchlist item stays on the watchlist, but here it shows in the cart until the visit ends.
+  const watchlist = useMemo(() => {
+    const inCart = new Set(cart.map((r) => r.item.id));
+    return view.watchlist.filter((r) => !inCart.has(r.item.id));
+  }, [view, cart]);
 
   const [error, setError] = useState<string | null>(null);
   const { toast, offer, undo } = useUndoToast(store);
   const [sheet, setSheet] = useState<{ kind: "detail" | "price"; itemId: string } | null>(null);
-  const openedFor = useRef<string | null>(null);
-  if (openedFor.current !== placeId) {
-    openedFor.current = placeId;
-    openVisit(placeId);
-  }
-
-  function run(action: () => DomainEvent[], undoLabel?: string, onUndo?: () => void) {
+  function run(action: () => DomainEvent[], undoLabel?: string) {
     try {
       const events = action();
       setError(null);
-      if (undoLabel) offer(undoLabel, events, onUndo);
+      if (undoLabel) offer(undoLabel, events);
       return events;
     } catch (err) {
       setError(message(err));
@@ -45,16 +46,15 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
     }
   }
 
-  const checkHere = (item: Item) => {
-    const events = run(
-      () => store.dispatch({ type: "checkAt", itemId: item.id, placeId, index: nextCheckIndex(placeId) }),
-      `Spuntato: ${item.name}`,
-      () => undoCheck(placeId),
-    );
-    if (events.length > 0) recordCheck(placeId);
-  };
+  // No toast: the cart shows the check and puts it back. The route learns the order of a visit: the index of a check is the size of the cart before it.
+  const checkHere = (item: Item) =>
+    run(() => {
+      const current = store.getState();
+      const index = cartView(current.domain, current.log, placeId, Date.now()).length;
+      return store.dispatch({ type: "checkAt", itemId: item.id, placeId, index });
+    });
 
-  const checkPlain = (item: Item) => run(() => store.dispatch({ type: "check", itemId: item.id }), `Spuntato: ${item.name}`);
+  const putBack = (row: CartRow) => run(() => store.undo(row.events));
 
   const moveItem = (item: Item, to: number) =>
     run(() => store.dispatch({ type: "move", placeId, itemId: item.id, to }), `Spostato: ${item.name}`);
@@ -71,7 +71,6 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
   const sheetItem = sheet ? domain.items.get(sheet.itemId) : undefined;
   const openItem = (itemId: string) => setSheet({ kind: "detail", itemId });
   const openPrice = (item: Item) => setSheet({ kind: "price", itemId: item.id });
-  const isStore = place.kind === "store";
 
   const neededEl = (
     <NeededSection
@@ -81,18 +80,17 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
       onCheck={(r) => checkHere(r.item)}
       onOpen={openItem}
       onPriceClick={openPrice}
-      onQuantityChange={(item, quantity) =>
-        run(() => store.dispatch({ type: "editItem", itemId: item.id, fields: { quantity } }))
-      }
       dragRowProps={drag.rowProps}
       dragHandleProps={drag.handleProps}
-    />
+    >
+      <CartSection rows={cart} onPutBack={putBack} />
+    </NeededSection>
   );
   const watchlistEl = (
     <WatchlistSection
-      rows={view.watchlist}
+      rows={watchlist}
       storeMode
-      onCheck={(r) => checkPlain(r.item)}
+      onCheck={(r) => checkHere(r.item)}
       onOpen={openItem}
       onPriceClick={openPrice}
     />
@@ -100,9 +98,7 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
   const remindersEl = (
     <RemindersSection
       rows={view.reminders}
-      storeMode
-      emptyMessage={!isStore ? "Nessun promemoria per questo luogo." : undefined}
-      onCheck={(r) => checkPlain(r.item)}
+      onCheck={(r) => checkHere(r.item)}
       onOpen={openItem}
     />
   );
@@ -117,19 +113,9 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
       ) : null}
 
       <div class="sections-stack">
-        {isStore ? (
-          <>
-            {neededEl}
-            {watchlistEl}
-            {remindersEl}
-          </>
-        ) : (
-          <>
-            {remindersEl}
-            {view.needed.length > 0 ? neededEl : null}
-            {view.watchlist.length > 0 ? watchlistEl : null}
-          </>
-        )}
+        {neededEl}
+        {watchlistEl}
+        {remindersEl}
         <ElsewhereSection rows={view.elsewhere} />
       </div>
 
@@ -152,7 +138,7 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
           store={store}
           item={sheetItem}
           onClose={() => setSheet(null)}
-          onStateChanged={(i, events) => offer(`${i.name}: stato cambiato`, events)}
+          onSaved={(name, events) => offer(`Modificato: ${name}`, events)}
         />
       ) : null}
 

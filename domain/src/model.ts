@@ -12,9 +12,6 @@ export const UNITS = ["kg", "l", "piece"] as const;
 /** Unit an item is priced in: €/kg, €/l or €/piece. */
 export type Unit = (typeof UNITS)[number];
 
-export const PLACE_KINDS = ["store", "other"] as const;
-export type PlaceKind = (typeof PLACE_KINDS)[number];
-
 export interface Position {
   lat: number;
   lon: number;
@@ -26,9 +23,11 @@ export interface PriceValue {
   cents: number;
   /** Day the price was observed, `YYYY-MM-DD`. */
   observedOn: string;
-  /** True when the price was a special offer. */
-  offer: boolean;
 }
+
+/** A price as it is today: drops what older events carry (`offer`, the removed special offer flag). */
+export const currentPrice = (price: PriceValue | null): PriceValue | null =>
+  price && { cents: price.cents, observedOn: price.observedOn };
 
 /** Field values per entity. A field missing from an entity has never been set. */
 export interface ItemFields {
@@ -40,17 +39,23 @@ export interface ItemFields {
   /** Preferred place; null only while the item is tied to no place (see `plan`). */
   placeId: string | null;
   note: string;
-  /** Free-text quantity to buy (e.g. "3", "x2"); null when none. */
+  /** Free-text quantity to buy (e.g. "3", "500 g"); null when none. A typed "x2" is saved as "2" (`normalizeQuantity`). */
   quantity: string | null;
   /** When a watchlist item was last bought (ms since epoch): checking it records this instead of changing state. */
   boughtAt: number | null;
-  /** Manual position among reminders on Home; null when never ordered by hand. */
+  /**
+   * Manual position on Home, one order for the household shared by the needed, watchlist and reminder
+   * sections (independent from the route of a place); null when never ordered by hand.
+   */
+  homeOrder: number | null;
+  /** Legacy order of the reminders on Home, read only while `homeOrder` is null (see `homeOrdered`). */
   reminderOrder: number | null;
+  /** Place where the item was last checked in Store mode (`checkAt`), written with that check; null when checked elsewhere or never. */
+  checkPlace: string | null;
 }
 
 export interface PlaceFields {
   name: string;
-  kind: PlaceKind;
   /** Null for places with no coordinates: they are never detected by GPS, only chosen by hand. */
   position: Position | null;
   /** Detection radius in metres. */
@@ -86,6 +91,15 @@ export type Entity = keyof EntityFields;
 export const ENTITIES = ["item", "place", "price", "route", "availability"] as const satisfies readonly Entity[];
 
 export const DEFAULT_RADIUS_M = 100;
+/** Radii offered by the place editor, in metres. Validation still accepts any radius from 10 to 5000. */
+export const RADIUS_STEPS = [50, 100, 150, 200] as const;
+
+/** The step closest to `radius`; a radius halfway between two steps goes to the smaller one. */
+export function nearestRadiusStep(radius: number): number {
+  let best: number = RADIUS_STEPS[0];
+  for (const step of RADIUS_STEPS) if (Math.abs(step - radius) < Math.abs(best - radius)) best = step;
+  return best;
+}
 
 export const priceKey = (itemId: string, placeId: string) => `${itemId}|${placeId}`;
 export const routeKey = priceKey;
@@ -131,8 +145,9 @@ const nullable = (check: (v: unknown) => boolean) => (v: unknown) => v === null 
 const isPosition = (v: unknown): v is Position =>
   isObj(v) && Number.isFinite(v.lat) && Number.isFinite(v.lon) && Math.abs(v.lat as number) <= 90 && Math.abs(v.lon as number) <= 180;
 
+/** `offer` is a legacy flag: old events and phones running an older version still send it, the projection ignores it. */
 const isPrice = (v: unknown): v is PriceValue =>
-  isObj(v) && isCents(v.cents) && isDay(v.observedOn) && typeof v.offer === "boolean";
+  isObj(v) && isCents(v.cents) && isDay(v.observedOn) && (v.offer === undefined || typeof v.offer === "boolean");
 
 const FIELD_CHECKS: { [E in Entity]: { [F in keyof EntityFields[E]]: (v: unknown) => boolean } } = {
   item: {
@@ -144,11 +159,12 @@ const FIELD_CHECKS: { [E in Entity]: { [F in keyof EntityFields[E]]: (v: unknown
     note: (v) => isText(v),
     quantity: nullable((v) => isText(v, 1)),
     boughtAt: nullable((v) => Number.isInteger(v) && (v as number) > 0),
+    homeOrder: (v) => v === null || Number.isFinite(v),
     reminderOrder: (v) => v === null || Number.isFinite(v),
+    checkPlace: nullable(isId),
   },
   place: {
     name: (v) => isText(v, 1),
-    kind: oneOf(PLACE_KINDS),
     position: nullable(isPosition),
     radius: (v) => Number.isInteger(v) && (v as number) >= 10 && (v as number) <= 5000,
     favorite: (v) => typeof v === "boolean",
@@ -164,10 +180,11 @@ export const ITEM_FIELDS = Object.keys(FIELD_CHECKS.item) as (keyof ItemFields)[
 /**
  * Fields that are no longer part of an entity but still pass validation, so the log keeps its
  * history and a phone running an older version can still sync. The projection ignores them.
- * `item.brand` moved into the note.
+ * `item.brand` moved into the note; `place.kind` (store or other) was dropped: every place works the same way.
  */
 const LEGACY_FIELD_CHECKS: { [E in Entity]?: Record<string, (v: unknown) => boolean> } = {
   item: { brand: nullable((v) => isText(v, 1)) },
+  place: { kind: oneOf(["store", "other"]) },
 };
 
 /**

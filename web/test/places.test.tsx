@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { collectNodes, textContent } from "./vnode.ts";
 import { MAX_TEXT, type Place } from "@tamia/domain";
 import { createMemoryPersistence, createStore, type Transport } from "../src/store/index.ts";
-import { alphabeticalPlaces, PlacesView, savePlace, togglePlaceFavorite } from "../src/screens/places.tsx";
+import { alphabeticalPlaces, PlacesHeader, PlacesView, normalizeRadii, savePlace, togglePlaceFavorite } from "../src/screens/places.tsx";
 
 const noopTransport: Transport = {
   push: async () => {},
@@ -13,7 +13,7 @@ const noopTransport: Transport = {
 const gpsPlace: Place = {
   id: "p1",
   name: "Bottega Alfa",
-  kind: "store",
+ 
   radius: 120,
   position: { lat: 45.4512, lon: 10.8753 },
   favorite: false,
@@ -22,7 +22,7 @@ const gpsPlace: Place = {
 const manualPlace: Place = {
   id: "p2",
   name: "Farmacia Centro",
-  kind: "other",
+ 
   radius: 100,
   position: null,
   favorite: false,
@@ -31,23 +31,41 @@ const manualPlace: Place = {
 const favoritePlace: Place = {
   id: "p3",
   name: "Mercato Gamma",
-  kind: "store",
+ 
   radius: 80,
   position: { lat: 45.4601, lon: 10.8812 },
   favorite: true,
 };
 
-describe("PlacesView", () => {
-  test("renders header subtitle, place cards with star toggle and GPS/Manuale badges, and triggers add/edit/favorite", () => {
+describe("PlacesHeader", () => {
+  test("shows back to Home, title, counts and the add button", () => {
     let added = false;
+    const tree = PlacesHeader({
+      places: [gpsPlace, manualPlace, favoritePlace],
+      onAdd: () => {
+        added = true;
+      },
+    });
+    const text = textContent(tree);
+    expect(text).toContain("Luoghi");
+    expect(text).toContain("3 luoghi · 2 con GPS attivo");
+    const nodes = collectNodes(tree);
+    const back = nodes.find((n) => n.type === "a" && n.props["aria-label"] === "Torna a Casa");
+    expect(back?.props.href).toBe("#/");
+    const addBtn = nodes.find((n) => n.type === "button" && n.props["aria-label"] === "Aggiungi luogo");
+    (addBtn!.props.onClick as () => void)();
+    expect(added).toBe(true);
+    expect(textContent(PlacesHeader({ places: [], onAdd: () => {} }))).toContain("0 luoghi · 0 con GPS attivo");
+  });
+});
+
+describe("PlacesView", () => {
+  test("renders place cards with star toggle and GPS/Manuale badge, no kind, and triggers edit/favorite", () => {
     const edited: string[] = [];
     const toggled: Array<[string, boolean]> = [];
 
     const tree = PlacesView({
       places: [gpsPlace, manualPlace, favoritePlace],
-      onAdd: () => {
-        added = true;
-      },
       onEdit: (id) => {
         edited.push(id);
       },
@@ -57,22 +75,16 @@ describe("PlacesView", () => {
     });
 
     const text = textContent(tree);
-    expect(text).toContain("Luoghi");
-    expect(text).toContain("3 luoghi · 2 con GPS attivo");
     expect(text).toContain("Bottega Alfa");
-    expect(text).toContain("Negozio");
     expect(text).toContain("GPS · 120 m");
     expect(text).toContain("Farmacia Centro");
-    expect(text).toContain("Altro");
-    expect(text).toContain("Manuale");
+    expect(text).not.toContain("Manuale");
     expect(text).toContain("Mercato Gamma");
+    expect(text).not.toContain("Negozio");
+    expect(text).not.toContain("Altro");
+    expect(text).not.toContain("La stella mette");
 
     const nodes = collectNodes(tree);
-    const addBtn = nodes.find((n) => n.type === "button" && n.props["aria-label"] === "Aggiungi luogo");
-    expect(addBtn).toBeDefined();
-    (addBtn!.props.onClick as () => void)();
-    expect(added).toBe(true);
-
     const cardButtons = nodes.filter(
       (n) => n.type === "button" && String(n.props.class ?? "").includes("place-card-main"),
     );
@@ -96,15 +108,8 @@ describe("PlacesView", () => {
   });
 
   test("renders empty state when there are no places", () => {
-    const tree = PlacesView({
-      places: [],
-      onAdd: () => {},
-      onEdit: () => {},
-      onToggleFavorite: () => {},
-    });
-    const text = textContent(tree);
-    expect(text).toContain("0 luoghi · 0 con GPS attivo");
-    expect(text).toContain("Nessun luogo.");
+    const tree = PlacesView({ places: [], onEdit: () => {}, onToggleFavorite: () => {} });
+    expect(textContent(tree)).toContain("Nessun luogo.");
   });
 });
 
@@ -134,11 +139,10 @@ describe("togglePlaceFavorite", () => {
     await store.start();
     savePlace(store, {
       name: "Emporio Zeta",
-      kind: "store",
-      radius: "100",
+     
+      radius: 100,
       favorite: false,
-      lat: "",
-      lon: "",
+      position: null,
     });
     const created = [...store.getState().domain.places.values()].find((p) => p.name === "Emporio Zeta")!;
     expect(created.favorite).toBe(false);
@@ -152,7 +156,7 @@ describe("togglePlaceFavorite", () => {
 });
 
 describe("savePlace", () => {
-  test("validates coordinates and dispatches addPlace / editPlace", async () => {
+  test("dispatches addPlace / editPlace with the draft position", async () => {
     const store = createStore({
       clientId: "test-client",
       transport: noopTransport,
@@ -160,23 +164,11 @@ describe("savePlace", () => {
     });
     await store.start();
 
-    const badCoords = savePlace(store, {
-      name: "Mercato Beta",
-      kind: "store",
-      radius: "100",
-      favorite: false,
-      lat: "999",
-      lon: "10.5",
-    });
-    expect(badCoords.ok).toBe(false);
-
     const added = savePlace(store, {
       name: "Mercato Beta",
-      kind: "store",
-      radius: "150",
+      radius: 150,
       favorite: true,
-      lat: "45,451200",
-      lon: "10,875300",
+      position: { lat: 45.4512, lon: 10.8753 },
     });
     expect(added).toEqual({ ok: true });
 
@@ -186,30 +178,43 @@ describe("savePlace", () => {
     expect(created!.favorite).toBe(true);
     expect(created!.position).toEqual({ lat: 45.4512, lon: 10.8753 });
 
-    const edited = savePlace(store, {
-      place: created,
-      name: "Mercato Beta",
-      kind: "other",
-      radius: "200",
-      favorite: false,
-      lat: "",
-      lon: "",
-    });
+    const edited = savePlace(store, { place: created, name: "Mercato Beta", radius: 200, favorite: false, position: null });
     expect(edited).toEqual({ ok: true });
     const updated = store.getState().domain.places.get(created!.id)!;
-    expect(updated.kind).toBe("other");
+    expect(updated).not.toHaveProperty("kind");
     expect(updated.radius).toBe(200);
     expect(updated.favorite).toBe(false);
     expect(updated.position).toBeNull();
 
-    const tooLong = savePlace(store, {
-      name: "N".repeat(MAX_TEXT + 1),
-      kind: "store",
-      radius: "100",
-      favorite: false,
-      lat: "",
-      lon: "",
-    });
+    const tooLong = savePlace(store, { name: "N".repeat(MAX_TEXT + 1), radius: 100, favorite: false, position: null });
     expect(tooLong.ok).toBe(false);
+  });
+});
+
+describe("normalizeRadii", () => {
+  const newStore = async () => {
+    const store = createStore({ clientId: "test-client", transport: noopTransport, persistence: createMemoryPersistence() });
+    await store.start();
+    return store;
+  };
+  const radii = (store: Awaited<ReturnType<typeof newStore>>) =>
+    [...store.getState().domain.places.values()].map((p) => [p.name, p.radius]).sort();
+
+  test("moves radii off the steps to the nearest one, ties to the smaller, and does nothing the second time", async () => {
+    const store = await newStore();
+    for (const [name, radius] of [["Alfa", 300], ["Beta", 125], ["Gamma", 100], ["Delta", 60]] as const) {
+      savePlace(store, { name, radius, favorite: false, position: null });
+    }
+    expect(normalizeRadii(store)).toBe(3);
+    expect(radii(store)).toEqual([["Alfa", 200], ["Beta", 100], ["Delta", 50], ["Gamma", 100]]);
+    const events = store.getState().log.length;
+    expect(normalizeRadii(store)).toBe(0);
+    expect(store.getState().log.length).toBe(events);
+  });
+
+  test("writes nothing without places", async () => {
+    const store = await newStore();
+    expect(normalizeRadii(store)).toBe(0);
+    expect(store.getState().log).toHaveLength(0);
   });
 });

@@ -6,6 +6,7 @@ import {
   MAX_CENTS,
   MAX_TEXT,
   UNITS,
+  currentPrice,
   priceKey,
   routeKey,
   type DomainEvent,
@@ -13,13 +14,13 @@ import {
   type ItemFields,
   type ItemState,
   type PlaceFields,
-  type PlaceKind,
   type Position,
 } from "./model.ts";
 import { unitPrice, type QuantityUnit } from "./price.ts";
 import type { DomainState, Item, Place } from "./project.ts";
+import { normalizeQuantity } from "./quantity.ts";
 import { normalizeText } from "./text.ts";
-import { fallbackPlace, homeView, storeView } from "./views.ts";
+import { fallbackPlace, homeOrderOf, homeView, storeView } from "./views.ts";
 
 export interface PlanContext {
   now: number;
@@ -27,16 +28,36 @@ export interface PlanContext {
   newId(): string;
 }
 
+/** The item fields edited in the item sheet; the preferred place is in `saveItem` on its own. */
+export type SheetFields = Pick<ItemFields, "name" | "quantity" | "unit" | "state" | "threshold" | "note">;
+
+/** What the item sheet changes at one place. The steps apply in this order: unlink, available, price. */
+export interface PlaceChange {
+  placeId: string;
+  unlink?: boolean;
+  available?: boolean;
+  price?: { amountCents: number; quantity: number; quantityUnit: QuantityUnit; observedOn: string };
+}
+
 export type Intent =
   | { type: "add"; text: string }
   | { type: "setState"; itemId: string; state: ItemState }
   | { type: "editItem"; itemId: string; fields: Partial<ItemFields> }
+  /**
+   * Everything the item sheet saves, as one batch or not at all. `opened` holds the fields as they were
+   * when the sheet opened: a field still equal to it was not touched by the user and is not written, so
+   * a change made meanwhile on another phone survives. `places` applies in order, then `preferredPlaceId`
+   * (set only when the user moved the star).
+   */
+  | { type: "saveItem"; itemId: string; opened: SheetFields; fields: SheetFields; places: readonly PlaceChange[]; preferredPlaceId?: string }
   | { type: "check"; itemId: string }
+  /** Check in Store mode, from any section: `index` is the size of the place's cart before this check (see `cartView`). */
   | { type: "checkAt"; itemId: string; placeId: string; index: number }
   | { type: "move"; placeId: string; itemId: string; to: number }
-  | { type: "moveReminder"; itemId: string; to: number }
+  /** Moves an item to index `to` of its Home section (needed, watchlist or reminders): one order for the household. */
+  | { type: "moveHome"; itemId: string; to: number }
   | { type: "undo"; events: DomainEvent[] }
-  | { type: "addPlace"; name: string; kind: PlaceKind; position?: Position | null; radius?: number; favorite?: boolean }
+  | { type: "addPlace"; name: string; position?: Position | null; radius?: number; favorite?: boolean }
   | { type: "editPlace"; placeId: string; fields: Partial<PlaceFields> }
   | {
       type: "setPrice";
@@ -45,7 +66,6 @@ export type Intent =
       amountCents: number;
       quantity: number;
       quantityUnit: QuantityUnit;
-      offer: boolean;
       observedOn: string;
     }
   | { type: "clearPrice"; itemId: string; placeId: string }
@@ -136,7 +156,7 @@ function add(state: DomainState, ctx: PlanContext, text: string): DomainEvent[] 
     const nextThreshold = parsed.threshold ? thresholdFor(existing, parsed.threshold) : null;
     if (nextThreshold) checkMaxText(nextThreshold.note, "La nota", "lunga");
     const out = new Emitter(state, ctx);
-    out.setIfChanged("item", existing.id, "state", "needed", existing.state);
+    setItemState(out, existing, "needed");
     if (nextThreshold) {
       if (nextThreshold.threshold !== null) out.setIfChanged("item", existing.id, "threshold", nextThreshold.threshold, existing.threshold);
       out.setIfChanged("item", existing.id, "note", nextThreshold.note, existing.note);
@@ -163,6 +183,7 @@ function editItem(state: DomainState, ctx: PlanContext, itemId: string, fields: 
   for (const [field, raw] of Object.entries(fields)) {
     if (raw === undefined) continue;
     if (!(ITEM_FIELDS as string[]).includes(field)) throw new DomainError("Campo dell'articolo sconosciuto.");
+    if (field === "checkPlace") throw new DomainError("Il luogo della spunta si scrive solo spuntando in un luogo.");
     let value: unknown = raw;
     if (field === "name") value = cleanName(raw, "Il nome dell'articolo non può essere vuoto.", "Il nome dell'articolo");
     if (field === "note") {
@@ -178,8 +199,8 @@ function editItem(state: DomainState, ctx: PlanContext, itemId: string, fields: 
     if (field === "quantity") {
       if (raw !== null && typeof raw !== "string") throw new DomainError("Quantità non valida.");
       if (movingToCatalog) continue;
-      const trimmed = raw === null ? null : raw.trim() || null;
-      value = trimmed === null ? null : checkMaxText(trimmed, "La quantità", "lunga");
+      const quantity = normalizeQuantity(raw);
+      value = quantity === null ? null : checkMaxText(quantity, "La quantità", "lunga");
     }
     changes.push([field, value]);
   }
@@ -281,24 +302,33 @@ function move(state: DomainState, ctx: PlanContext, i: Extract<Intent, { type: "
   return out.events;
 }
 
-/** Moves a reminder to index `to` of the Home reminder order, writing the fewest `reminderOrder` values (see `weightRun`). */
-function moveReminder(state: DomainState, ctx: PlanContext, i: Extract<Intent, { type: "moveReminder" }>): DomainEvent[] {
-  if (itemOf(state, i.itemId).state !== "reminder") throw new DomainError("L'articolo non è un promemoria.");
-  const order = reorder(homeView(state).reminders.map((r) => r.item.id), i.itemId, i.to);
+/**
+ * Moves an item to index `to` of its Home section, writing the fewest `homeOrder` values (see `weightRun`).
+ * The current weights are the Home orders (`homeOrderOf`, legacy `reminderOrder` included), so a legacy
+ * order that is kept is copied into `homeOrder` only when its item is part of the rewritten run.
+ */
+function moveHome(state: DomainState, ctx: PlanContext, i: Extract<Intent, { type: "moveHome" }>): DomainEvent[] {
+  const item = itemOf(state, i.itemId);
+  const view = homeView(state);
+  const rows = item.state === "needed" ? view.needed : item.state === "watchlist" ? view.watchlist : item.state === "reminder" ? view.reminders : null;
+  if (!rows) throw new DomainError("L'articolo non è nella lista di casa.");
+  const order = reorder(rows.map((r) => r.item.id), i.itemId, i.to);
   if (!order) return [];
-  const weights = order.map((id) => state.items.get(id)!.reminderOrder ?? undefined);
+  const items = order.map((id) => state.items.get(id)!);
+  const weights = items.map((it) => homeOrderOf(it) ?? undefined);
   const out = new Emitter(state, ctx);
-  for (const { index, weight } of weightRun(weights, i.to))
-    out.setIfChanged("item", order[index]!, "reminderOrder", weight, weights[index]);
+  for (const { index, weight } of weightRun(weights, i.to)) out.setIfChanged("item", order[index]!, "homeOrder", weight, items[index]!.homeOrder);
   return out.events;
 }
 
 /**
- * Emits a change of state; an item entering the reminders loses its manual order, so it goes
- * to the bottom, and an item moving to the catalog clears its quantity.
+ * Emits a change of state; an item entering a Home section loses its Home order, so it goes after the
+ * ordered items (also the legacy reminder order when it becomes a reminder), and an item moving to the
+ * catalog clears its quantity. A check keeps the order, so undoing it puts the item back in its place.
  */
 function setItemState(out: Emitter, item: Item, state: ItemState): void {
   out.setIfChanged("item", item.id, "state", state, item.state);
+  if (state !== item.state && state !== "catalog") out.setIfChanged("item", item.id, "homeOrder", null, item.homeOrder);
   if (state === "reminder" && item.state !== "reminder") out.setIfChanged("item", item.id, "reminderOrder", null, item.reminderOrder);
   if (state === "catalog" && item.state !== "catalog") out.setIfChanged("item", item.id, "quantity", null, item.quantity);
 }
@@ -312,13 +342,13 @@ function undo(state: DomainState, ctx: PlanContext, events: DomainEvent[]): Doma
     const key = `${e.entity}\u0000${e.entityId}\u0000${e.field}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    if (e.prev !== undefined) out.set(e.entity, e.entityId, e.field, e.prev);
+    if (e.prev !== undefined) out.set(e.entity, e.entityId, e.field, e.entity === "price" ? currentPrice(e.prev) : e.prev);
     else if (e.entity === "item" && e.field === "state") out.set("item", e.entityId, "state", "catalog");
     else if (e.entity === "item" && e.field === "quantity" && e.value !== null) out.set("item", e.entityId, "quantity", null);
     else if (e.entity === "item" && e.field === "boughtAt" && e.value !== null) out.set("item", e.entityId, "boughtAt", null);
     else if (e.entity === "route" && e.field === "weight") out.set("route", e.entityId, "weight", null);
-    else if (e.entity === "item" && e.field === "reminderOrder") out.set("item", e.entityId, "reminderOrder", null);
-    else if (e.entity === "item" && e.field === "placeId" && e.value !== null) out.set("item", e.entityId, "placeId", null);
+    else if (e.entity === "item" && (e.field === "homeOrder" || e.field === "reminderOrder")) out.set("item", e.entityId, e.field, null);
+    else if (e.entity === "item" && (e.field === "placeId" || e.field === "checkPlace") && e.value !== null) out.set("item", e.entityId, e.field, null);
     else if (e.entity === "price" && e.value !== null) out.set("price", e.entityId, "price", null);
     else if (e.entity === "availability" && e.value === true) out.set("availability", e.entityId, "available", false);
   }
@@ -332,7 +362,6 @@ function addPlace(state: DomainState, ctx: PlanContext, i: Extract<Intent, { typ
   const id = ctx.newId();
   const out = new Emitter(state, ctx);
   out.set("place", id, "name", name);
-  out.set("place", id, "kind", i.kind);
   out.set("place", id, "position", i.position ? { lat: i.position.lat, lon: i.position.lon } : null);
   out.set("place", id, "radius", radius);
   out.set("place", id, "favorite", i.favorite ?? false);
@@ -391,9 +420,55 @@ function setPrice(state: DomainState, ctx: PlanContext, i: Extract<Intent, { typ
   checkCents(cents, "Il prezzo");
   const key = priceKey(i.itemId, i.placeId);
   const out = new Emitter(state, ctx);
-  out.setIfChanged("price", key, "price", { cents, observedOn: i.observedOn, offer: i.offer }, state.prices.get(key) ?? null);
+  out.setIfChanged("price", key, "price", { cents, observedOn: i.observedOn }, state.prices.get(key) ?? null);
   preferIfNone(out, item, i.placeId);
   return out.events;
+}
+
+/** The time of the steps inside `saveItem`: later than any real event, so that each step sees the ones before it. */
+const STEP_AT = Number.MAX_SAFE_INTEGER - 1_000_000;
+
+/**
+ * One batch for a whole item sheet. It plans the single changes as their own intents, each on the state
+ * left by the previous ones, then keeps one event per field: its last value, with the `prev` it had
+ * before the save. A field that ends where it started is left out.
+ */
+function saveItem(state: DomainState, ctx: PlanContext, i: Extract<Intent, { type: "saveItem" }>): DomainEvent[] {
+  const { itemId } = i;
+  const item = itemOf(state, itemId);
+  const batch = new Map<string, DomainEvent>();
+  let current = state;
+  let at = STEP_AT;
+  const step = (intent: Intent) => {
+    const events = plan(current, intent, { ...ctx, now: ++at });
+    current = current.with(events);
+    for (const e of events) {
+      const key = `${e.entity}\u0000${e.entityId}\u0000${e.field}`;
+      const first = batch.get(key);
+      const { prev: _, ...rest } = e;
+      const prev = first ? first.prev : e.prev;
+      batch.set(key, { ...rest, at: ctx.now, ...(prev !== undefined && { prev }) } as DomainEvent);
+    }
+  };
+
+  const changed = Object.fromEntries(
+    Object.entries(i.fields).filter(([field, value]) => value !== i.opened[field as keyof SheetFields]),
+  ) as Partial<SheetFields>;
+  // "x2" typed over "2" is no change; the catalog has no quantity, also when another phone moved the item there first.
+  if (changed.state === "catalog" || (changed.quantity !== undefined && normalizeQuantity(changed.quantity) === i.opened.quantity)) delete changed.quantity;
+  step({ type: "editItem", itemId, fields: changed });
+  // Units never convert into each other: a price in the old unit means nothing in the new one.
+  if (changed.unit !== undefined && changed.unit !== item.unit) {
+    for (const placeId of state.places.keys()) step({ type: "clearPrice", itemId, placeId });
+  }
+  for (const { placeId, unlink, available, price } of i.places) {
+    if (unlink) step({ type: "unlinkPlace", itemId, placeId });
+    if (available) step({ type: "setAvailable", itemId, placeId, available });
+    if (price) step({ type: "setPrice", itemId, placeId, ...price });
+  }
+  if (i.preferredPlaceId !== undefined) step({ type: "editItem", itemId, fields: { placeId: i.preferredPlaceId } });
+
+  return [...batch.values()].filter((e) => !same(e.value, e.prev ?? (e.entity === "availability" ? false : null)));
 }
 
 /** Turns a user action into the events that realise it, each carrying `prev` from the current state. */
@@ -409,6 +484,8 @@ export function plan(state: DomainState, intent: Intent, ctx: PlanContext): Doma
     }
     case "editItem":
       return editItem(state, ctx, intent.itemId, intent.fields);
+    case "saveItem":
+      return saveItem(state, ctx, intent);
     case "check":
       return checkEvents(state, ctx, intent.itemId).events;
     case "checkAt": {
@@ -417,12 +494,14 @@ export function plan(state: DomainState, intent: Intent, ctx: PlanContext): Doma
       const key = routeKey(intent.itemId, intent.placeId);
       const old = state.routes.get(key);
       out.set("route", key, "weight", old === undefined ? intent.index : EMA_ALPHA * intent.index + (1 - EMA_ALPHA) * old);
+      // Always written, even when unchanged: the cart finds a check by this event's time (see `cartView`).
+      out.set("item", intent.itemId, "checkPlace", intent.placeId);
       return out.events;
     }
     case "move":
       return move(state, ctx, intent);
-    case "moveReminder":
-      return moveReminder(state, ctx, intent);
+    case "moveHome":
+      return moveHome(state, ctx, intent);
     case "undo":
       return undo(state, ctx, intent.events);
     case "addPlace":

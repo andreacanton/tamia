@@ -1,162 +1,79 @@
 /** @jsxImportSource preact */
 import { describe, expect, test } from "bun:test";
 import { collectNodes, textContent } from "./vnode.ts";
-import { createMemoryPersistence, createStore, type Transport } from "../src/store/index.ts";
-import { AppHeader, storeBannerText, syncPillState } from "../src/components/app-header.tsx";
-import { restoreCheckedItem } from "../src/components/recently-checked-sheet.tsx";
-import { recentlyChecked, type Place } from "@tamia/domain";
+import { AppHeader, syncIndicator } from "../src/components/app-header.tsx";
+import type { Place } from "@tamia/domain";
 
-const noopTransport: Transport = {
-  push: async () => {},
-  pull: async () => ({ events: [], seq: 0, more: false }),
-};
-
-describe("syncPillState", () => {
-  test("maps idle, syncing, offline, and error states", () => {
-    expect(syncPillState("idle", 0)).toEqual({ label: "Sincronizzato", tone: "ok" });
-    expect(syncPillState("syncing", 2)).toEqual({ label: "Sincronizzo…", tone: "syncing" });
-    expect(syncPillState("idle", 3)).toEqual({ label: "Offline · 3", tone: "offline" });
-    expect(syncPillState("error", 0)).toEqual({ label: "Errore sync", tone: "error" });
-  });
-});
-
-describe("storeBannerText", () => {
-  const storePlace: Place = { id: "p1", name: "Supermercato Nord", kind: "store", radius: 120, position: null, favorite: false };
-  const otherPlace: Place = { id: "p2", name: "Farmacia Centro", kind: "other", radius: 100, position: null, favorite: false };
-
-  test("formats store and non-store place context banner copy", () => {
-    expect(storeBannerText(storePlace, false)).toBe("Modalità Negozio · Supermercato Nord · Ordine percorso");
-    expect(storeBannerText(storePlace, true)).toBe("Modalità Negozio · Supermercato Nord (GPS) · Ordine percorso");
-    expect(storeBannerText(otherPlace, false)).toBe("Farmacia Centro · Promemoria del luogo");
+describe("syncIndicator", () => {
+  test("nothing when synced, a cloud when offline or failed, a spinner while syncing", () => {
+    expect(syncIndicator("idle", 0)).toBe("synced");
+    expect(syncIndicator("syncing", 2)).toBe("syncing");
+    expect(syncIndicator("syncing", 0)).toBe("syncing");
+    expect(syncIndicator("idle", 3)).toBe("offline");
+    expect(syncIndicator("error", 0)).toBe("offline");
   });
 });
 
 describe("AppHeader", () => {
   const places: Place[] = [
-    { id: "p1", name: "Bottega Alfa", kind: "store", radius: 100, position: null, favorite: false },
-    { id: "p2", name: "Mercato Beta", kind: "store", radius: 150, position: null, favorite: false },
+    { id: "p1", name: "Bottega Alfa", radius: 100, position: null, favorite: false },
+    { id: "p2", name: "Mercato Beta", radius: 150, position: null, favorite: false },
   ];
+  const base = { places, syncStatus: "idle" as const, pendingCount: 0, detectedPlaceId: null, onSelectMode: () => {} };
 
-  test("renders brand, sync pill, history badge, Luoghi link, mode chips, and hides banner in home mode", () => {
-    let synced = false;
-    let openedHistory = false;
+  test("renders wordmark, Luoghi link and chips, with no sync, history or banner controls", () => {
     let selectedMode: unknown = null;
-
-    const tree = AppHeader({
-      mode: "home",
-      places,
-      syncStatus: "idle",
-      pendingCount: 2,
-      recentCount: 4,
-      detectedPlaceId: "p2",
-      onSync: () => {
-        synced = true;
-      },
-      onOpenHistory: () => {
-        openedHistory = true;
-      },
-      onSelectMode: (m) => {
-        selectedMode = m;
-      },
-    });
-
+    const tree = AppHeader({ ...base, mode: "home", detectedPlaceId: "p2", onSelectMode: (m) => (selectedMode = m) });
     const nodes = collectNodes(tree);
     expect(nodes.some((n) => n.type === "h1" && textContent(n) === "Tamia")).toBe(true);
 
-    const syncBtn = nodes.find((n) => n.type === "button" && textContent(n).includes("Offline · 2"));
-    expect(syncBtn).toBeDefined();
-    (syncBtn!.props.onClick as () => void)();
-    expect(synced).toBe(true);
+    const luoghi = nodes.find((n) => n.type === "a" && n.props.href === "#/luoghi");
+    expect(textContent(luoghi)).toContain("Luoghi");
 
-    const historyBtn = nodes.find((n) => n.type === "button" && n.props["aria-label"] === "Spuntati di recente");
-    expect(historyBtn).toBeDefined();
-    expect(textContent(historyBtn)).toContain("4");
-    (historyBtn!.props.onClick as () => void)();
-    expect(openedHistory).toBe(true);
-
-    const luoghiLink = nodes.find((n) => n.type === "a" && n.props.href === "#/luoghi");
-    expect(luoghiLink).toBeDefined();
-    expect(textContent(luoghiLink)).toContain("Luoghi");
-
-    const casaChip = nodes.find((n) => n.type === "button" && textContent(n).includes("Casa"));
-    const betaChip = nodes.find((n) => n.type === "button" && textContent(n).includes("Mercato Beta"));
-    expect(casaChip?.props["aria-pressed"]).toBe(true);
-    expect(betaChip?.props["aria-pressed"]).toBe(false);
-    (betaChip!.props.onClick as () => void)();
+    const casa = nodes.find((n) => n.type === "button" && textContent(n).includes("Casa"));
+    const beta = nodes.find((n) => n.type === "button" && textContent(n).includes("Mercato Beta"));
+    const alfa = nodes.find((n) => n.type === "button" && textContent(n).includes("Bottega Alfa"));
+    expect(casa?.props["aria-pressed"]).toBe(true);
+    expect(beta?.props["aria-pressed"]).toBe(false);
+    (beta!.props.onClick as () => void)();
     expect(selectedMode).toEqual({ placeId: "p2" });
+    // The GPS dot is on the detected place only.
+    expect(collectNodes(beta).some((n) => n.props.class === "mode-chip-gps")).toBe(true);
+    expect(collectNodes(alfa).some((n) => n.props.class === "mode-chip-gps")).toBe(false);
 
-    const backHome = nodes.find((n) => n.type === "button" && textContent(n) === "Torna a Casa");
-    expect(backHome).toBeUndefined();
+    expect(nodes.filter((n) => n.type === "button" && !String(n.props.class).includes("mode-chip"))).toEqual([]);
+    expect(textContent(tree)).not.toContain("Sincronizz");
+    expect(nodes.some((n) => n.props["data-testid"] === "store-context-banner")).toBe(false);
+    expect(tree.props.class).not.toContain("is-store");
+    expect(tree.props["data-sync"]).toBe("synced");
   });
 
-  test("renders Store context banner with Torna a Casa when a place is active", () => {
+  test("Store mode: blue header, active place chip, Casa goes back Home", () => {
     let selectedMode: unknown = null;
-    const tree = AppHeader({
-      mode: { placeId: "p1" },
-      places,
-      syncStatus: "idle",
-      pendingCount: 0,
-      recentCount: 0,
-      detectedPlaceId: null,
-      onSync: () => {},
-      onOpenHistory: () => {},
-      onSelectMode: (m) => {
-        selectedMode = m;
-      },
-    });
-
+    const tree = AppHeader({ ...base, mode: { placeId: "p1" }, onSelectMode: (m) => (selectedMode = m) });
     const nodes = collectNodes(tree);
-    expect(textContent(tree)).toContain("Modalità Negozio · Bottega Alfa · Ordine percorso");
-    const badge = nodes.find((n) => n.props.class === "history-badge");
-    expect(badge).toBeUndefined();
-
-    const backHome = nodes.find((n) => n.type === "button" && textContent(n) === "Torna a Casa");
-    expect(backHome).toBeDefined();
-    (backHome!.props.onClick as () => void)();
+    expect(tree.props.class).toContain("is-store");
+    const alfa = nodes.find((n) => n.type === "button" && textContent(n).includes("Bottega Alfa"));
+    const casa = nodes.find((n) => n.type === "button" && textContent(n).includes("Casa"));
+    expect(alfa?.props["aria-pressed"]).toBe(true);
+    expect(casa?.props["aria-pressed"]).toBe(false);
+    (casa!.props.onClick as () => void)();
     expect(selectedMode).toBe("home");
   });
-});
 
-describe("restoreCheckedItem", () => {
-  test("restores a checked needed item back to needed", async () => {
-    const store = createStore({
-      clientId: "c1",
-      transport: noopTransport,
-      persistence: createMemoryPersistence(),
-    });
-    await store.start();
-    store.dispatch({ type: "add", text: "Farina di prova" });
-    const item = [...store.getState().domain.items.values()].find((i) => i.name === "Farina di prova")!;
-    store.dispatch({ type: "check", itemId: item.id });
-
-    const recent = recentlyChecked(store.getState().log, 30);
-    expect(recent).toHaveLength(1);
-    expect(store.getState().domain.items.get(item.id)?.state).toBe("catalog");
-
-    restoreCheckedItem(store, recent[0]!);
-    expect(store.getState().domain.items.get(item.id)?.state).toBe("needed");
-    expect(recentlyChecked(store.getState().log, 30)).toHaveLength(0);
+  test("shows a crossed-out cloud named Offline when offline or on error, and nothing when synced", () => {
+    for (const [syncStatus, pendingCount] of [["idle", 2], ["error", 0]] as const) {
+      const tree = AppHeader({ ...base, mode: "home", syncStatus, pendingCount });
+      const icon = collectNodes(tree).find((n) => n.props.role === "img");
+      expect(icon?.props["aria-label"]).toBe("Offline");
+      expect(tree.props["data-sync"]).toBe("offline");
+    }
+    const synced = AppHeader({ ...base, mode: "home" });
+    expect(collectNodes(synced).some((n) => n.props.role === "img")).toBe(false);
   });
 
-  test("restores a first-time checked watchlist item by clearing boughtAt", async () => {
-    const store = createStore({
-      clientId: "c1",
-      transport: noopTransport,
-      persistence: createMemoryPersistence(),
-    });
-    await store.start();
-    store.dispatch({ type: "add", text: "Olio di prova" });
-    const item = [...store.getState().domain.items.values()].find((i) => i.name === "Olio di prova")!;
-    store.dispatch({ type: "setState", itemId: item.id, state: "watchlist" });
-    store.dispatch({ type: "check", itemId: item.id });
-
-    const recent = recentlyChecked(store.getState().log, 30);
-    expect(recent).toHaveLength(1);
-    expect(recent[0]!.field).toBe("boughtAt");
-    expect(store.getState().domain.items.get(item.id)?.boughtAt).not.toBeNull();
-
-    restoreCheckedItem(store, recent[0]!);
-    expect(store.getState().domain.items.get(item.id)).toMatchObject({ state: "watchlist", boughtAt: null });
-    expect(recentlyChecked(store.getState().log, 30)).toHaveLength(0);
+  test("while syncing the header is not synced; the spinner itself waits before showing", () => {
+    const tree = AppHeader({ ...base, mode: "home", syncStatus: "syncing", pendingCount: 1 });
+    expect(tree.props["data-sync"]).toBe("syncing");
   });
 });

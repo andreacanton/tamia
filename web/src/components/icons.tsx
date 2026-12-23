@@ -32,24 +32,19 @@ function StrokeIcon({
   );
 }
 
-/** Brand leaf icon. */
-export function LeafIcon(props: IconProps) {
+/** Brand mark: a square meander with a gold centre, on its own 120px grid. Colours come from `.brand-mark`. */
+export function BrandMark({ size = 24 }: { size?: number }) {
   return (
-    <StrokeIcon {...props} strokeWidth={2.2}>
-      <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
-      <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
-    </StrokeIcon>
-  );
-}
-
-/** Recently checked history clock icon. */
-export function HistoryIcon(props: IconProps) {
-  return (
-    <StrokeIcon {...props}>
-      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-      <path d="M3 3v5h5" />
-      <path d="M12 7v5l4 2" />
-    </StrokeIcon>
+    <svg width={size} height={size} viewBox="0 0 120 120" class="brand-mark" aria-hidden="true">
+      <path
+        d="M20 100V20H100V100H40V40H80V80H60"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="10"
+        stroke-linecap="square"
+      />
+      <rect x="55" y="55" width="10" height="10" />
+    </svg>
   );
 }
 
@@ -91,6 +86,17 @@ export function CheckIcon(props: IconProps) {
   );
 }
 
+/** Shopping cart icon. */
+export function CartIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <circle cx="9" cy="20" r="1.4" />
+      <circle cx="18" cy="20" r="1.4" />
+      <path d="M2 3h3l2.6 12.2a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1L21 8H6" />
+    </StrokeIcon>
+  );
+}
+
 /** Search magnifier icon. */
 export function SearchIcon(props: IconProps) {
   return (
@@ -124,13 +130,22 @@ export function CrosshairIcon(props: IconProps) {
   );
 }
 
-/** Folded map icon. */
+/** Folded map, for "Mostra mappa". */
 export function MapIcon(props: IconProps) {
   return (
     <StrokeIcon {...props}>
-      <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" />
-      <line x1="9" x2="9" y1="3" y2="18" />
-      <line x1="15" x2="15" y1="6" y2="21" />
+      <path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z" />
+      <path d="M9 3v15M15 6v15" />
+    </StrokeIcon>
+  );
+}
+
+/** Crossed-out pin, for "Rimuovi posizione". */
+export function PinOffIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <path d="M12 21s-7-6.2-7-12a7 7 0 0 1 11.8-5.1M19 9c0 1.6-.6 3.3-1.5 4.9" />
+      <path d="M3 3l18 18" />
     </StrokeIcon>
   );
 }
@@ -141,25 +156,6 @@ export function HomeIcon(props: IconProps) {
     <StrokeIcon {...props} strokeWidth={2.2}>
       <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
       <polyline points="9 22 9 12 15 12 15 22" />
-    </StrokeIcon>
-  );
-}
-
-/** Watchlist eye icon. */
-export function EyeIcon(props: IconProps) {
-  return (
-    <StrokeIcon {...props}>
-      <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
-      <circle cx="12" cy="12" r="3" />
-    </StrokeIcon>
-  );
-}
-
-/** Reminder bookmark icon. */
-export function BookmarkIcon(props: IconProps) {
-  return (
-    <StrokeIcon {...props} strokeWidth={2.1}>
-      <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
     </StrokeIcon>
   );
 }
@@ -213,5 +209,34 @@ export function StarIcon({ size = 18, class: className, filled = false }: IconPr
     >
       <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
     </svg>
+  );
+}
+
+/** Downward chevron; the collapsible boxes rotate it when open. */
+export function ChevronDownIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props} strokeWidth={2.2}>
+      <path d="m6 9 6 6 6-6" />
+    </StrokeIcon>
+  );
+}
+
+/** Crossed-out cloud: offline or sync error. */
+export function CloudOffIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <path d="M2 2l20 20" />
+      <path d="M5.8 8.6A6 6 0 0 0 7 20h10.5" />
+      <path d="M21.5 16.5A4.5 4.5 0 0 0 17.5 10h-1.3A7 7 0 0 0 9.5 5.2" />
+    </StrokeIcon>
+  );
+}
+
+/** Three quarters of a circle: the header spinner turns it. */
+export function SpinnerIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props} strokeWidth={2.6}>
+      <path d="M21 12a9 9 0 1 1-9-9" />
+    </StrokeIcon>
   );
 }

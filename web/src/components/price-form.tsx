@@ -48,42 +48,18 @@ export interface SubmitPriceInput {
   amount: string;
   quantity: string;
   quantityUnit: QuantityUnit;
-  offer: boolean;
-  allowAvailabilityOnly?: boolean;
-  alreadyLinked?: boolean;
 }
 
 export type SubmitPriceResult =
-  | { ok: true; kind: "price" | "availability"; events: DomainEvent[]; replacedPrevious: boolean }
+  | { ok: true; events: DomainEvent[]; replacedPrevious: boolean }
   | { ok: false; error: string };
 
-/** Validates and dispatches either `setPrice` or (optionally) `setAvailable` when amount is blank. */
+/** Validates and dispatches `setPrice` at once: the quick price sheet of Store mode. */
 export function submitPriceEntry(
   store: Store,
-  {
-    item,
-    placeId,
-    amount,
-    quantity,
-    quantityUnit,
-    offer,
-    allowAvailabilityOnly = false,
-    alreadyLinked = false,
-  }: SubmitPriceInput,
+  { item, placeId, amount, quantity, quantityUnit }: SubmitPriceInput,
 ): SubmitPriceResult {
   if (placeId === "") return { ok: false, error: "Seleziona un negozio." };
-  if (allowAvailabilityOnly && amount.trim() === "") {
-    if (alreadyLinked) return { ok: true, kind: "availability", events: [], replacedPrevious: false };
-    try {
-      const events = store.dispatch({ type: "setAvailable", itemId: item.id, placeId, available: true });
-      return { ok: true, kind: "availability", events, replacedPrevious: false };
-    } catch (err) {
-      return {
-        ok: false,
-        error: err instanceof DomainError ? err.message : "Operazione non riuscita.",
-      };
-    }
-  }
   const preview = previewPrice({ amount, quantity, quantityUnit, itemUnit: item.unit });
   if (preview.kind !== "ok") {
     return {
@@ -99,12 +75,10 @@ export function submitPriceEntry(
       amountCents: preview.amountCents,
       quantity: preview.quantity,
       quantityUnit,
-      offer,
       observedOn: localDay(),
     });
     return {
       ok: true,
-      kind: "price",
       events,
       replacedPrevious: events.some((e) => e.prev !== undefined),
     };
@@ -135,13 +109,11 @@ export interface PriceFormState {
   amount: string;
   quantity: string;
   quantityUnit: QuantityUnit;
-  offer: boolean;
   preview: PricePreview;
   error: string | null;
   setAmount(value: string): void;
   setQuantity(value: string): void;
   setQuantityUnit(unit: QuantityUnit): void;
-  setOffer(offer: boolean): void;
   setError(error: string | null): void;
   reset(): void;
 }
@@ -151,7 +123,6 @@ export function usePriceForm(itemUnit: Unit): PriceFormState {
   const [amount, setAmountState] = useState("");
   const [quantity, setQuantityState] = useState("1");
   const [quantityUnit, setQuantityUnitState] = useState<QuantityUnit>(itemUnit);
-  const [offer, setOffer] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const preview = previewPrice({ amount, quantity, quantityUnit, itemUnit });
@@ -175,7 +146,6 @@ export function usePriceForm(itemUnit: Unit): PriceFormState {
     setAmountState("");
     setQuantityState("1");
     setQuantityUnitState(itemUnit);
-    setOffer(false);
     setError(null);
   }
 
@@ -183,13 +153,11 @@ export function usePriceForm(itemUnit: Unit): PriceFormState {
     amount,
     quantity,
     quantityUnit,
-    offer,
     preview,
     error,
     setAmount,
     setQuantity,
     setQuantityUnit,
-    setOffer,
     setError,
     reset,
   };

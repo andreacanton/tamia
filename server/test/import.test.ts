@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MAX_CENTS, MAX_TEXT, priceKey, project, recentlyChecked } from "@tamia/domain";
+import { MAX_CENTS, MAX_TEXT, priceKey, project } from "@tamia/domain";
 import { eventsAfter } from "../src/db/events.ts";
 import { upsertUser } from "../src/db/users.ts";
 import { openDb } from "../src/db/index.ts";
@@ -17,7 +17,7 @@ describe("parseLine", () => {
 
   test("name, price, unit and store", () => {
     const p = parseLine("Biscotti Alfa 4,50 €/kg (Store A)");
-    expect(p).toMatchObject({ name: "Biscotti Alfa", unit: "kg", status: "parsed", prices: [{ store: "Store A", cents: 450, offer: false }] });
+    expect(p).toMatchObject({ name: "Biscotti Alfa", unit: "kg", status: "parsed", prices: [{ store: "Store A", cents: 450 }] });
   });
 
   test("a brand in square brackets goes first in the note", () => {
@@ -40,8 +40,9 @@ describe("parseLine", () => {
     expect(parseLine("Uova 0,30 € cad (Store A)").unit).toBe("piece");
   });
 
-  test("offerta sets the offer flag", () => {
-    expect(parseLine("Olio 5,00 €/l offerta (Store A)").prices[0]).toMatchObject({ offer: true });
+  test("offerta is dropped: no flag, and not part of the name", () => {
+    expect(parseLine("Olio 5,00 €/l offerta (Store A)")).toMatchObject({ name: "Olio", prices: [{ store: "Store A", cents: 500 }] });
+    expect(parseLine("Olio 5,00 €/l offerta (Store A)").prices[0]).not.toHaveProperty("offer");
   });
 
   test("max with the item's unit becomes the threshold", () => {
@@ -57,8 +58,8 @@ describe("parseLine", () => {
     const p = parseLine("Detersivo € 3,20/l (Store A) 2,90 €/l (Store B)");
     expect(p.name).toBe("Detersivo");
     expect(p.prices).toEqual([
-      { store: "Store A", cents: 320, offer: false },
-      { store: "Store B", cents: 290, offer: false },
+      { store: "Store A", cents: 320 },
+      { store: "Store B", cents: 290 },
     ]);
   });
 
@@ -82,7 +83,7 @@ describe("validateReview", () => {
     unit: "kg",
     state: "needed",
     threshold: null as number | null,
-    prices: [] as { store: string | null; cents: number; offer: boolean }[],
+    prices: [] as { store: string | null; cents: number; offer?: boolean }[],
     place: null as string | null,
     note: "",
     status: "parsed",
@@ -102,7 +103,8 @@ describe("validateReview", () => {
         note: atLimit,
         place: atLimit,
         threshold: MAX_CENTS,
-        prices: [{ store: atLimit, cents: MAX_CENTS, offer: false }],
+        // Review files written by older versions still carry the offer flag.
+        prices: [{ store: atLimit, cents: MAX_CENTS, offer: true }],
       }),
     );
     expect("review" in res).toBe(true);
@@ -116,7 +118,7 @@ describe("validateReview", () => {
         name: overLimit,
         note: overLimit,
         place: overLimit,
-        prices: [{ store: overLimit, cents: 100, offer: false }],
+        prices: [{ store: overLimit, cents: 100 }],
       }),
     );
     expect(res).toEqual({
@@ -134,7 +136,7 @@ describe("validateReview", () => {
       wrap({
         ...baseEntry(),
         threshold: MAX_CENTS + 1,
-        prices: [{ store: "Store A", cents: MAX_CENTS + 1, offer: false }],
+        prices: [{ store: "Store A", cents: MAX_CENTS + 1 }],
       }),
     );
     expect(res).toEqual({
@@ -218,12 +220,13 @@ describe("--apply", () => {
     const oil = byName(s, "Olio Zeta");
     expect(oil).toMatchObject({ state: "catalog", unit: "kg" });
     const storeB = [...s.places.values()].find((p) => p.name === "Store B")!;
-    expect(s.prices.get(priceKey(oil.id, storeB.id))).toEqual({ cents: 189, observedOn: "2026-01-01", offer: true });
+    expect(s.prices.get(priceKey(oil.id, storeB.id))).toEqual({ cents: 189, observedOn: "2026-01-01" });
     expect(byName(s, "Succo Gamma")).toMatchObject({ state: "watchlist", unit: "l", threshold: 900 });
     expect(byName(s, "Biscotti Alfa").note).toBe("Marca X");
     const tailor = byName(s, "Sarto Epsilon");
     expect(tailor.state).toBe("reminder");
-    expect(s.places.get(tailor.placeId!)).toMatchObject({ name: "Store C", kind: "other", position: null });
+    expect(s.places.get(tailor.placeId!)).toMatchObject({ name: "Store C", position: null });
+    expect(events.some((e) => e.entity === "place" && (e.field as string) === "kind")).toBe(false);
   });
 
   test("a second apply without --replace is refused", () => {
@@ -278,14 +281,13 @@ describe("--apply", () => {
     expect(byName(state().state, "Detersivo Delta").placeId).toBe(before);
   });
 
-  test("catalog items get exactly one state event and nothing shows in recently checked", () => {
+  test("catalog items get exactly one state event", () => {
     reviewed();
     run(["--apply", review, "--author", "alice@example.com"]);
     const { events, state: s } = state();
     const oil = byName(s, "Olio Zeta");
     expect(oil.state).toBe("catalog");
     expect(events.filter((e) => e.entity === "item" && e.field === "state" && e.entityId === oil.id)).toHaveLength(1);
-    expect(recentlyChecked(events, 50)).toEqual([]);
   });
 
   test("a name with a trailing max N is imported, and an existing user keeps their name", () => {

@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
 import { describe, expect, test } from "bun:test";
 import { collectNodes, textContent } from "./vnode.ts";
-import type { HomeRow, Item, Place, StoreRow, WatchRow } from "@tamia/domain";
+import type { HomeRow, Item, Place, StoreRow } from "@tamia/domain";
 import {
   ElsewhereSection,
   FloatingUndoToast,
@@ -21,7 +21,9 @@ function makeItem(overrides: Partial<Item> = {}): Item {
     placeId: "p1",
     threshold: null,
     boughtAt: null,
+    homeOrder: null,
     reminderOrder: null,
+    checkPlace: null,
     ...overrides,
   };
 }
@@ -29,7 +31,7 @@ function makeItem(overrides: Partial<Item> = {}): Item {
 const samplePlace: Place = {
   id: "p1",
   name: "Bottega Alfa",
-  kind: "store",
+ 
   radius: 120,
   position: null,
   favorite: false,
@@ -43,7 +45,7 @@ describe("NeededSection", () => {
       {
         item: makeItem(),
         place: samplePlace,
-        price: { cents: 245, observedOn: "2026-11-29", offer: false },
+        price: { cents: 245, observedOn: "2026-11-29" },
       },
     ];
 
@@ -108,7 +110,7 @@ describe("NeededSection", () => {
 
     const priceBtn = nodes.find((n) => n.type === "button" && n.props["aria-label"] === "Prezzo mancante Riso Arborio");
     expect(priceBtn).toBeDefined();
-    expect(textContent(priceBtn)).toContain("+ Prezzo");
+    expect(textContent(priceBtn)).toContain("+ prezzo");
     (priceBtn!.props.onClick as () => void)();
     expect(priceClickedId).toBe("i2");
 
@@ -116,121 +118,78 @@ describe("NeededSection", () => {
     expect(dragBtn).toBeDefined();
   });
 
-  test("displays non-null item quantity in home and store mode", () => {
+  test("shows counts from 2 up as \"× N\" and free text as is, without a stepper", () => {
     const homeTree = NeededSection({
-      rows: [{ item: makeItem({ id: "q1", name: "Latte fresco", quantity: "2" }), place: samplePlace, price: null }],
+      rows: [
+        { item: makeItem({ id: "q1", name: "Latte fresco", quantity: "2" }), place: samplePlace, price: null },
+        { item: makeItem({ id: "q3", name: "Uova bio", quantity: "1" }), place: samplePlace, price: null },
+      ],
       emptyMessage: "Niente da comprare.",
       onCheck: () => {},
       onOpen: () => {},
     });
-    expect(textContent(homeTree)).toContain("2");
+    const badges = collectNodes(homeTree).filter((n) => n.props.class === "qty-badge");
+    expect(badges.map(textContent)).toEqual(["× 2"]);
 
     const storeTree = NeededSection({
-      rows: [{ item: makeItem({ id: "q2", name: "Pasta corta", quantity: "500g" }), price: null }],
+      rows: [{ item: makeItem({ id: "q2", name: "Pasta corta", quantity: "x3" }), price: null }],
       emptyMessage: "Niente da comprare qui.",
       storeMode: true,
       onCheck: () => {},
       onOpen: () => {},
     });
-    expect(textContent(storeTree)).toContain("500g");
-  });
+    expect(textContent(storeTree)).toContain("× 3");
 
-  test("steps positive integer and null quantities and hides stepper for non-numeric quantities", () => {
-    const changes: Array<{ id: string; quantity: string | null }> = [];
-    const rows: HomeRow[] = [
-      { item: makeItem({ id: "s1", name: "Uova", quantity: null }), place: null, price: null },
-      { item: makeItem({ id: "s2", name: "Yogurt", quantity: "2" }), place: null, price: null },
-      { item: makeItem({ id: "s3", name: "Mele", quantity: "3" }), place: null, price: null },
-      { item: makeItem({ id: "s4", name: "Farro", quantity: "500g" }), place: null, price: null },
-      { item: makeItem({ id: "s5", name: "Sale", quantity: "0" }), place: null, price: null },
-    ];
-
-    const tree = NeededSection({
-      rows,
+    const textTree = NeededSection({
+      rows: [{ item: makeItem({ id: "q4", name: "Farro", quantity: "500 g" }), price: null }],
       emptyMessage: "Niente da comprare.",
       onCheck: () => {},
       onOpen: () => {},
-      onQuantityChange: (item, quantity) => {
-        changes.push({ id: item.id, quantity });
-      },
     });
-
-    const nodes = collectNodes(tree);
-    const findGroup = (name: string) =>
-      nodes.find((n) => n.type === "div" && n.props.role === "group" && n.props["aria-label"] === `Quantità ${name}`);
-    const findGroupBtn = (name: string, label: string) => {
-      const group = findGroup(name);
-      if (!group) return undefined;
-      return collectNodes(group).find((n) => n.type === "button" && n.props["aria-label"] === label);
-    };
-
-    const eggsDec = findGroupBtn("Uova", "Diminuisci quantità");
-    const eggsInc = findGroupBtn("Uova", "Aumenta quantità");
-    expect(eggsDec).toBeDefined();
-    expect(eggsDec!.props.disabled).toBe(true);
-    expect(eggsInc).toBeDefined();
-    (eggsInc!.props.onClick as () => void)();
-
-    const yogurtDec = findGroupBtn("Yogurt", "Diminuisci quantità");
-    expect(yogurtDec).toBeDefined();
-    expect(yogurtDec!.props.disabled).toBe(false);
-    (yogurtDec!.props.onClick as () => void)();
-
-    const applesDec = findGroupBtn("Mele", "Diminuisci quantità");
-    expect(applesDec).toBeDefined();
-    (applesDec!.props.onClick as () => void)();
-
-    expect(changes).toEqual([
-      { id: "s1", quantity: "2" },
-      { id: "s2", quantity: null },
-      { id: "s3", quantity: "2" },
-    ]);
-
-    expect(findGroup("Farro")).toBeUndefined();
-    expect(textContent(tree)).toContain("500g");
-
-    expect(findGroup("Sale")).toBeUndefined();
-    expect(textContent(tree)).toContain("0");
+    expect(textContent(textTree)).toContain("500 g");
   });
 
-  test("stepper button aria-labels omit the item name so button name queries match only the item", () => {
+  test("rows have no quantity stepper, on Home or in Store mode", () => {
     const rows: HomeRow[] = [
-      { item: makeItem({ id: "b1", name: "Olio di prova", quantity: null }), place: null, price: null },
+      { item: makeItem({ id: "s1", name: "Uova", quantity: "2" }), place: null, price: null },
+      { item: makeItem({ id: "s2", name: "Farro", quantity: "500 g" }), place: null, price: null },
     ];
-    const tree = NeededSection({
-      rows,
-      emptyMessage: "Niente da comprare.",
-      onCheck: () => {},
-      onOpen: () => {},
-      onQuantityChange: () => {},
-    });
+    for (const tree of [
+      NeededSection({ rows, emptyMessage: "-", onCheck: () => {}, onOpen: () => {} }),
+      NeededSection({ rows, emptyMessage: "-", storeMode: true, onPriceClick: () => {}, onCheck: () => {}, onOpen: () => {} }),
+    ]) {
+      const labels = collectNodes(tree).map((n) => String(n.props["aria-label"] ?? ""));
+      expect(labels.some((l) => /quantità/i.test(l))).toBe(false);
+    }
+  });
 
-    const buttons = collectNodes(tree).filter((n) => n.type === "button");
-    const matchingItemName = buttons.filter((n) => {
-      const label = String(n.props["aria-label"] ?? "");
-      const text = textContent(n);
-      return label.toLowerCase().includes("olio di prova") || text.toLowerCase().includes("olio di prova");
-    });
-    expect(matchingItemName).toHaveLength(1);
-    expect(matchingItemName[0]!.props.class).toBe("item-main name");
+  test("a row has one meta line, the price on the right and nothing in its place without a price on Home", () => {
+    const rows: HomeRow[] = [
+      { item: makeItem({ id: "m1", name: "Latte", note: "Fresco", quantity: "2" }), place: samplePlace, price: { cents: 129, observedOn: "2026-11-29" } },
+      { item: makeItem({ id: "m2", name: "Detersivo", note: "Ricarica" }), place: samplePlace, price: null },
+    ];
+    const nodes = collectNodes(NeededSection({ rows, emptyMessage: "-", onCheck: () => {}, onOpen: () => {} }));
+    const cards = nodes.filter((n) => n.type === "li");
+    expect(textContent(cards[0]!)).toContain("Bottega AlfaFresco");
+    expect(textContent(cards[0]!)).toContain("1,29 €/kg");
+    expect(collectNodes(cards[1]!).some((n) => n.props.class === "item-side")).toBe(false);
+    expect(collectNodes(cards[1]!).some((n) => n.props.class === "store-price-btn")).toBe(false);
   });
 });
 
 describe("WatchlistSection", () => {
-  test("renders amber watchlist cards and highlights items below threshold", () => {
+  test("renders watchlist cards with the threshold as reference only", () => {
     let checkedId = "";
-    const rows: WatchRow[] = [
+    const rows: StoreRow[] = [
       {
         item: makeItem({ id: "w1", name: "Olio extra", state: "watchlist", unit: "l", threshold: 800 }),
-        price: { cents: 690, observedOn: "2026-11-29", offer: true },
+        price: { cents: 690, observedOn: "2026-11-29" },
         missingPrice: false,
-        belowThreshold: true,
       },
       {
         item: makeItem({ id: "w2", name: "Caffè macinato", state: "watchlist", unit: "kg", threshold: 1200 }),
         price: null,
         missingPrice: true,
-        belowThreshold: false,
       },
     ];
 
@@ -246,25 +205,55 @@ describe("WatchlistSection", () => {
 
     const nodes = collectNodes(tree);
     expect(textContent(tree)).toContain("Da tenere d'occhio");
-    expect(textContent(tree)).toContain("Solo se conviene");
-    expect(textContent(tree)).toContain("Sotto soglia!");
-    expect(textContent(tree)).toContain("max 8,00 €/l");
+    expect(textContent(tree)).toContain("max 8,00 €");
+    expect(textContent(tree)).not.toContain("Sotto soglia");
+    expect(textContent(tree)).not.toContain("max 8,00 €/l");
     expect(textContent(tree)).toContain("6,90 €/l");
-    expect(textContent(tree)).toContain("+ Prezzo");
-
-    const cards = nodes.filter((n) => n.type === "li");
-    expect(String(cards[0]?.props.class)).toContain("item-card--watchlist");
-    expect(String(cards[0]?.props.class)).toContain("is-below");
+    expect(textContent(tree)).toContain("+ prezzo");
 
     const checkBtn = nodes.find((n) => n.type === "button" && n.props.role === "checkbox" && n.props["aria-label"] === "Spunta Olio extra");
     expect(checkBtn).toBeDefined();
     (checkBtn!.props.onClick as () => void)();
     expect(checkedId).toBe("w1");
   });
+  test("on Home shows price and \"max X €\" with no badge, nothing when there is no price, and drag handles", () => {
+    const rows: (HomeRow)[] = [
+      {
+        item: makeItem({ id: "w1", name: "Olio extra", state: "watchlist", unit: "l", threshold: 900 }),
+        place: samplePlace,
+        price: { cents: 850, observedOn: "2026-11-29" },
+      },
+      {
+        item: makeItem({ id: "w2", name: "Caffè macinato", state: "watchlist", unit: "kg", threshold: 1200, placeId: null }),
+        place: null,
+        price: null,
+      },
+    ];
+    const tree = WatchlistSection({
+      rows,
+      onCheck: () => {},
+      onOpen: () => {},
+      dragRowProps: () => ({}),
+      dragHandleProps: () => ({ class: "drag-handle" }),
+    });
+    const nodes = collectNodes(tree);
+    const cards = nodes.filter((n) => n.type === "li");
+    const first = textContent(cards[0]!);
+    expect(first).toContain("8,50 €/l");
+    expect(first).toContain("max 9,00 €");
+    expect(first).not.toContain("max 9,00 €/l");
+    expect(first).not.toContain("Sotto soglia!");
+    expect(first).not.toContain("offerta");
+    expect(String(cards[0]!.props.class)).not.toContain("is-below");
+    expect(textContent(cards[1]!)).toBe("Caffè macinatomax 12,00 €");
+    expect(nodes.some((n) => n.type === "span" && n.props.class === "item-max")).toBe(true);
+    for (const name of ["Olio extra", "Caffè macinato"])
+      expect(nodes.some((n) => n.type === "button" && n.props["aria-label"] === `Trascina ${name}`)).toBe(true);
+  });
 });
 
 describe("RemindersSection", () => {
-  test("renders indigo reminders with drag handle in home mode and without handle in store mode", () => {
+  test("renders reminders with drag handle in home mode and without handle in store mode", () => {
     const rows: HomeRow[] = [
       {
         item: makeItem({ id: "r1", name: "Sacchetti compost", state: "reminder", note: "Formato grande" }),
@@ -288,12 +277,11 @@ describe("RemindersSection", () => {
 
     const storeTree = RemindersSection({
       rows: [{ item: rows[0]!.item, place: null, price: null }],
-      storeMode: true,
       onCheck: () => {},
       onOpen: () => {},
     });
     const storeNodes = collectNodes(storeTree);
-    expect(textContent(storeTree)).toContain("Filtrati per luogo");
+    expect(textContent(storeTree)).toContain("Sacchetti compost");
     expect(storeNodes.some((n) => n.type === "button" && String(n.props["aria-label"] ?? "").startsWith("Trascina"))).toBe(false);
   });
 });
@@ -314,7 +302,7 @@ describe("ElsewhereSection", () => {
 });
 
 describe("FloatingUndoToast", () => {
-  test("renders floating status toast above quick-add bar and calls onUndo", () => {
+  test("renders the status toast with Annulla and calls onUndo", () => {
     expect(FloatingUndoToast({ toast: null, onUndo: () => {} })).toBeNull();
 
     let undone = false;

@@ -31,6 +31,9 @@ function SyncSpinner() {
   );
 }
 
+/** Runs when a chip becomes the active one: the GPS can open a place whose chip is off screen. */
+const showChip = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest", inline: "nearest" });
+
 export interface AppHeaderProps {
   mode: Mode;
   places: readonly Place[];
@@ -77,6 +80,7 @@ export function AppHeader({ mode, places, syncStatus, pendingCount, detectedPlac
           type="button"
           class={`mode-chip${mode === "home" ? " is-active" : ""}`}
           aria-pressed={mode === "home"}
+          ref={mode === "home" ? showChip : undefined}
           onClick={() => onSelectMode("home")}
         >
           {mode === "home" ? <HomeIcon size={14} /> : null}
@@ -92,6 +96,7 @@ export function AppHeader({ mode, places, syncStatus, pendingCount, detectedPlac
               type="button"
               class={`mode-chip${isActive ? " is-active" : ""}`}
               aria-pressed={isActive}
+              ref={isActive ? showChip : undefined}
               onClick={() => onSelectMode({ placeId: place.id })}
             >
               {isGps ? <span class="mode-chip-gps" title="Rilevato via GPS" aria-hidden="true" /> : null}

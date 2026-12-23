@@ -147,6 +147,8 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     if (document.visibilityState === "visible") resync();
   });
   window.addEventListener("online", resync);
+  // Fails at once and turns on the offline icon, also when nothing is waiting to be sent.
+  window.addEventListener("offline", resync);
 
   const root = document.getElementById("app");
   if (root) render(<App />, root);

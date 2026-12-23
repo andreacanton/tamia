@@ -216,7 +216,7 @@ export function QuickAdd({ store, domain, offer, onOpen }: QuickAddProps) {
             class="quick-add-input"
             maxLength={MAX_TEXT}
             type="text"
-            placeholder="Aggiungi o cerca nel catalogo..."
+            placeholder="Aggiungi o cerca · es. «2 latte»"
             aria-label="Aggiungi o cerca un articolo"
             autocomplete="off"
             enterKeyHint="done"

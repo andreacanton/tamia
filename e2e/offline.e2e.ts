@@ -75,3 +75,15 @@ test("API responses are not kept in the service worker cache", async ({ page }) 
   expect(cached.length).toBeGreaterThan(0);
   expect(cached.filter((u) => u.startsWith("/api"))).toEqual([]);
 });
+
+test("the offline icon follows the connection, also with nothing to send", async ({ page, context }) => {
+  await page.goto("/");
+  await waitSynced(page);
+  const icon = page.getByRole("img", { name: "Offline" });
+  await expect(icon).toBeHidden();
+  await context.setOffline(true);
+  await expect(icon).toBeVisible();
+  await context.setOffline(false);
+  await expect(icon).toBeHidden();
+  await waitSynced(page);
+});

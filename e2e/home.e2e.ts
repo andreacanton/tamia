@@ -1,4 +1,26 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+interface LoggedEvent {
+  entity: string;
+  entityId: string;
+  field: string;
+  value: unknown;
+}
+
+/**
+ * The value the server last received for one field of the item named `name` (undefined when none),
+ * read from its event log. Polling it before a reload waits for the sync instead of for a timer.
+ */
+async function serverField(page: Page, name: string, field: string): Promise<unknown> {
+  const events: LoggedEvent[] = [];
+  for (let after = 0, more = true; more; ) {
+    const page_ = (await (await page.request.get(`/api/events?after=${after}`)).json()) as { events: LoggedEvent[]; seq: number; more: boolean };
+    events.push(...page_.events);
+    ({ seq: after, more } = page_);
+  }
+  const ids = new Set(events.filter((e) => e.entity === "item" && e.field === "name" && e.value === name).map((e) => e.entityId));
+  return events.findLast((e) => e.entity === "item" && ids.has(e.entityId) && e.field === field)?.value;
+}
 
 test("add, check, undo, check again and restore from recently checked", async ({ page }) => {
   await page.goto("/");
@@ -51,14 +73,15 @@ test("item sheet details: edit quantity persists and Archivia moves item to cata
 
   await quickAdd.fill("Yogurt di prova");
   await quickAdd.press("Enter");
-  await needed.getByRole("button", { name: "Yogurt di prova" }).click();
+  await needed.getByRole("button", { name: "Yogurt di prova", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: /Articolo Yogurt di prova/ });
   await sheet.getByRole("textbox", { name: "Quantità", exact: true }).fill("4 vasetti");
   await sheet.getByRole("button", { name: "Salva modifiche" }).click();
   await expect(sheet).toBeHidden();
 
+  await expect.poll(() => serverField(page, "Yogurt di prova", "quantity")).toBe("4 vasetti");
   await page.reload();
-  await needed.getByRole("button", { name: "Yogurt di prova" }).click();
+  await needed.getByRole("button", { name: "Yogurt di prova", exact: true }).click();
   await expect(sheet.getByRole("textbox", { name: "Quantità", exact: true })).toHaveValue("4 vasetti");
 
   // Archivia moves the item to catalog and offers an undo toast.
@@ -71,7 +94,7 @@ test("item sheet details: edit quantity persists and Archivia moves item to cata
   await expect(needed.getByText("Yogurt di prova")).toBeVisible();
 
   // When an open item moves to catalog, Archivia becomes disabled.
-  await needed.getByRole("button", { name: "Yogurt di prova" }).click();
+  await needed.getByRole("button", { name: "Yogurt di prova", exact: true }).click();
   await expect(sheet.getByRole("button", { name: "Archivia" })).toBeEnabled();
   const otherContext = await browser.newContext({
     baseURL,
@@ -219,7 +242,7 @@ test.describe("reminders order", () => {
     for (const name of ["Ricordo A di prova", "Ricordo B di prova", "Ricordo C di prova"]) {
       await quickAdd.fill(name);
       await quickAdd.press("Enter");
-      await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name }).click();
+      await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name, exact: true }).click();
       const sheet = page.getByRole("dialog", { name: new RegExp(`Articolo ${name}`) });
       await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Promemoria" }).click();
       // The first place added becomes the preferred one, where the reminder shows.
@@ -260,10 +283,69 @@ test.describe("reminders order", () => {
     await page.mouse.up();
     await expect.poll(names).toEqual(moved);
 
+    // Reload only once the move is on the server (the undo before it wrote a null order).
+    await expect.poll(() => serverField(page, "Ricordo A di prova", "homeOrder")).toEqual(expect.any(Number));
     await page.reload();
     await expect(modeChips.getByRole("button", { name: "Store R di prova" })).toHaveAttribute("aria-pressed", "true");
     const storeReminders = page.getByRole("region", { name: /Promemoria/ });
     await expect.poll(() => storeReminders.locator("li .item-name").allTextContents()).toEqual(moved);
     await expect(storeReminders.getByRole("button", { name: /^Trascina / })).toHaveCount(0);
   });
+});
+
+test("Home order: drag on Da comprare and on the watchlist, each section on its own; watchlist rows show max X € without badges", async ({ page }) => {
+  await page.goto("/");
+  const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" });
+  const needed = page.getByRole("region", { name: /Da comprare/ });
+  const watch = page.getByRole("region", { name: /Da tenere d'occhio/ });
+  // The database is shared by the tests: look only at the items of this one.
+  const mine = new Set(["Pane di prova", "Burro di prova", "Mele di prova", "Olio di prova", "Aceto di prova"]);
+  const namesIn = (region: Locator) => async () => (await region.locator("li .item-name").allTextContents()).filter((n) => mine.has(n));
+  const neededNames = namesIn(needed);
+  const watchNames = namesIn(watch);
+
+  for (const text of ["Pane di prova", "Burro di prova", "Mele di prova", "Olio di prova max 9 €/l", "Aceto di prova"]) {
+    await quickAdd.fill(text);
+    await quickAdd.press("Enter");
+  }
+  for (const name of ["Olio di prova", "Aceto di prova"]) {
+    await needed.getByRole("button", { name, exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: new RegExp(`Articolo ${name}`) });
+    await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Watchlist", exact: true }).click();
+    await sheet.getByRole("button", { name: "Salva modifiche", exact: true }).click();
+  }
+  await expect.poll(neededNames).toEqual(["Burro di prova", "Mele di prova", "Pane di prova"]);
+  await expect.poll(watchNames).toEqual(["Aceto di prova", "Olio di prova"]);
+
+  // Drag Pane above Burro.
+  const handle = needed.getByRole("button", { name: "Trascina Pane di prova" });
+  await handle.scrollIntoViewIfNeeded();
+  const from = (await handle.boundingBox())!;
+  const to = (await needed.getByRole("listitem").filter({ hasText: "Burro di prova" }).boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2, to.y + 2, { steps: 12 });
+  await page.mouse.up();
+  const neededMoved = ["Pane di prova", "Burro di prova", "Mele di prova"];
+  await expect.poll(neededNames).toEqual(neededMoved);
+  await expect(page.getByRole("status")).toContainText("Spostato: Pane di prova");
+
+  // Arrow keys on a watchlist handle; the needed order does not change.
+  await watch.getByRole("button", { name: "Trascina Olio di prova" }).focus();
+  await page.keyboard.press("ArrowUp");
+  const watchMoved = ["Olio di prova", "Aceto di prova"];
+  await expect.poll(watchNames).toEqual(watchMoved);
+  await expect(watch.getByRole("button", { name: "Trascina Olio di prova" })).toBeFocused();
+  await expect.poll(neededNames).toEqual(neededMoved);
+
+  // The threshold is plain "max X €": no below-threshold or offer badge on Home.
+  const olio = watch.getByRole("listitem").filter({ hasText: "Olio di prova" });
+  await expect(olio).toContainText("max 9,00 €");
+  await expect(olio).not.toContainText("Sotto soglia");
+
+  // One order for the household: it is on the server, so it survives a reload.
+  for (const name of ["Pane di prova", "Olio di prova"]) await expect.poll(() => serverField(page, name, "homeOrder")).toEqual(expect.any(Number));
+  await page.reload();
+  await expect.poll(neededNames).toEqual(neededMoved);
+  await expect.poll(watchNames).toEqual(watchMoved);
 });

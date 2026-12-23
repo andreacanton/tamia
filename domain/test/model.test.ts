@@ -66,9 +66,19 @@ test("accepts a null or finite reminder order and refuses other values", () => {
   expect("error" in validateEvent({ ...ev, value: Number.NaN })).toBe(true);
 });
 
-test("an item without a reminder order projects it as null", () => {
+test("accepts a null or finite Home order and refuses other values", () => {
+  const ev = { ...base, entity: "item", field: "homeOrder" };
+  expect("event" in validateEvent({ ...ev, value: null })).toBe(true);
+  expect("event" in validateEvent({ ...ev, value: 1.5, prev: -2 })).toBe(true);
+  expect("error" in validateEvent({ ...ev, value: "1" })).toBe(true);
+  expect("error" in validateEvent({ ...ev, value: Number.POSITIVE_INFINITY })).toBe(true);
+});
+
+test("an item without a Home or reminder order projects them as null", () => {
   const named = { ...base, entity: "item", field: "name", value: "Pane di prova" } as const;
-  expect(applyEvents(DomainState.empty, [named]).items.get("i1")?.reminderOrder).toBeNull();
+  const item = applyEvents(DomainState.empty, [named]).items.get("i1");
+  expect(item?.homeOrder).toBeNull();
+  expect(item?.reminderOrder).toBeNull();
 });
 
 test("accepts a place id or null as check place, and an item without one projects it as null", () => {

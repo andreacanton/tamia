@@ -56,11 +56,17 @@ const priceAt = (state: DomainState, itemId: string, placeId: string): PriceValu
 const itemsIn = (state: DomainState, itemState: Item["state"]) =>
   [...state.items.values()].filter((i) => i.state === itemState).sort(compareByName);
 
-/** Reminders in their Home order: ordered by hand ascending (ties by name), then the never ordered ones by name. */
-const reminders = (state: DomainState) => {
-  const all = itemsIn(state, "reminder");
-  const ordered = all.filter((i) => i.reminderOrder !== null).sort((a, b) => a.reminderOrder! - b.reminderOrder! || compareByName(a, b));
-  return [...ordered, ...all.filter((i) => i.reminderOrder === null)];
+/**
+ * The Home order of an item: `homeOrder`, else for a reminder the legacy `reminderOrder` (a stale one
+ * left on an item that is no longer a reminder is ignored), else null when never ordered by hand.
+ */
+export const homeOrderOf = (item: Item): number | null => item.homeOrder ?? (item.state === "reminder" ? item.reminderOrder : null);
+
+/** Items of one Home section in their Home order: ordered by hand ascending (ties by name), then the never ordered ones by name. */
+const homeOrdered = (state: DomainState, itemState: Exclude<Item["state"], "catalog">) => {
+  const all = itemsIn(state, itemState);
+  const ordered = all.filter((i) => homeOrderOf(i) !== null).sort((a, b) => homeOrderOf(a)! - homeOrderOf(b)! || compareByName(a, b));
+  return [...ordered, ...all.filter((i) => homeOrderOf(i) === null)];
 };
 
 export interface HomeRow {
@@ -82,9 +88,9 @@ export function homeView(state: DomainState): HomeView {
     return { item, place, price: place ? priceAt(state, item.id, place.id) : null };
   };
   return {
-    needed: itemsIn(state, "needed").map(row),
-    watchlist: itemsIn(state, "watchlist").map(row),
-    reminders: reminders(state).map(row),
+    needed: homeOrdered(state, "needed").map(row),
+    watchlist: homeOrdered(state, "watchlist").map(row),
+    reminders: homeOrdered(state, "reminder").map(row),
   };
 }
 
@@ -137,7 +143,7 @@ export function storeView(state: DomainState, placeId: string): StoreView {
         return { ...row, belowThreshold: row.price !== null && item.threshold !== null && row.price.cents <= item.threshold };
       })
       .sort((a, b) => Number(b.belowThreshold) - Number(a.belowThreshold) || compareByName(a.item, b.item)),
-    reminders: reminders(state)
+    reminders: homeOrdered(state, "reminder")
       .filter((i) => i.placeId === placeId)
       .map((item) => ({ item })),
   };

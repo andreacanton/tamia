@@ -363,8 +363,8 @@ describe("plan", () => {
     ];
     step({ type: "setState", itemId: scarpe, state: "reminder" }, 140);
     step({ type: "setState", itemId: giacca, state: "reminder" }, 150);
-    step({ type: "moveReminder", itemId: giacca, to: 0 }, 160);
-    const savedOrder = state.items.get(giacca)!.reminderOrder;
+    step({ type: "moveHome", itemId: giacca, to: 0 }, 160);
+    const savedOrder = state.items.get(giacca)!.homeOrder;
     expect(savedOrder).not.toBeNull();
     step({ type: "setState", itemId: olio, state: "watchlist" }, 170);
 
@@ -377,13 +377,13 @@ describe("plan", () => {
     expect(state.items.get(pane)).toMatchObject({ state: "needed", quantity: null });
     expect(recentlyChecked(log, 10).some((e) => e.entityId === pane)).toBe(false);
 
-    // 2. Checked reminder item: undoing the single state event restores state to reminder and preserves reminderOrder.
+    // 2. Checked reminder item: undoing the single state event restores state to reminder and preserves homeOrder.
     step({ type: "check", itemId: giacca }, 300);
     expect(state.items.get(giacca)!.state).toBe("catalog");
     const giaccaRecent = recentlyChecked(log, 10).find((e) => e.entityId === giacca)!;
     expect(giaccaRecent.field).toBe("state");
     step({ type: "undo", events: [giaccaRecent] }, 310);
-    expect(state.items.get(giacca)).toMatchObject({ state: "reminder", reminderOrder: savedOrder });
+    expect(state.items.get(giacca)).toMatchObject({ state: "reminder", homeOrder: savedOrder });
     expect(homeView(state).reminders.map((r) => r.item.name)).toEqual(["Ritirare giacca", "Portare scarpe"]);
 
     // 3. First-time checked watchlist item: boughtAt has prev === undefined; undo sets boughtAt to null and removes it from recentlyChecked.
@@ -721,8 +721,10 @@ describe("route", () => {
   });
 });
 
-describe("reminder order", () => {
+describe("home order", () => {
   const reminders = (state: DomainState) => homeView(state).reminders.map((r) => r.item.name);
+  const needed = (state: DomainState) => homeView(state).needed.map((r) => r.item.name);
+  const watchlist = (state: DomainState) => homeView(state).watchlist.map((r) => r.item.name);
   const base = () => {
     let state = seed(
       { type: "addPlace", name: "Store A" },
@@ -734,20 +736,67 @@ describe("reminder order", () => {
       state = run(state, { type: "setState", itemId: itemId(state, name), state: "reminder" }).state;
     return state;
   };
-  const mvTo = (state: DomainState, name: string, to: number, now = 1000) => run(state, { type: "moveReminder", itemId: itemId(state, name), to }, now);
+  const mvTo = (state: DomainState, name: string, to: number, now = 1000, clientId = "phone-a") =>
+    run(state, { type: "moveHome", itemId: itemId(state, name), to }, now, clientId);
 
   test("unordered reminders sort by name; moves reorder them and projecting the log agrees", () => {
     const start = base();
     expect(reminders(start)).toEqual(["Comprare francobolli", "Portare scarpe", "Ritirare giacca"]);
     const first = mvTo(start, "Ritirare giacca", 0);
     expect(reminders(first.state)).toEqual(["Ritirare giacca", "Comprare francobolli", "Portare scarpe"]);
-    expect(first.events.every((e) => e.entity === "item" && e.field === "reminderOrder")).toBe(true);
+    expect(first.events.every((e) => e.entity === "item" && e.field === "homeOrder")).toBe(true);
     const second = mvTo(first.state, "Comprare francobolli", 2);
     expect(reminders(second.state)).toEqual(["Ritirare giacca", "Portare scarpe", "Comprare francobolli"]);
     expect(reminders(applyEvents(start, [...first.events, ...second.events]))).toEqual(reminders(second.state));
   });
 
-  test("a reminder entering again goes to the bottom, an undone check returns to its place", () => {
+  test("needed and watchlist items are ordered by hand too, each section on its own", () => {
+    let state = seed({ type: "add", text: "Pane" }, { type: "add", text: "Latte" }, { type: "add", text: "Mele" }, { type: "add", text: "Olio" }, { type: "add", text: "Caffè" });
+    for (const name of ["Olio", "Caffè"]) state = run(state, { type: "setState", itemId: itemId(state, name), state: "watchlist" }).state;
+    expect(needed(state)).toEqual(["Latte", "Mele", "Pane"]);
+    expect(watchlist(state)).toEqual(["Caffè", "Olio"]);
+    state = mvTo(state, "Pane", 0).state;
+    expect(needed(state)).toEqual(["Pane", "Latte", "Mele"]);
+    state = mvTo(state, "Olio", 0).state;
+    expect(watchlist(state)).toEqual(["Olio", "Caffè"]);
+    expect(needed(state)).toEqual(["Pane", "Latte", "Mele"]);
+    state = mvTo(state, "Latte", 2).state;
+    expect(needed(state)).toEqual(["Pane", "Mele", "Latte"]);
+  });
+
+  test("never ordered items come after the ordered ones, by name", () => {
+    let state = seed({ type: "add", text: "Zucchero" }, { type: "add", text: "Burro" }, { type: "add", text: "Mele" });
+    state = mvTo(state, "Zucchero", 0).state;
+    expect(needed(state)).toEqual(["Zucchero", "Burro", "Mele"]);
+    expect(state.items.get(itemId(state, "Zucchero"))!.homeOrder).not.toBeNull();
+    expect(state.items.get(itemId(state, "Mele"))!.homeOrder).toBeNull();
+    state = run(state, { type: "add", text: "Aglio" }).state;
+    expect(needed(state)).toEqual(["Zucchero", "Aglio", "Burro", "Mele"]);
+  });
+
+  test("the legacy reminder order is read until homeOrder is set, and only for reminders", () => {
+    let state = base();
+    const legacy = (name: string, order: number) =>
+      (state = run(state, { type: "editItem", itemId: itemId(state, name), fields: { reminderOrder: order } }).state);
+    legacy("Portare scarpe", 0);
+    legacy("Ritirare giacca", 1);
+    expect(reminders(state)).toEqual(["Portare scarpe", "Ritirare giacca", "Comprare francobolli"]);
+    // A move reads the legacy orders and writes only homeOrder.
+    const moved = mvTo(state, "Comprare francobolli", 1);
+    expect(moved.events.every((e) => e.field === "homeOrder")).toBe(true);
+    expect(reminders(moved.state)).toEqual(["Portare scarpe", "Comprare francobolli", "Ritirare giacca"]);
+    // homeOrder wins over a legacy order once set.
+    const scarpe = itemId(state, "Portare scarpe");
+    const set = run(moved.state, { type: "editItem", itemId: scarpe, fields: { homeOrder: 5 } }).state;
+    expect(set.items.get(scarpe)!.reminderOrder).toBe(0);
+    expect(reminders(set)).toEqual(["Comprare francobolli", "Ritirare giacca", "Portare scarpe"]);
+    // A stale legacy order on an item that is no longer a reminder is ignored.
+    let other = seed({ type: "add", text: "Burro" }, { type: "add", text: "Zucchero" });
+    other = run(other, { type: "editItem", itemId: itemId(other, "Zucchero"), fields: { reminderOrder: 0 } }).state;
+    expect(needed(other)).toEqual(["Burro", "Zucchero"]);
+  });
+
+  test("an item entering a Home section goes after the ordered ones, an undone check returns to its place", () => {
     let state = mvTo(base(), "Ritirare giacca", 0).state;
     state = mvTo(state, "Comprare francobolli", 2).state;
     expect(reminders(state)).toEqual(["Ritirare giacca", "Portare scarpe", "Comprare francobolli"]);
@@ -759,22 +808,56 @@ describe("reminder order", () => {
     const giacca = itemId(state, "Ritirare giacca");
     const back = run(run(state, { type: "setState", itemId: giacca, state: "catalog" }).state, { type: "setState", itemId: giacca, state: "reminder" });
     expect(reminders(back.state)).toEqual(["Portare scarpe", "Comprare francobolli", "Ritirare giacca"]);
-    expect(back.state.items.get(giacca)!.reminderOrder).toBeNull();
+    expect(back.state.items.get(giacca)).toMatchObject({ homeOrder: null, reminderOrder: null });
 
     const viaAdd = run(run(state, { type: "check", itemId: giacca }).state, { type: "add", text: "Ritirare giacca" }).state;
+    expect(viaAdd.items.get(giacca)!.homeOrder).toBeNull();
     const viaEdit = run(viaAdd, { type: "editItem", itemId: giacca, fields: { state: "reminder" } }).state;
     expect(reminders(viaEdit)).toEqual(["Portare scarpe", "Comprare francobolli", "Ritirare giacca"]);
 
     const checked = run(state, { type: "check", itemId: giacca }, 2000);
+    expect(checked.events.some((e) => e.field === "homeOrder")).toBe(false);
     const undone = run(checked.state, { type: "undo", events: checked.events }, 3000);
     expect(reminders(undone.state)).toEqual(["Ritirare giacca", "Portare scarpe", "Comprare francobolli"]);
   });
 
-  test("undo of a first move returns the reminders to their name order", () => {
+  test("undo of a first move returns the items to their name order", () => {
     const start = base();
     const moved = mvTo(start, "Ritirare giacca", 0);
     const undone = run(moved.state, { type: "undo", events: moved.events }, 2000);
     expect(reminders(undone.state)).toEqual(["Comprare francobolli", "Portare scarpe", "Ritirare giacca"]);
+    expect([...undone.state.items.values()].every((i) => i.homeOrder === null)).toBe(true);
+  });
+
+  test("one order for the household: two phones moving the same item, the later move wins on both", () => {
+    const start = mvTo(base(), "Comprare francobolli", 0).state;
+    expect(reminders(start)).toEqual(["Comprare francobolli", "Portare scarpe", "Ritirare giacca"]);
+    const a = mvTo(start, "Comprare francobolli", 2, 5000, "phone-a");
+    const b = mvTo(start, "Comprare francobolli", 1, 5001, "phone-b");
+    expect(reminders(a.state)).toEqual(["Portare scarpe", "Ritirare giacca", "Comprare francobolli"]);
+    expect(reminders(b.state)).toEqual(["Portare scarpe", "Comprare francobolli", "Ritirare giacca"]);
+    const onA = applyEvents(a.state, b.events);
+    const onB = applyEvents(b.state, a.events);
+    expect(reminders(onA)).toEqual(["Portare scarpe", "Comprare francobolli", "Ritirare giacca"]);
+    expect(reminders(onB)).toEqual(reminders(onA));
+    // Same time: the tie is broken by client id, the same way on both phones.
+    const c = mvTo(start, "Comprare francobolli", 2, 6000, "phone-c");
+    const d = mvTo(start, "Comprare francobolli", 1, 6000, "phone-d");
+    expect(reminders(applyEvents(c.state, d.events))).toEqual(reminders(applyEvents(d.state, c.events)));
+  });
+
+  test("the Home order is independent from the route of a place", () => {
+    let state = seed({ type: "addPlace", name: "Store A" }, { type: "add", text: "Latte" }, { type: "add", text: "Mele" }, { type: "add", text: "Pane" });
+    const a = placeId(state, "Store A");
+    const route = () => storeView(state, a).needed.map((r) => r.item.name);
+    state = run(state, { type: "move", placeId: a, itemId: itemId(state, "Pane"), to: 0 }).state;
+    expect(route()).toEqual(["Pane", "Latte", "Mele"]);
+    expect(needed(state)).toEqual(["Latte", "Mele", "Pane"]);
+    const home = mvTo(state, "Mele", 0);
+    expect(home.events.every((e) => e.entity === "item" && e.field === "homeOrder")).toBe(true);
+    state = home.state;
+    expect(needed(state)).toEqual(["Mele", "Latte", "Pane"]);
+    expect(route()).toEqual(["Pane", "Latte", "Mele"]);
   });
 
   test("storeView reminders follow the Home order for that place", () => {
@@ -788,12 +871,14 @@ describe("reminder order", () => {
     expect(storeView(state, a).reminders.map((r) => r.item.name)).toEqual(["Portare scarpe", "Ritirare giacca"]);
   });
 
-  test("target equal to the current index does nothing; invalid targets and non-reminders throw", () => {
+  test("target equal to the current index does nothing; invalid targets and catalog items throw", () => {
     const state = base();
     expect(mvTo(state, "Portare scarpe", 1).events).toEqual([]);
     for (const bad of [-1, 3, 1.5]) expect(() => mvTo(state, "Portare scarpe", bad)).toThrow(DomainError);
     const withNeeded = seed({ type: "add", text: "Pane" });
-    expect(() => mvTo(withNeeded, "Pane", 0)).toThrow(DomainError);
+    expect(mvTo(withNeeded, "Pane", 0).events).toEqual([]);
+    const archived = run(withNeeded, { type: "setState", itemId: itemId(withNeeded, "Pane"), state: "catalog" }).state;
+    expect(() => mvTo(archived, "Pane", 0)).toThrow(DomainError);
   });
 });
 

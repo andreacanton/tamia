@@ -25,6 +25,11 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
   const view = useMemo(() => storeView(domain, placeId), [domain, placeId]);
   // Read at render: the visit is over for good once its last check is 2 h old, and any change renders again.
   const cart = useMemo(() => cartView(domain, log, placeId, Date.now()), [domain, log, placeId]);
+  // A checked watchlist item stays on the watchlist, but here it shows in the cart until the visit ends.
+  const watchlist = useMemo(() => {
+    const inCart = new Set(cart.map((r) => r.item.id));
+    return view.watchlist.filter((r) => !inCart.has(r.item.id));
+  }, [view, cart]);
 
   const [error, setError] = useState<string | null>(null);
   const { toast, offer, undo } = useUndoToast(store);
@@ -41,17 +46,15 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
     }
   }
 
-  // The route learns the order of a visit: the index of a check is the size of the cart before it.
+  // No toast: the cart shows the check and puts it back. The route learns the order of a visit: the index of a check is the size of the cart before it.
   const checkHere = (item: Item) =>
     run(() => {
       const current = store.getState();
       const index = cartView(current.domain, current.log, placeId, Date.now()).length;
       return store.dispatch({ type: "checkAt", itemId: item.id, placeId, index });
-    }, `Spuntato: ${item.name}`);
+    });
 
   const putBack = (row: CartRow) => run(() => store.undo(row.events));
-
-  const checkPlain = (item: Item) => run(() => store.dispatch({ type: "check", itemId: item.id }), `Spuntato: ${item.name}`);
 
   const moveItem = (item: Item, to: number) =>
     run(() => store.dispatch({ type: "move", placeId, itemId: item.id, to }), `Spostato: ${item.name}`);
@@ -88,9 +91,9 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
   );
   const watchlistEl = (
     <WatchlistSection
-      rows={view.watchlist}
+      rows={watchlist}
       storeMode
-      onCheck={(r) => checkPlain(r.item)}
+      onCheck={(r) => checkHere(r.item)}
       onOpen={openItem}
       onPriceClick={openPrice}
     />
@@ -99,7 +102,7 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
     <RemindersSection
       rows={view.reminders}
       storeMode
-      onCheck={(r) => checkPlain(r.item)}
+      onCheck={(r) => checkHere(r.item)}
       onOpen={openItem}
     />
   );

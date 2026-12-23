@@ -73,6 +73,22 @@ describe("store mode", () => {
     expect(store.getState().domain.routes.size).toBe(0);
   });
 
+  test("watchlist items and reminders go into the cart and back to their own section", () => {
+    const { store, placeId, id, cart } = setup(["Olio", "Pile"]);
+    store.dispatch({ type: "setState", itemId: id("Olio"), state: "watchlist" });
+    store.dispatch({ type: "setState", itemId: id("Pile"), state: "reminder" });
+    store.dispatch({ type: "editItem", itemId: id("Pile"), fields: { placeId } });
+    const sections = () => {
+      const view = storeView(store.getState().domain, placeId);
+      return [view.needed, view.watchlist, view.reminders].map((rows) => rows.map((r) => r.item.name));
+    };
+    for (const name of ["Olio", "Pile"]) store.dispatch({ type: "checkAt", itemId: id(name), placeId, index: cart().length });
+    expect(cart().map((r) => r.item.name)).toEqual(["Pile", "Olio"]);
+    while (cart().length > 0) store.undo(cart()[0]!.events);
+    expect(sections()).toEqual([[], ["Olio"], ["Pile"]]);
+    expect(store.getState().domain.routes.size).toBe(0);
+  });
+
   test("a plain check of a watchlist item leaves the route untouched", () => {
     const { store, placeId, id } = setup(["Arance"]);
     store.dispatch({ type: "setState", itemId: id("Arance"), state: "watchlist" });

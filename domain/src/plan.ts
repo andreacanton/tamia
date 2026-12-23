@@ -31,7 +31,7 @@ export type Intent =
   | { type: "setState"; itemId: string; state: ItemState }
   | { type: "editItem"; itemId: string; fields: Partial<ItemFields> }
   | { type: "check"; itemId: string }
-  /** Check in Store mode: `index` is the size of the place's cart before this check (see `cartView`). */
+  /** Check in Store mode, from any section: `index` is the size of the place's cart before this check (see `cartView`). */
   | { type: "checkAt"; itemId: string; placeId: string; index: number }
   | { type: "move"; placeId: string; itemId: string; to: number }
   /** Moves an item to index `to` of its Home section (needed, watchlist or reminders): one order for the household. */

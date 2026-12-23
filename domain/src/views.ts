@@ -183,13 +183,14 @@ export interface CartRow {
   price: PriceValue | null;
   /** Time of the check that put the item in the cart. */
   checkedAt: number;
-  /** The events of that check (state, quantity, route weight, `checkPlace`): putting the item back undoes exactly these. */
+  /** The events of that check (state and quantity or `boughtAt`, route weight, `checkPlace`): putting the item back undoes exactly these. */
   events: DomainEvent[];
 }
 
 /**
  * The shared cart of a place, newest check first: the items whose winning check was a Store mode check
- * (`checkAt`) at this place, still checked (the winning `item.state` event is that check's), and checked
+ * (`checkAt`) at this place, still checked (the winning `item.state` event is that check's or, for a
+ * watchlist item, which a check leaves on the watchlist, the winning `item.boughtAt` event is), and checked
  * during the current visit. A visit is the run of Store mode checks at this place (put back ones included)
  * with no gap over `VISIT_GAP_MS`, ending less than `VISIT_GAP_MS` before `now`; a longer gap starts a new one. Checks by every device count, so
  * everyone at the place sees the same cart. Its size is the route index of the next check there.
@@ -198,17 +199,19 @@ export function cartView(state: DomainState, log: readonly DomainEvent[], placeI
   // The events of one intent share its time and device, so they identify the check's batch.
   const batchKey = (e: DomainEvent, itemId = e.entityId) => `${e.at}\u0000${e.clientId}\u0000${itemId}`;
   const winners = new Map<string, DomainEvent>();
-  const toCatalog = new Set<string>();
+  // Undoing a check can write back an older `boughtAt` together with `checkPlace`: only a purchase recorded at its own time is a check.
+  const isCheck = (e: DomainEvent) => (e.field === "state" ? e.value === "catalog" : e.field === "boughtAt" && e.value === e.at);
+  const checkBatches = new Set<string>();
   for (const e of log) {
-    if (e.entity !== "item" || (e.field !== "state" && e.field !== "checkPlace")) continue;
-    if (e.field === "state" && e.value === "catalog") toCatalog.add(batchKey(e));
+    if (e.entity !== "item" || (e.field !== "state" && e.field !== "boughtAt" && e.field !== "checkPlace")) continue;
+    if (isCheck(e)) checkBatches.add(batchKey(e));
     const key = `${e.entityId}\u0000${e.field}`;
     const current = winners.get(key);
     if (!current || newerFirst(e, current) < 0) winners.set(key, e);
   }
   // Every check made here, also the ones put back or superseded since: together they make the visits.
   const checkTimes = log
-    .filter((e) => e.entity === "item" && e.field === "checkPlace" && e.value === placeId && toCatalog.has(batchKey(e)))
+    .filter((e) => e.entity === "item" && e.field === "checkPlace" && e.value === placeId && checkBatches.has(batchKey(e)))
     .map((e) => e.at)
     .sort((a, b) => b - a);
   const latest = checkTimes[0];
@@ -222,8 +225,9 @@ export function cartView(state: DomainState, log: readonly DomainEvent[], placeI
   for (const check of winners.values()) {
     if (check.field !== "checkPlace" || check.value !== placeId || check.at < start) continue;
     const item = state.items.get(check.entityId);
-    const stateEvent = winners.get(`${check.entityId}\u0000state`);
-    if (item?.state !== "catalog" || !stateEvent || batchKey(stateEvent) !== batchKey(check)) continue;
+    if (item?.state !== "catalog" && item?.state !== "watchlist") continue;
+    const checked = winners.get(`${check.entityId}\u0000${item.state === "catalog" ? "state" : "boughtAt"}`);
+    if (!checked || !isCheck(checked) || batchKey(checked) !== batchKey(check)) continue;
     candidates.push({ item, check });
   }
   candidates.sort((a, b) => newerFirst(a.check, b.check));

@@ -87,22 +87,11 @@ body {
     opacity: 1;
   }
 }
-@keyframes pulseSoft {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.45;
-    transform: scale(0.85);
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
   }
 }
-
-.gps-pulse {
-  animation: pulseSoft 2s infinite ease-in-out;
-}
-
 select.custom-select {
   appearance: none;
   background-image: var(--select-chevron);
@@ -196,10 +185,10 @@ button.chip {
   left: 0;
   right: 0;
   z-index: 20;
-  background: color-mix(in srgb, var(--bg) 92%, transparent);
-  backdrop-filter: blur(12px);
+  background: var(--card);
   border-top: 1px solid var(--line);
-  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  box-shadow: var(--shadow-bar);
+  padding: 12px 16px calc(24px + env(safe-area-inset-bottom));
 }
 .autocomplete-popover {
   position: absolute;
@@ -350,18 +339,18 @@ button.chip {
   left: 14px;
   top: 50%;
   transform: translateY(-50%);
-  color: var(--muted-subtle);
+  color: var(--accent-text);
   display: flex;
   pointer-events: none;
 }
 input.quick-add-input {
   width: 100%;
-  height: 48px;
-  padding: 0 38px 0 40px;
-  border-radius: 16px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  font-size: 14px;
+  height: 50px;
+  padding: 0 44px 0 42px;
+  border-radius: 14px;
+  background: var(--bg);
+  border: 1.5px solid var(--accent-border);
+  font-size: 15px;
   color: var(--text);
   transition: border-color 0.15s ease;
 }
@@ -370,7 +359,7 @@ input.quick-add-input::placeholder {
 }
 input.quick-add-input:focus {
   outline: none;
-  border-color: var(--accent-border);
+  border-color: var(--accent-text);
 }
 button.quick-add-clear {
   position: absolute;
@@ -392,18 +381,17 @@ button.quick-add-clear:hover {
   background: var(--surface);
 }
 button.quick-add-submit {
-  width: 48px;
-  height: 48px;
-  min-height: 48px;
+  width: 50px;
+  height: 50px;
+  min-height: 50px;
   padding: 0;
-  border-radius: 16px;
+  border-radius: 14px;
   background: var(--gold);
   color: var(--on-gold);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  box-shadow: 0 6px 16px var(--amber-soft);
   transition: background-color 0.15s ease, transform 0.1s ease;
 }
 button.quick-add-submit:hover {
@@ -412,47 +400,6 @@ button.quick-add-submit:hover {
 button.quick-add-submit:active {
   transform: scale(0.95);
 }
-.rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
-}
-.rows li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 0.75rem;
-  border-top: 1px solid var(--line);
-}
-.rows li:first-child {
-  border-top: 0;
-}
-.rows input[type="checkbox"] {
-  width: 1.5rem;
-  height: 1.5rem;
-  accent-color: var(--accent);
-}
-.rows .name {
-  flex: 1;
-  min-width: 0;
-  text-align: left;
-  background: transparent;
-  color: inherit;
-  padding: 0;
-  min-height: 2.75rem;
-}
-.place {
-  font-size: 0.75rem;
-  color: var(--muted);
-  border: 1px solid var(--line);
-  border-radius: 1rem;
-  padding: 0.1rem 0.5rem;
-}
-
 .sync-error {
   background: transparent;
   color: var(--danger);
@@ -464,7 +411,7 @@ button.quick-add-submit:active {
 
 .toast-wrap {
   position: fixed;
-  bottom: calc(84px + env(safe-area-inset-bottom));
+  bottom: calc(98px + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   width: calc(100% - 32px);
@@ -480,55 +427,50 @@ button.quick-add-submit:active {
 .toast {
   background: var(--toast-bg);
   color: var(--toast-text);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  padding: 12px 16px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  box-shadow: var(--shadow-lg);
-}
-.toast-content {
+  border-radius: 14px;
+  padding: 10px 10px 10px 16px;
   display: flex;
   align-items: center;
   gap: 10px;
-  min-width: 0;
+  box-shadow: var(--shadow-toast);
 }
-.toast-icon {
-  width: 24px;
-  height: 24px;
-  border-radius: 9999px;
-  background: var(--amber-soft);
+.toast-pin {
+  flex: none;
   color: var(--toast-icon);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
 }
 .toast-label {
-  font-size: 13px;
-  color: var(--toast-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 }
-button.toast-undo {
-  flex-shrink: 0;
-  min-height: 32px;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: 12px;
+.toast-label strong {
+  font-weight: 700;
+}
+/* 36 px drawn, 44 px to hit. */
+button.toast-action {
+  position: relative;
+  flex: none;
+  height: 36px;
+  min-height: 0;
+  padding: 0 14px;
+  border-radius: 10px;
   background: var(--gold);
   color: var(--on-gold);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   transition: background-color 0.15s ease, transform 0.1s ease;
 }
-button.toast-undo:hover {
+button.toast-action::before {
+  content: "";
+  position: absolute;
+  inset: -4px -2px;
+}
+button.toast-action:hover {
   background: var(--gold-hover);
 }
-button.toast-undo:active {
+button.toast-action:active {
   transform: scale(0.95);
 }
 
@@ -557,11 +499,6 @@ button.toast-undo:active {
   font-size: 0.875rem;
   color: var(--muted);
 }
-.row-fields {
-  display: grid;
-  grid-template-columns: 1fr 2fr;
-  gap: 0.75rem;
-}
 .actions {
   display: flex;
   justify-content: flex-end;
@@ -585,45 +522,20 @@ nav a {
   display: grid;
   gap: 0.5rem;
 }
-/* The whole row (outside "Rimuovi") opens the place and price form. */
-.rows button.place-row {
-  flex: 1;
-  min-width: 0;
-  min-height: 2.75rem;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0;
-  text-align: left;
-  background: transparent;
-  color: inherit;
-}
-.place-row .place-name {
-  flex: 1;
-  min-width: 0;
-}
 .sheet label.check {
   display: flex;
   align-items: center;
   gap: 0.5rem;
 }
 
-.mode-switch {
-  display: grid;
-  gap: 0.25rem;
-  margin: 0.25rem 0 0.5rem;
-  font-size: 0.875rem;
-  color: var(--muted);
-}
 button.drag-handle {
+  position: relative;
   margin-left: auto;
-  min-width: 36px;
-  width: 36px;
-  height: 36px;
-  min-height: 36px;
+  width: 28px;
+  height: 44px;
+  min-height: 44px;
   padding: 0;
-  border-radius: 10px;
+  border-radius: 8px;
   background: transparent;
   color: var(--muted-subtle);
   display: flex;
@@ -639,27 +551,24 @@ button.drag-handle:hover {
   background: var(--surface);
   color: var(--text-secondary);
 }
-.cards-list li.making-room,
-.rows li.making-room {
+.cards-list li.making-room {
   transition: transform 150ms ease;
 }
-.cards-list li.lifted,
-.rows li.lifted {
+.cards-list li.lifted {
   position: relative;
   z-index: 2;
   background: var(--surface);
   box-shadow: var(--shadow-lg);
 }
-.cards-list li.lifted button.drag-handle,
-.rows li.lifted button.drag-handle {
+.cards-list li.lifted button.drag-handle {
   cursor: grabbing;
 }
 
-/* Home and Store mode list sections, cards, and elsewhere collapsible */
+/* Home and Store mode list sections, rows, and the collapsible boxes */
 .sections-stack {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 22px;
 }
 .list-section {
   display: flex;
@@ -671,7 +580,6 @@ button.drag-handle:hover {
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 10px;
-  padding: 0 2px;
 }
 .section-header-left {
   display: flex;
@@ -679,77 +587,47 @@ button.drag-handle:hover {
   gap: 8px;
   min-width: 0;
 }
-.section-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 9999px;
-  flex-shrink: 0;
-}
-.section-dot--needed {
-  background: var(--accent-text);
-}
-.section-dot--watchlist {
-  background: var(--gold);
-}
-.section-dot--reminder {
-  background: var(--reminder);
-}
 h2.section-title {
   margin: 0;
-  font-size: 13px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-h2.section-title--needed {
-  color: var(--text-secondary);
-}
-h2.section-title--watchlist {
-  color: var(--amber-text);
-}
-h2.section-title--reminder {
-  color: var(--reminder);
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--text);
 }
 .section-count {
-  padding: 2px 8px;
+  padding: 1px 9px;
   border-radius: 9999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
-  line-height: 1.3;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
 }
 .section-count--needed {
-  background: var(--accent-soft);
-  color: var(--accent-text);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 .section-count--watchlist {
-  background: var(--amber-soft);
-  color: var(--amber-text);
+  background: var(--gold);
+  color: var(--on-gold);
 }
 .section-count--reminder {
-  background: var(--reminder-soft);
-  color: var(--reminder);
+  background: var(--reminder);
+  color: var(--bg);
 }
 .section-hint {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted);
   white-space: nowrap;
-}
-.section-hint--watchlist {
-  color: var(--amber-text);
-  opacity: 0.85;
-}
-.section-hint--reminder {
-  color: var(--reminder);
-  opacity: 0.85;
 }
 
 .empty-card {
   padding: 20px 16px;
-  border-radius: 16px;
+  border-radius: 14px;
   background: color-mix(in srgb, var(--card) 70%, transparent);
   border: 1px dashed var(--line);
   text-align: center;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -763,187 +641,170 @@ h2.section-title--reminder {
 }
 .item-card {
   position: relative;
-  overflow: hidden;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 14px;
-  border-radius: 16px;
+  gap: 10px;
+  padding: 10px 6px 10px 14px;
+  border-radius: 14px;
   background: var(--card);
   border: 1px solid var(--line);
-  transition: background-color 0.15s ease, border-color 0.15s ease;
-}
-.item-card:hover {
-  background: var(--surface);
-}
-.item-card--watchlist,
-.item-card--reminder {
-  padding-left: 16px;
-}
-.item-card--watchlist {
-  align-items: flex-start;
-  border-color: var(--amber-border);
-}
-.item-card--watchlist::before,
-.item-card--reminder::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 4px;
-}
-.item-card--watchlist::before {
-  background: var(--gold);
-}
-.item-card--watchlist button.drag-handle {
-  align-self: center;
+  box-shadow: var(--shadow-sm);
 }
 .item-card--reminder {
-  border-color: var(--reminder-border);
-}
-.item-card--reminder::before {
-  background: var(--reminder);
+  border: 1px dashed var(--reminder-border);
+  box-shadow: none;
 }
 
-input.item-check {
+/* A 26 px box with a 44 px hit area. */
+.item-check {
   appearance: none;
   -webkit-appearance: none;
   position: relative;
-  width: 22px;
-  height: 22px;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  min-height: 0;
   margin: 0;
+  padding: 0;
   border-radius: 8px;
   border: 2px solid var(--accent-text);
-  background: transparent;
-  flex-shrink: 0;
+  background: var(--card);
   cursor: pointer;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  transition: background-color 0.15s ease;
 }
-input.item-check::before {
+.item-check::before {
   content: "";
   position: absolute;
-  inset: -11px;
+  inset: -9px;
 }
-input.item-check:hover {
-  border-color: var(--accent-text);
+.item-check:hover {
   background: var(--accent-soft);
 }
-input.item-check:checked {
-  background: var(--accent-text);
-  border-color: var(--accent-text);
+.item-check--watchlist {
+  border-color: var(--amber-line);
 }
-
-button.check-icon-btn {
-  width: 36px;
-  height: 36px;
-  min-height: 36px;
-  padding: 0;
-  margin-left: -4px;
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  transition: background-color 0.15s ease, transform 0.1s ease;
-}
-button.check-icon-btn:active {
-  transform: scale(0.92);
-}
-button.check-icon-btn--watchlist {
+.item-check--watchlist:hover {
   background: var(--amber-soft);
-  color: var(--amber-text);
 }
-button.check-icon-btn--watchlist:hover {
-  background: var(--amber-border);
+.item-check--reminder {
+  border-radius: 9999px;
+  border-color: var(--reminder);
 }
-button.check-icon-btn--reminder {
+.item-check--reminder:hover {
   background: var(--reminder-soft);
-  color: var(--reminder);
-}
-button.check-icon-btn--reminder:hover {
-  background: var(--reminder-border);
 }
 
-button.item-main {
+.item-body {
   flex: 1;
   min-width: 0;
-  min-height: 24px;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 3px;
+}
+/* The name opens the item; its ::after stretches over the whole row, under the other controls. */
+button.item-main {
+  max-width: 100%;
+  min-height: 0;
   padding: 0;
   border: 0;
   background: transparent;
-  color: inherit;
+  color: var(--text);
   text-align: left;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 2px;
-}
-.item-name {
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 500;
   line-height: 1.3;
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+}
+button.item-main::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.item-check,
+button.store-price-btn,
+button.drag-handle {
+  z-index: 1;
+}
+.item-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
   max-width: 100%;
 }
 .item-meta {
-  font-size: 12px;
+  max-width: 100%;
+  font-size: 13px;
+  line-height: 1.3;
   color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.place-tag {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--place-bg);
+  color: var(--place-text);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* Price (or max) and quantity on the right of a Home row. */
+.item-side {
+  flex: none;
+  max-width: 40%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.item-price {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+.item-max {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.qty-badge {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 100%;
-}
-.item-card-body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-.item-card-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: var(--qty-bg);
+  color: var(--qty-text);
+  font-size: 12px;
+  font-weight: 700;
 }
 
-.price-pill {
-  flex-shrink: 0;
-  padding: 4px 10px;
-  border-radius: 9999px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  white-space: nowrap;
-}
-.price-pill strong {
-  color: var(--text);
-}
-.price-pill.is-place-only {
-  background: var(--place-bg);
-  color: var(--place-text);
-}
-
+/* Store mode: the price is a button; missing, a dashed ochre one. 40 px drawn, 44 px to hit. */
 button.store-price-btn {
-  flex-shrink: 0;
-  min-height: 30px;
-  height: 30px;
-  padding: 0 10px;
-  border-radius: 12px;
+  position: relative;
+  flex: none;
+  height: 40px;
+  min-height: 0;
+  padding: 0 12px;
+  border-radius: 10px;
   background: var(--surface);
-  border: 1px solid var(--line);
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+  border: 1px solid var(--accent-border);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   transition: background-color 0.15s ease, transform 0.1s ease;
+}
+button.store-price-btn::before {
+  content: "";
+  position: absolute;
+  inset: -2px 0;
 }
 button.store-price-btn:hover {
   background: var(--surface-hover);
@@ -952,167 +813,46 @@ button.store-price-btn:active {
   transform: scale(0.95);
 }
 button.store-price-btn.is-missing {
-  background: var(--accent-soft);
-  border: 1px dashed var(--accent-border);
-  color: var(--accent-text);
-}
-button.store-price-btn.is-missing-watch {
-  background: var(--amber-soft);
-  border: 1px dashed var(--amber-border);
+  background: var(--missing-bg);
+  border: 1.5px dashed var(--amber-line);
   color: var(--amber-text);
-}
-.qty-stepper {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 9999px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-}
-button.qty-btn {
-  width: 26px;
-  height: 26px;
-  min-height: 26px;
-  padding: 0;
-  border: 0;
-  border-radius: 9999px;
-  background: transparent;
-  color: var(--text);
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: background-color 0.15s ease, transform 0.1s ease;
-}
-button.qty-btn:hover:not(:disabled) {
-  background: var(--surface-hover);
-}
-button.qty-btn:active:not(:disabled) {
-  transform: scale(0.92);
-}
-button.qty-btn:disabled {
-  color: var(--muted-subtle);
-  opacity: 0.45;
-  cursor: default;
-}
-.qty-value {
-  min-width: 18px;
-  padding: 0 3px;
-  text-align: center;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-}
-button.qty-text {
-  max-width: 96px;
-  min-height: 44px;
-  padding: 0 6px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-.qty-badge {
-  flex-shrink: 0;
-  max-width: 96px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  padding: 3px 8px;
-  border-radius: 9999px;
-  background: var(--qty-bg);
-  border: 1px solid var(--accent-border);
-  color: var(--qty-text);
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.watch-pills {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
-}
-.watch-pill {
-  padding: 2px 8px;
-  border-radius: 6px;
-  font-size: 11px;
-  font-weight: 500;
-}
-.watch-pill--price {
-  background: var(--surface);
-  color: var(--text-secondary);
-}
-.watch-pill--price strong {
-  color: var(--text);
-}
-/* Watchlist threshold: plain secondary text, no badge. */
-.watch-max {
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
-.reminder-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-top: 3px;
-}
-.reminder-place-pill {
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: var(--place-bg);
-  color: var(--place-text);
-  font-size: 11px;
-  font-weight: 500;
+  font-size: 13px;
 }
 
 details.elsewhere-box {
-  border-radius: 16px;
+  border-radius: 14px;
   background: var(--card);
-  border: 1px solid var(--line);
-  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  padding: 4px 14px;
 }
 summary.elsewhere-summary {
   list-style: none;
   cursor: pointer;
-  padding: 12px 14px;
+  min-height: 44px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
-  color: var(--text-secondary);
+  color: var(--text);
 }
 summary.elsewhere-summary::-webkit-details-marker {
   display: none;
 }
-.elsewhere-summary-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
 .elsewhere-count {
-  padding: 2px 8px;
+  margin-left: 4px;
+  padding: 1px 8px;
   border-radius: 9999px;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 11px;
+  background: var(--place-bg);
+  color: var(--place-text);
+  font-size: 12px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 .elsewhere-chevron {
-  color: var(--muted);
+  flex: none;
+  color: var(--accent-text);
   transition: transform 0.15s ease;
 }
 details.elsewhere-box[open] .elsewhere-chevron {
@@ -1122,26 +862,20 @@ details.elsewhere-box[open] .elsewhere-chevron {
   list-style: none;
   margin: 0;
   padding: 0;
-  border-top: 1px solid var(--line);
 }
 .elsewhere-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 14px;
+  padding: 10px 0;
   border-top: 1px solid var(--line);
 }
-.elsewhere-row:first-child {
-  border-top: 0;
-}
 .elsewhere-name {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text-secondary);
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .suggestion {
@@ -1154,11 +888,6 @@ details.elsewhere-box[open] .elsewhere-chevron {
   margin: 0 0 0.5rem;
 }
 
-.row-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
 .map-viewport {
   position: relative;
   height: 214px;
@@ -1290,11 +1019,12 @@ details.elsewhere-box[open] .elsewhere-chevron {
   gap: 0;
   flex-shrink: 0;
   background: var(--card);
+  color: var(--text);
   border-bottom: 1px solid var(--line);
   z-index: 20;
 }
 .header-top {
-  padding: calc(14px + env(safe-area-inset-top)) 16px 10px;
+  padding: calc(18px + env(safe-area-inset-top)) 16px 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1303,7 +1033,7 @@ details.elsewhere-box[open] .elsewhere-chevron {
 .header-brand {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
 }
 .brand-mark {
@@ -1322,114 +1052,41 @@ details.elsewhere-box[open] .elsewhere-chevron {
   line-height: 1;
   color: var(--text);
 }
-.sync-pill {
-  margin-left: 2px;
+/* Offline icon or spinner, next to the wordmark; nothing when synced. */
+.sync-status {
+  flex: none;
+  margin-left: 4px;
   display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 26px;
-  padding: 4px 10px;
-  border-radius: 9999px;
-  font-size: 11px;
-  font-weight: 500;
-  white-space: nowrap;
-  border: 1px solid var(--ok-border);
-  background: var(--ok-soft);
-  color: var(--ok);
-  transition: transform 0.1s ease, background-color 0.15s ease;
-}
-.sync-pill:active {
-  transform: scale(0.95);
-}
-.sync-pill.is-syncing {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
-  color: var(--accent-text);
-}
-.sync-pill.is-offline,
-.sync-pill.is-error {
-  background: var(--danger-soft);
-  border-color: var(--danger-border);
-  color: var(--danger);
-}
-.sync-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 9999px;
-  background: currentColor;
-  flex-shrink: 0;
-}
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-.icon-btn {
-  position: relative;
-  width: 40px;
-  height: 40px;
-  min-height: 40px;
-  padding: 0;
-  border-radius: 12px;
-  background: var(--card);
-  border: 1px solid var(--line);
   color: var(--text-secondary);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: transform 0.1s ease, background-color 0.15s ease, color 0.15s ease;
 }
-.icon-btn:hover {
-  background: var(--surface);
-  color: var(--text);
+.sync-spinner svg {
+  animation: spin 0.9s linear infinite;
 }
-.icon-btn:active {
-  transform: scale(0.95);
-}
-.history-badge {
-  position: absolute;
-  top: -4px;
-  right: -4px;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 4px;
-  border-radius: 9999px;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+@media (prefers-reduced-motion: reduce) {
+  .sync-spinner svg {
+    animation: none;
+  }
 }
 .places-btn {
-  height: 40px;
-  min-height: 40px;
+  flex: none;
+  height: 44px;
   padding: 0 12px;
   border-radius: 12px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 500;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 14px;
+  font-weight: 600;
   text-decoration: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  transition: transform 0.1s ease, background-color 0.15s ease, color 0.15s ease;
+  transition: transform 0.1s ease, background-color 0.15s ease;
 }
 .places-btn:hover {
-  background: var(--surface);
-  color: var(--text);
+  background: var(--accent-hover);
 }
 .places-btn:active {
   transform: scale(0.95);
-}
-.places-btn svg {
-  color: var(--accent-text);
-  flex-shrink: 0;
 }
 .places-nav {
   position: sticky;
@@ -1455,31 +1112,37 @@ details.elsewhere-box[open] .elsewhere-chevron {
 }
 
 .mode-chips {
-  padding: 0 16px 12px;
+  padding: 4px 16px 16px;
   display: flex;
   align-items: center;
   gap: 8px;
   overflow-x: auto;
 }
+/* 36 px drawn, 44 px to hit. */
 .mode-chip {
+  position: relative;
   flex-shrink: 0;
   height: 36px;
-  min-height: 36px;
+  min-height: 0;
   padding: 0 14px;
   border-radius: 9999px;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   background: var(--card);
-  color: var(--text-secondary);
-  border: 1px solid var(--line);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
   transition: transform 0.1s ease, background-color 0.15s ease, color 0.15s ease;
+}
+.mode-chip::before {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
 }
 .mode-chip:hover {
   background: var(--surface);
-  color: var(--text);
 }
 .mode-chip:active {
   transform: scale(0.95);
@@ -1488,61 +1151,57 @@ details.elsewhere-box[open] .elsewhere-chevron {
   background: var(--chip-active-bg);
   color: var(--chip-active-text);
   border-color: var(--chip-active-bg);
+  font-weight: 600;
+}
+.mode-chip.is-active svg {
+  color: var(--chip-active-icon);
 }
 .mode-chip-gps {
   width: 8px;
   height: 8px;
   border-radius: 9999px;
   background: var(--gold);
+  box-shadow: 0 0 0 3px var(--amber-soft);
   flex-shrink: 0;
-}
-.mode-chip.is-active .mode-chip-gps {
-  background: var(--chip-active-text);
 }
 
-.store-banner {
-  padding: 8px 16px;
-  background: var(--accent-soft);
-  border-top: 1px solid var(--accent-border);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 12px;
+/* Store mode: blue header, white text, gold active chip. */
+.app-header.is-store {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-bottom-color: transparent;
 }
-.store-banner-info {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
+.app-header.is-store .brand-mark {
+  color: var(--brand-mark-store);
 }
-.store-banner-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 9999px;
-  background: var(--accent-text);
-  flex-shrink: 0;
+.app-header.is-store .brand-title {
+  color: var(--on-accent);
+  font-size: 27px;
 }
-.store-banner-text {
-  color: var(--text);
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.app-header.is-store .sync-status {
+  color: var(--on-header-icon);
 }
-.store-banner-back {
-  flex-shrink: 0;
-  min-height: 0;
-  height: auto;
-  padding: 4px 6px;
-  border: 0;
+.app-header.is-store .places-btn {
+  background: var(--on-header-soft);
+  border: 1px solid var(--on-header-line);
+}
+.app-header.is-store .mode-chip {
   background: transparent;
-  color: var(--accent-text);
-  font-size: 11px;
-  font-weight: 600;
+  color: var(--on-accent);
+  border-color: var(--on-header-line);
 }
-.store-banner-back:hover {
-  text-decoration: underline;
+.app-header.is-store .mode-chip:hover {
+  background: var(--on-header-soft);
+}
+.app-header.is-store .mode-chip.is-active {
+  background: var(--gold);
+  color: var(--on-gold);
+  border-color: var(--gold);
+  font-weight: 700;
+}
+.app-header.is-store .mode-chip.is-active .mode-chip-gps {
+  background: var(--on-gold);
+  box-shadow: 0 0 0 3px var(--on-gold-soft);
 }
 
 main.app-main {
@@ -1551,7 +1210,8 @@ main.app-main {
   margin: 0;
   flex: 1;
   overflow-y: auto;
-  padding: 16px 16px 112px;
+  /* Room under the last row for the toast and the bottom add bar. */
+  padding: 16px 16px calc(190px + env(safe-area-inset-bottom));
 }
 
 .sheet-backdrop {
@@ -1632,70 +1292,6 @@ main.app-main {
   overflow-y: auto;
   padding: 16px 20px;
 }
-.sheet-empty {
-  text-align: center;
-  font-size: 12px;
-  color: var(--muted);
-  padding: 32px 0;
-  margin: 0;
-}
-.history-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.history-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px;
-  border-radius: 16px;
-  background: var(--card);
-  border: 1px solid var(--line);
-}
-.history-card-info {
-  min-width: 0;
-}
-.history-card-name {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.history-card-meta {
-  margin: 2px 0 0;
-  font-size: 11px;
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.restore-btn {
-  flex-shrink: 0;
-  height: 36px;
-  min-height: 36px;
-  padding: 0 14px;
-  border-radius: 12px;
-  background: var(--accent-soft);
-  color: var(--accent-text);
-  font-size: 12px;
-  font-weight: 600;
-}
-.restore-btn:hover {
-  background: var(--accent-border);
-}
-.restore-btn:active {
-  transform: scale(0.95);
-}
-
-
 /* Quick Price micro-sheet and Item Detail 4-state/2-tab bottom sheet */
 .sheet.bottom-sheet.item-detail-sheet,
 .sheet.bottom-sheet.quick-price-sheet {

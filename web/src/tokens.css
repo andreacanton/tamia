@@ -73,6 +73,22 @@
   --toast-text: #ffffff;
   --toast-icon: #e0a83b;
 
+  /* Store mode header: blue with white text. */
+  --brand-mark-store: #f5f3ec;
+  --on-header-soft: rgba(255, 255, 255, 0.12);
+  --on-header-line: rgba(255, 255, 255, 0.25);
+  --on-header-icon: #b8c6d6;
+  --on-gold-soft: rgba(15, 40, 64, 0.2);
+  --chip-active-icon: #e0a83b;
+
+  /* The dashed "+ prezzo" button and the ochre check box of the watchlist. */
+  --amber-line: #b37e1a;
+  --missing-bg: #fffbf1;
+
+  --shadow-sm: 0 1px 3px rgba(15, 40, 64, 0.05);
+  --shadow-bar: 0 -6px 20px rgba(15, 40, 64, 0.06);
+  --shadow-toast: 0 12px 30px rgba(15, 40, 64, 0.3);
+
   /* Map overlays sit on OpenStreetMap tiles, which stay light: the dark theme keeps these values. */
   --map-ink: #0f2840;
   --map-overlay: rgba(255, 255, 255, 0.92);
@@ -125,6 +141,15 @@
     --toast-bg: #eef2f6;
     --toast-text: #0f2840;
     --toast-icon: #7a5410;
+
+    --chip-active-icon: #0f2840;
+
+    --amber-line: #e0a83b;
+    --missing-bg: rgba(224, 168, 59, 0.14);
+
+    --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
+    --shadow-bar: 0 -6px 20px rgba(0, 0, 0, 0.3);
+    --shadow-toast: 0 12px 30px rgba(0, 0, 0, 0.55);
 
     --backdrop: rgba(0, 0, 0, 0.65);
     --shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.55);

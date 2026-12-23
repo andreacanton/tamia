@@ -101,7 +101,8 @@ test("places and prices: the first place gets the star, a row opens its price, t
   const pasta = needed.getByRole("listitem").filter({ hasText: "Pasta di prova" });
   await expect(pasta).not.toContainText("Store");
   await sheet.getByRole("button", { name: "Salva", exact: true }).click();
-  await expect(pasta).toContainText("Store B di prova · 2,10 €/kg");
+  await expect(pasta).toContainText("Store B di prova");
+  await expect(pasta).toContainText("2,10 €/kg");
 });
 
 test("place and price form: a piece item has no unit choice and counts pieces", async ({ page }) => {

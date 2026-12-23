@@ -21,7 +21,7 @@ const normalize = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLow
 /**
  * Imports a validated review through `plan`, in one transaction. Refuses a database that
  * already has items unless `replace` is set, which first moves them to catalog (nothing is deleted).
- * Those moves are real state changes, so they appear in "recently checked"; new items never do.
+ * Those moves are real state changes; new items are born with their final state.
  */
 export function applyReview(db: Database, review: Review, opts: { author: string; replace: boolean; now?: number }): ApplyCounts {
   const existing = allEvents(db);
@@ -64,7 +64,7 @@ export function applyReview(db: Database, review: Review, opts: { author: string
     // `add` parses a trailing "max N" out of the name: look the item up by the name it produced.
     const key = normalize(parseEntry(e.name).name);
     // A new item is born with its final state: `add` would emit `needed`, which would then
-    // be followed by a second state event and show the item in "recently checked" if it is catalog.
+    // be followed by a second state event if it is catalog.
     run({ type: "add", text: e.name }, (events) =>
       events.map((ev) => (ev.entity === "item" && ev.field === "state" && !before.has(ev.entityId) ? { ...ev, value: e.state } : ev)),
     );

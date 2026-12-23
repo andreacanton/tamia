@@ -48,17 +48,6 @@ export function BrandMark({ size = 24 }: { size?: number }) {
   );
 }
 
-/** Recently checked history clock icon. */
-export function HistoryIcon(props: IconProps) {
-  return (
-    <StrokeIcon {...props}>
-      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-      <path d="M3 3v5h5" />
-      <path d="M12 7v5l4 2" />
-    </StrokeIcon>
-  );
-}
-
 /** Place / map pin icon. */
 export function PinIcon(props: IconProps) {
   return (
@@ -171,25 +160,6 @@ export function HomeIcon(props: IconProps) {
   );
 }
 
-/** Watchlist eye icon. */
-export function EyeIcon(props: IconProps) {
-  return (
-    <StrokeIcon {...props}>
-      <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
-      <circle cx="12" cy="12" r="3" />
-    </StrokeIcon>
-  );
-}
-
-/** Reminder bookmark icon. */
-export function BookmarkIcon(props: IconProps) {
-  return (
-    <StrokeIcon {...props} strokeWidth={2.1}>
-      <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
-    </StrokeIcon>
-  );
-}
-
 /** Six-dot drag handle grip icon. */
 export function GripIcon({ size = 16, class: className }: IconProps) {
   return (
@@ -239,5 +209,34 @@ export function StarIcon({ size = 18, class: className, filled = false }: IconPr
     >
       <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
     </svg>
+  );
+}
+
+/** Downward chevron; the collapsible boxes rotate it when open. */
+export function ChevronDownIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props} strokeWidth={2.2}>
+      <path d="m6 9 6 6 6-6" />
+    </StrokeIcon>
+  );
+}
+
+/** Crossed-out cloud: offline or sync error. */
+export function CloudOffIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <path d="M2 2l20 20" />
+      <path d="M5.8 8.6A6 6 0 0 0 7 20h10.5" />
+      <path d="M21.5 16.5A4.5 4.5 0 0 0 17.5 10h-1.3A7 7 0 0 0 9.5 5.2" />
+    </StrokeIcon>
+  );
+}
+
+/** Three quarters of a circle: the header spinner turns it. */
+export function SpinnerIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props} strokeWidth={2.6}>
+      <path d="M21 12a9 9 0 1 1-9-9" />
+    </StrokeIcon>
   );
 }

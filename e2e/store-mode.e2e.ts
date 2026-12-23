@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { reloadSynced } from "./helpers.ts";
 
 const PLACE = { lat: 45.0, lon: 9.0 };
 
@@ -22,11 +23,8 @@ async function addItem(page: Page, text: string) {
   await quickAdd.press("Enter");
 }
 
-/** Reloads once every change is on the server: a reload right after a save can cut the save off. */
-async function reloadSynced(page: Page) {
-  await expect(page.getByTestId("sync-pill")).toHaveText("Sincronizzato");
-  await page.reload();
-}
+/** The undo toast: the GPS toast is a status too, and comes back after a reload. */
+const undoToast = (page: Page) => page.getByRole("status").filter({ hasNotText: "attivata dal GPS" });
 
 const modeChips = (page: Page) => page.getByRole("group", { name: "Modalità e luoghi" });
 
@@ -47,7 +45,7 @@ test("a place added without price shows as such and puts the item in that store'
 
   await modeChips(page).getByRole("button", { name: "Store Z di prova" }).click();
   const needed = page.getByRole("region", { name: /Da comprare/ });
-  await expect(needed.getByRole("listitem").filter({ hasText: "Sale di prova" })).toContainText("+ Prezzo");
+  await expect(needed.getByRole("listitem").filter({ hasText: "Sale di prova" })).toContainText("+ prezzo");
 });
 
 test("quick price sheet shows threshold hint, live normalized preview, and validation error", async ({ page }) => {
@@ -141,12 +139,22 @@ test.describe("inside the radius", () => {
     await reloadSynced(page);
     await expect(modeChips(page).getByRole("button", { name: "Store G di prova" })).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("region", { name: /Da comprare/ })).toBeVisible();
+    // The GPS switched on its own: the header is blue, the place chip carries the GPS dot, and the toast says so.
+    await expect(page.locator(".app-header")).toHaveClass(/is-store/);
+    await expect(modeChips(page).getByRole("button", { name: "Store G di prova" }).locator(".mode-chip-gps")).toBeVisible();
+    const gpsToast = page.getByTestId("gps-switch-toast");
+    await expect(gpsToast).toContainText("Sei al Store G di prova: Modalità Negozio attivata dal GPS");
+    await gpsToast.getByRole("button", { name: "Annulla" }).click();
+    await expect(modeChips(page).getByRole("button", { name: "Casa" })).toHaveAttribute("aria-pressed", "true");
+    await expect(gpsToast).toBeHidden();
+    await expect(page.locator(".app-header")).not.toHaveClass(/is-store/);
+    await modeChips(page).getByRole("button", { name: "Store G di prova" }).click();
 
     const watch = page.getByRole("region", { name: /Da tenere d'occhio/ });
     await expect(watch.getByRole("listitem").filter({ hasText: "Olio di prova" })).toContainText("max 8,00 €");
     await expect(watch).not.toContainText("Sotto soglia");
-    await expect(watch.locator("li .item-name").filter({ hasText: /^(Aceto|Olio) di prova$/ })).toHaveText(["Aceto di prova", "Olio di prova"]);
-    await expect(watch.getByRole("listitem").filter({ hasText: "Aceto di prova" })).toContainText("+ Prezzo");
+    await expect(watch.locator("li .item-main").filter({ hasText: /^(Aceto|Olio) di prova$/ })).toHaveText(["Aceto di prova", "Olio di prova"]);
+    await expect(watch.getByRole("listitem").filter({ hasText: "Aceto di prova" })).toContainText("+ prezzo");
     const reminders = page.getByRole("region", { name: /Promemoria/ });
     await expect(reminders.getByText("Ricordo G di prova")).toBeVisible();
     await expect(reminders.getByText("Ricordo H di prova")).toBeHidden();
@@ -160,7 +168,7 @@ test.describe("inside the radius", () => {
 
     // Reorder: drag Cipolle above Arance; the toast undoes exactly that move, and a drag survives a reload.
     const needed = page.getByRole("region", { name: /Da comprare/ });
-    const names = async () => (await needed.locator("li .item-name").allTextContents()).filter((n) => ["Arance", "Burro", "Cipolle"].some((p) => n.startsWith(p)));
+    const names = async () => (await needed.locator("li .item-main").allTextContents()).filter((n) => ["Arance", "Burro", "Cipolle"].some((p) => n.startsWith(p)));
     expect(await names()).toEqual(["Arance di prova", "Burro di prova", "Cipolle di prova"]);
     await expect(needed.getByRole("button", { name: /^Sposta / })).toHaveCount(0);
     const dragAbove = async (name: string, target: string) => {
@@ -175,8 +183,8 @@ test.describe("inside the radius", () => {
     };
     await dragAbove("Cipolle di prova", "Arance di prova");
     await expect.poll(names).toEqual(["Cipolle di prova", "Arance di prova", "Burro di prova"]);
-    await expect(page.getByRole("status")).toContainText("Spostato: Cipolle di prova");
-    await page.getByRole("status").getByRole("button", { name: "Annulla" }).click();
+    await expect(undoToast(page)).toContainText("Spostato: Cipolle di prova");
+    await undoToast(page).getByRole("button", { name: "Annulla" }).click();
     await expect.poll(names).toEqual(["Arance di prova", "Burro di prova", "Cipolle di prova"]);
     await dragAbove("Cipolle di prova", "Arance di prova");
     await expect.poll(names).toEqual(["Cipolle di prova", "Arance di prova", "Burro di prova"]);
@@ -185,7 +193,7 @@ test.describe("inside the radius", () => {
     await expect.poll(names).toEqual(["Cipolle di prova", "Arance di prova", "Burro di prova"]);
 
     // ArrowDown on the focused handle of the first row moves it to second place.
-    const allNames = () => needed.locator("li .item-name").allTextContents();
+    const allNames = () => needed.locator("li .item-main").allTextContents();
     const before = await allNames();
     await needed.getByRole("button", { name: `Trascina ${before[0]}` }).focus();
     await page.keyboard.press("ArrowDown");
@@ -198,7 +206,7 @@ test.describe("inside the radius", () => {
     await watch.getByRole("checkbox", { name: "Spunta Olio di prova" }).click();
     await reminders.getByRole("checkbox", { name: "Spunta Ricordo G di prova" }).click();
     await expect(cart.locator(".cart-name")).toHaveText(["Ricordo G di prova", "Olio di prova"]);
-    await expect(page.getByRole("status")).toHaveCount(0);
+    await expect(undoToast(page)).toHaveCount(0);
     await expect(watch.getByText("Olio di prova")).toHaveCount(0);
     await expect(reminders.getByText("Ricordo G di prova")).toHaveCount(0);
     await expect.poll(names).toEqual(order);
@@ -211,17 +219,17 @@ test.describe("inside the radius", () => {
     await cart.getByRole("button", { name: "Rimetti in lista Ricordo G di prova" }).click();
     await expect(reminders.getByText("Ricordo G di prova")).toBeVisible();
     await expect(cart).toBeHidden();
-    await expect(page.getByRole("status")).toHaveCount(0);
+    await expect(undoToast(page)).toHaveCount(0);
     await expect.poll(names).toEqual(order);
 
     // A check puts the item in the shared cart; tapping it there puts it back on the list.
     await needed.getByRole("checkbox", { name: "Spunta Burro di prova" }).click();
     await expect(cart).toContainText("Nel carrello");
-    await expect(page.getByRole("status")).toHaveCount(0);
-    await expect(needed.locator("li .item-name").filter({ hasText: "Burro di prova" })).toHaveCount(0);
+    await expect(undoToast(page)).toHaveCount(0);
+    await expect(needed.locator("li .item-main").filter({ hasText: "Burro di prova" })).toHaveCount(0);
     await cart.getByRole("button", { name: "Rimetti in lista Burro di prova" }).click();
     await expect(cart).toBeHidden();
-    await expect(page.getByRole("status")).toHaveCount(0);
+    await expect(undoToast(page)).toHaveCount(0);
     await expect.poll(names).toEqual(order);
 
     // Every place filters the watchlist like Needed: Olio is linked to Store G only, Aceto to no place.
@@ -236,7 +244,7 @@ test.describe("inside the radius", () => {
 
     // On Home a check still shows its toast.
     await watch.getByRole("checkbox", { name: "Spunta Olio di prova" }).click();
-    await expect(page.getByRole("status")).toContainText("Spuntato: Olio di prova");
+    await expect(undoToast(page)).toContainText("Spuntato: Olio di prova");
   });
 
   test("quick add in Store mode adds a new item and reactivates a catalog item", async ({ page }) => {
@@ -262,7 +270,7 @@ test.describe("inside the radius", () => {
     await page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" }).fill("Panna");
     await page.getByRole("list", { name: "Risultati" }).getByRole("button", { name: /Panna di prova/ }).click();
     await expect(needed.getByRole("button", { name: "Panna di prova", exact: true })).toHaveCount(1);
-    await expect(page.getByRole("status")).toContainText("Panna di prova");
+    await expect(page.getByRole("status").filter({ hasText: "Panna di prova" })).toBeVisible();
   });
 });
 
@@ -283,7 +291,7 @@ test.describe("outside the radius", () => {
 test.describe("late detection", () => {
   test.use({ geolocation: { latitude: 47.0, longitude: 11.0 }, permissions: ["geolocation"] });
 
-  test("shows a banner instead of switching", async ({ page }) => {
+  test("offers the switch in a toast instead of switching", async ({ page }) => {
     await page.goto("/");
     await addPlace(page, "Store K di prova", 47.0, 11.0);
     await page.addInitScript(() => {
@@ -292,7 +300,7 @@ test.describe("late detection", () => {
     });
     await reloadSynced(page);
     const banner = page.getByTestId("mode-suggestion");
-    await expect(banner).toContainText("Sei da Store K di prova?", { timeout: 15_000 });
+    await expect(banner).toContainText("Sei al Store K di prova?", { timeout: 15_000 });
     await expect(modeChips(page).getByRole("button", { name: "Casa" })).toHaveAttribute("aria-pressed", "true");
     await banner.getByRole("button", { name: "Apri" }).click();
     await expect(modeChips(page).getByRole("button", { name: "Store K di prova" })).toHaveAttribute("aria-pressed", "true");

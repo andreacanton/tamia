@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { precacheVersion } from "../precache.ts";
-import { homeView, recentlyChecked } from "@tamia/domain";
+import { homeView } from "@tamia/domain";
 import { createMemoryPersistence, createMemoryServer, createStore, type Persistence, type Transport } from "../src/store/index.ts";
 
 function counter(prefix = "id") {
@@ -81,7 +81,6 @@ describe("store", () => {
     expect(store.getState().log.length).toBe(before + 1);
     await store.sync();
     expect(server.events).toHaveLength(before + 1);
-    expect(recentlyChecked(store.getState().log, 30)).toEqual([]);
   });
 
   test("undo wins even when the clock does not advance", () => {

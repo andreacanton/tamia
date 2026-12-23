@@ -1,23 +1,34 @@
 /** @jsxImportSource preact */
 import type { Place } from "@tamia/domain";
+import { useEffect, useState } from "preact/hooks";
 import type { Mode } from "../mode.ts";
 import type { SyncStatus } from "../store/index.ts";
-import { BrandMark, HistoryIcon, HomeIcon, PinIcon } from "./icons.tsx";
+import { BrandMark, CloudOffIcon, HomeIcon, PinIcon, SpinnerIcon } from "./icons.tsx";
 
-export type SyncPillTone = "ok" | "syncing" | "offline" | "error";
+/** What the header says about sync: nothing when synced with nothing pending, a cloud when offline or failed, a spinner while syncing. */
+export type SyncIndicator = "synced" | "syncing" | "offline";
 
-/** Maps store sync status and pending count to the compact header pill label and visual tone. */
-export function syncPillState(status: SyncStatus, pending: number): { label: string; tone: SyncPillTone } {
-  if (status === "syncing") return { label: "Sincronizzo…", tone: "syncing" };
-  if (pending > 0) return { label: `Offline · ${pending}`, tone: "offline" };
-  if (status === "error") return { label: "Errore sync", tone: "error" };
-  return { label: "Sincronizzato", tone: "ok" };
+export function syncIndicator(status: SyncStatus, pending: number): SyncIndicator {
+  if (status === "syncing") return "syncing";
+  return pending > 0 || status === "error" ? "offline" : "synced";
 }
 
-/** Formats the Store mode context banner text for an active place. */
-export function storeBannerText(place: Place | undefined, gpsDetected: boolean): string {
-  if (!place) return "Modalità Negozio · Ordine percorso";
-  return `Modalità Negozio · ${place.name}${gpsDetected ? " (GPS)" : ""} · Ordine percorso`;
+/** A sync shorter than this never shows the spinner, so a quick one does not flicker. */
+export const SPINNER_DELAY_MS = 400;
+
+/** Mounted only while syncing: renders nothing for the first `SPINNER_DELAY_MS`. */
+function SyncSpinner() {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setShown(true), SPINNER_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  if (!shown) return null;
+  return (
+    <span class="sync-status sync-spinner" role="img" aria-label="Sincronizzazione in corso" data-testid="sync-spinner">
+      <SpinnerIcon size={20} />
+    </span>
+  );
 }
 
 export interface AppHeaderProps {
@@ -25,68 +36,40 @@ export interface AppHeaderProps {
   places: readonly Place[];
   syncStatus: SyncStatus;
   pendingCount: number;
-  recentCount: number;
+  /** The place the GPS detected, marked on its chip. */
   detectedPlaceId: string | null;
   userName?: string | null;
-  onSync(): void;
-  onOpenHistory(): void;
   onSelectMode(mode: Mode): void;
 }
 
-/** Compact top header with brand, tappable sync pill, history badge, Luoghi link, mode chips, and Store banner. */
-export function AppHeader({
-  mode,
-  places,
-  syncStatus,
-  pendingCount,
-  recentCount,
-  detectedPlaceId,
-  userName,
-  onSync,
-  onOpenHistory,
-  onSelectMode,
-}: AppHeaderProps) {
-  const pill = syncPillState(syncStatus, pendingCount);
-  const pillTestId = pill.tone === "offline" ? "offline-indicator" : pill.tone === "error" ? "sync-error" : "sync-pill";
-  const activePlace = mode === "home" ? undefined : places.find((p) => p.id === mode.placeId);
-  const pillTitle = userName ? `${userName} · Tocca per sincronizzare` : "Tocca per sincronizzare";
+/**
+ * Top header: wordmark with the sync icon, "Luoghi" link and the chips (Casa, then the places). Blue with a
+ * gold active chip in Store mode. `data-sync` is "synced" only when the last sync is done and nothing is pending.
+ */
+export function AppHeader({ mode, places, syncStatus, pendingCount, detectedPlaceId, userName, onSelectMode }: AppHeaderProps) {
+  const sync = syncIndicator(syncStatus, pendingCount);
+  const store = mode !== "home";
 
   return (
-    <header class="app-header">
+    <header class={`app-header${store ? " is-store" : ""}`} data-sync={sync}>
       <div class="header-top">
         <div class="header-brand">
           <BrandMark />
-          <h1 class="brand-title">Tamia</h1>
-          <button
-            type="button"
-            class={`sync-pill is-${pill.tone}`}
-            data-testid={pillTestId}
-            title={pillTitle}
-            aria-label={`Stato sincronizzazione: ${pill.label}. Tocca per sincronizzare`}
-            onClick={onSync}
-          >
-            <span class="sync-dot" aria-hidden="true" />
-            <span>{pill.label}</span>
-          </button>
+          <h1 class="brand-title" title={userName ?? undefined}>
+            Tamia
+          </h1>
+          {sync === "offline" ? (
+            <span class="sync-status" role="img" aria-label="Offline" data-testid="offline-indicator">
+              <CloudOffIcon size={20} />
+            </span>
+          ) : null}
+          {sync === "syncing" ? <SyncSpinner /> : null}
         </div>
 
-        <div class="header-actions">
-          <button
-            type="button"
-            class="icon-btn"
-            aria-label="Spuntati di recente"
-            title="Spuntati di recente"
-            onClick={onOpenHistory}
-          >
-            <HistoryIcon size={18} />
-            {recentCount > 0 ? <span class="history-badge">{recentCount}</span> : null}
-          </button>
-
-          <a href="#/luoghi" class="places-btn" aria-label="Luoghi">
-            <PinIcon size={16} />
-            <span>Luoghi</span>
-          </a>
-        </div>
+        <a href="#/luoghi" class="places-btn">
+          <PinIcon size={16} />
+          <span>Luoghi</span>
+        </a>
       </div>
 
       <div class="mode-chips no-scrollbar" role="group" aria-label="Modalità e luoghi">
@@ -96,7 +79,7 @@ export function AppHeader({
           aria-pressed={mode === "home"}
           onClick={() => onSelectMode("home")}
         >
-          <HomeIcon size={14} />
+          {mode === "home" ? <HomeIcon size={14} /> : null}
           <span>Casa</span>
         </button>
 
@@ -111,24 +94,12 @@ export function AppHeader({
               aria-pressed={isActive}
               onClick={() => onSelectMode({ placeId: place.id })}
             >
-              {isGps ? <span class="mode-chip-gps gps-pulse" title="Rilevato via GPS" aria-hidden="true" /> : null}
+              {isGps ? <span class="mode-chip-gps" title="Rilevato via GPS" aria-hidden="true" /> : null}
               <span>{place.name}</span>
             </button>
           );
         })}
       </div>
-
-      {mode !== "home" ? (
-        <div class="store-banner" data-testid="store-context-banner">
-          <div class="store-banner-info">
-            <span class="store-banner-dot" aria-hidden="true" />
-            <span class="store-banner-text">{storeBannerText(activePlace, detectedPlaceId === mode.placeId)}</span>
-          </div>
-          <button type="button" class="store-banner-back" onClick={() => onSelectMode("home")}>
-            Torna a Casa
-          </button>
-        </div>
-      ) : null}
     </header>
   );
 }

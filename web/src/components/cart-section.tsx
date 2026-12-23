@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
 import type { CartRow } from "@tamia/domain";
 import { formatUnitPrice } from "../format.ts";
-import { CartIcon, CheckIcon } from "./icons.tsx";
+import { CartIcon, CheckIcon, ChevronDownIcon } from "./icons.tsx";
 
 /**
  * "Nel carrello" in Store mode: what has been checked at this place during the current visit, by anyone.
@@ -16,9 +16,7 @@ export function CartSection({ rows, onPutBack }: { rows: CartRow[]; onPutBack(ro
           <CartIcon size={18} />
           Nel carrello <span class="cart-count">{rows.length}</span>
         </span>
-        <span class="cart-chevron" aria-hidden="true">
-          ▾
-        </span>
+        <ChevronDownIcon size={18} class="cart-chevron" />
       </summary>
       <ul class="cart-list">
         {rows.map((row) => (

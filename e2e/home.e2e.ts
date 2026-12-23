@@ -205,14 +205,15 @@ test.describe("reminders order", () => {
     const modeChips = page.getByRole("group", { name: "Modalità e luoghi" });
     await modeChips.getByRole("button", { name: "Casa" }).click();
 
+    // Seeded through the API with a position: the editor sets one only from the map or the device.
+    const placeId = crypto.randomUUID();
+    const field = (f: string, value: unknown) => ({ id: crypto.randomUUID(), entity: "place", entityId: placeId, field: f, value, at: Date.now(), clientId: "e2e-seed" });
+    const seeded = await page.request.post("/api/events", {
+      data: { events: [field("name", "Store R di prova"), field("position", { lat: 40, lon: 5 }), field("radius", 150), field("favorite", false)] },
+    });
+    expect(seeded.ok()).toBe(true);
     await page.getByRole("link", { name: "Luoghi" }).click();
-    await page.getByRole("button", { name: "Aggiungi luogo" }).click();
-    const place = page.getByRole("dialog", { name: "Nuovo luogo" });
-    await place.getByLabel("Nome").fill("Store R di prova");
-    await place.getByLabel("Latitudine").fill("40");
-    await place.getByLabel("Longitudine").fill("5");
-    await place.getByLabel("Raggio di rilevamento").fill("150");
-    await place.getByRole("button", { name: "Salva" }).click();
+    await expect(page.getByRole("button", { name: "Store R di prova" })).toBeVisible();
     await page.getByRole("link", { name: "Torna a Casa" }).click();
 
     const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" });

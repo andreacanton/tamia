@@ -5,7 +5,7 @@ import { CartIcon, CheckIcon } from "./icons.tsx";
 
 /**
  * "Nel carrello" in Store mode: what has been checked at this place during the current visit, by anyone.
- * Tapping a row puts the item back on the list. Hidden while the cart is empty.
+ * Tapping a row puts the item back in the section it came from. Hidden while the cart is empty.
  */
 export function CartSection({ rows, onPutBack }: { rows: CartRow[]; onPutBack(row: CartRow): void }) {
   if (rows.length === 0) return null;

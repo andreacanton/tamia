@@ -1500,6 +1500,101 @@ describe("shared cart", () => {
     expect(s.cart(s.a, T0 + 5)).toEqual(["Burro"]);
   });
 
+  test("a watchlist item goes into the cart, stays watched, and put back it is as it was, also after an earlier purchase here", () => {
+    const s = setup(["Arance", "Olio"]);
+    const olio = s.id("Olio");
+    s.step({ type: "setState", itemId: olio, state: "watchlist" }, T0 - 30 * HOUR);
+    s.step({ type: "editItem", itemId: olio, fields: { quantity: "2" } }, T0 - 30 * HOUR + 1);
+    s.step({ type: "moveHome", itemId: s.id("Arance"), to: 0 }, T0 - 30 * HOUR + 2);
+    // First ever check: nothing before it.
+    s.check("Olio", s.a, T0 - 24 * HOUR);
+    expect(s.cart(s.a, T0 - 24 * HOUR + 1)).toEqual(["Olio"]);
+    expect(s.cart(s.b, T0 - 24 * HOUR + 1)).toEqual([]);
+    const before = s.state.items.get(olio)!;
+    const weight = s.state.routes.get(routeKey(olio, s.a));
+    expect(before).toMatchObject({ state: "watchlist", quantity: "2", boughtAt: T0 - 24 * HOUR, checkPlace: s.a, placeId: null });
+    expect(weight).toBe(0);
+
+    s.check("Arance", s.a, T0);
+    const events = s.check("Olio", s.a, T0 + 1);
+    expect(events.map((e) => `${e.entity}.${e.field}`).sort()).toEqual(["item.boughtAt", "item.checkPlace", "route.weight"]);
+    expect(s.state.routes.get(routeKey(olio, s.a))).toBeCloseTo(0.3);
+    expect(s.cart(s.a, T0 + 2)).toEqual(["Olio", "Arance"]);
+    const row = cartView(s.state, s.log, s.a, T0 + 2)[0]!;
+    expect(row.events).toEqual(events);
+    // The undo writes back an older purchase and the same place: that is not a check.
+    s.step({ type: "undo", events: row.events }, T0 + 3, "phone-b");
+    expect(s.state.items.get(olio)).toEqual(before);
+    expect(s.state.routes.get(routeKey(olio, s.a))).toBe(weight!);
+    expect(s.cart(s.a, T0 + 4)).toEqual(["Arance"]);
+    expect(s.cart(s.a, T0 + VISIT_GAP_MS + 2)).toEqual([]);
+  });
+
+  test("a first check of a watchlist item put back leaves no purchase, place or route weight", () => {
+    const s = setup(["Olio"]);
+    s.step({ type: "setState", itemId: s.id("Olio"), state: "watchlist" }, T0 - 1);
+    s.step({ type: "undo", events: s.check("Olio", s.a, T0) }, T0 + 1);
+    expect(s.state.items.get(s.id("Olio"))).toMatchObject({ state: "watchlist", boughtAt: null, checkPlace: null });
+    expect(s.state.routes.size).toBe(0);
+    expect(s.cart(s.a, T0 + 2)).toEqual([]);
+  });
+
+  test("a reminder of another place goes into the cart and is put back with its quantity, place and Home order", () => {
+    const s = setup(["Cambiare pile", "Ritirare pacco"]);
+    for (const name of ["Cambiare pile", "Ritirare pacco"]) s.step({ type: "setState", itemId: s.id(name), state: "reminder" }, T0 - 5);
+    const pacco = s.id("Ritirare pacco");
+    s.step({ type: "editItem", itemId: pacco, fields: { quantity: "1", placeId: s.b } }, T0 - 4);
+    s.step({ type: "moveHome", itemId: pacco, to: 0 }, T0 - 3);
+    const before = s.state.items.get(pacco)!;
+    expect(before.homeOrder).not.toBeNull();
+    s.check("Ritirare pacco", s.a, T0);
+    expect(s.state.items.get(pacco)).toMatchObject({ state: "catalog", quantity: null, placeId: s.b, checkPlace: s.a });
+    expect(s.cart(s.a, T0 + 1)).toEqual(["Ritirare pacco"]);
+    s.step({ type: "undo", events: cartView(s.state, s.log, s.a, T0 + 1)[0]!.events }, T0 + 2);
+    expect(s.state.items.get(pacco)).toEqual(before);
+    expect(homeView(s.state).reminders.map((r) => r.item.name)).toEqual(["Ritirare pacco", "Cambiare pile"]);
+    expect(storeView(s.state, s.b).reminders.map((r) => r.item.name)).toEqual(["Ritirare pacco"]);
+    expect(s.state.routes.size).toBe(0);
+    expect(s.cart(s.a, T0 + 3)).toEqual([]);
+  });
+
+  test("two devices share watchlist, reminder and needed checks, which teach one route used when the items are needed", () => {
+    const s = setup(["Arance", "Olio", "Pile"]);
+    s.step({ type: "setState", itemId: s.id("Olio"), state: "watchlist" }, T0 - 2);
+    s.step({ type: "setState", itemId: s.id("Pile"), state: "reminder" }, T0 - 1);
+    s.check("Pile", s.a, T0, "phone-a");
+    s.check("Olio", s.a, T0 + 1, "phone-b");
+    s.check("Arance", s.a, T0 + 2, "phone-a");
+    expect(s.cart(s.a, T0 + 3)).toEqual(["Arance", "Olio", "Pile"]);
+    expect(cartView(s.state, [...s.log].reverse(), s.a, T0 + 3).map((r) => r.item.name)).toEqual(["Arance", "Olio", "Pile"]);
+    for (const name of ["Arance", "Olio", "Pile"]) s.step({ type: "setState", itemId: s.id(name), state: "needed" }, T0 + 4);
+    expect(s.cart(s.a, T0 + 5)).toEqual([]);
+    expect(storeView(s.state, s.a).needed.map((r) => r.item.name)).toEqual(["Pile", "Olio", "Arance"]);
+  });
+
+  test("two devices checking the same watchlist item make one cart row, the later check", () => {
+    const s = setup(["Olio"]);
+    s.step({ type: "setState", itemId: s.id("Olio"), state: "watchlist" }, T0 - 1);
+    const intent: Intent = { type: "checkAt", itemId: s.id("Olio"), placeId: s.a, index: 0 };
+    const one = plan(s.state, intent, ctxAt(T0, "phone-a"));
+    const two = plan(s.state, intent, ctxAt(T0 + 1, "phone-b"));
+    const log = [...s.log, ...two, ...one];
+    const rows = cartView(project(log), log, s.a, T0 + 2);
+    expect(rows.map((r) => r.checkedAt)).toEqual([T0 + 1]);
+    const back = plan(project(log), { type: "undo", events: rows[0]!.events }, ctxAt(T0 + 3));
+    expect(cartView(project([...log, ...back]), [...log, ...back], s.a, T0 + 4)).toEqual([]);
+  });
+
+  test("a plain check of a watchlist item or a reminder (Home, or an older phone) stays valid and out of the cart", () => {
+    const s = setup(["Olio", "Pile"]);
+    s.step({ type: "setState", itemId: s.id("Olio"), state: "watchlist" }, T0 - 2);
+    s.step({ type: "setState", itemId: s.id("Pile"), state: "reminder" }, T0 - 1);
+    for (const name of ["Olio", "Pile"]) s.step({ type: "check", itemId: s.id(name) }, T0);
+    expect(s.cart(s.a, T0 + 1)).toEqual([]);
+    expect(s.state.routes.size).toBe(0);
+    expect(recentlyChecked(s.log, 10)).toHaveLength(2);
+  });
+
   test("a check without checkPlace (an older phone) never shows in a cart", () => {
     const s = setup(["Arance"]);
     const events = plan(s.state, { type: "checkAt", itemId: s.id("Arance"), placeId: s.a, index: 0 }, ctxAt(T0));

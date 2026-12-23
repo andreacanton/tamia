@@ -115,7 +115,7 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 3. **Checking a done reminder** moves it to catalog and clears its quantity.
 4. **Moving any item to catalog clears its quantity.** The reset is recorded as an event carrying the previous value, so the quantity does not carry over to future trips while remaining recoverable.
 5. **Undo** is a new event that restores the previous value of each changed field, timestamped now — so undoing a check or catalog move restores the quantity along with the state, and undoing adding a new item returns it to catalog and clears its quantity. It syncs like any edit and never rewrites history.
-6. **Each person undoes their own last action** with a short-lived "Undo" toast. Older actions are recovered from "recently checked".
+6. **Each person undoes their own last action** with a short-lived "Undo" toast. A check in Store mode shows no toast: the item goes into the cart, and a tap there puts it back (see "Shared cart"). Older actions are recovered from "recently checked".
 
 ### Places
 
@@ -224,16 +224,16 @@ GPS is read only on open: find the nearest place within its radius and open Stor
 1. Each check in Store mode records its index in the visit: the size of the place's cart (see "Shared cart") before the check. Checks by every person at the place count, and putting an item back takes its check out.
 2. The item's weight at that place is updated with an exponential moving average, so recent trips count more than old ones.
 3. Manual reorder in Store mode is a drag of the row by its handle (or the arrow keys on the handle) and is one `move` intent that takes the target position in the list: it overrides the learned weight by setting it strictly between its new neighbours, and gives weights to a few neighbours too only when they are tied or unweighted.
-4. Only checks of needed ("Da comprare") items teach the route; watchlist and reminder checks do not.
+4. Every Store mode check teaches the route, also of a watchlist item or a reminder: if the item is needed later, it is already in its place on the route.
 
 *Why learn it:* nobody wants to maintain the route by hand, and stores get rearranged.
 
 ### Shared cart
 
-1. **A Store mode check records its place**: `checkAt` writes the item's `checkPlace` together with the state and the route weight, in one batch. A check made elsewhere (Home, watchlist, reminders, "recently checked") writes no place.
-2. **"In cart" at a place** ("Nel carrello", under "Da comprare") lists the items whose winning check is a Store mode check at that place, still checked, made during the current visit. A visit is the run of Store mode checks made there, put back ones included, with no gap over two hours; it ends two hours after its last check. Putting back a check in the middle of a visit therefore does not split it.
+1. **A Store mode check records its place**: `checkAt` writes the item's `checkPlace` together with the state (the purchase, for a watchlist item) and the route weight, in one batch, for needed items, watchlist items and reminders alike. A check made on Home writes no place.
+2. **"In cart" at a place** ("Nel carrello", under "Da comprare") lists the items whose winning check is a Store mode check at that place, still checked, made during the current visit. A watchlist item is still watched after a check, but Store mode at that place shows it only in the cart until the visit ends. A visit is the run of Store mode checks made there, put back ones included, with no gap over two hours; it ends two hours after its last check. Putting back a check in the middle of a visit therefore does not split it.
 3. **Everyone at the place sees the same cart**, because it is a view of the shared log (`cartView`), not a counter on one phone.
-4. **Tap to put back** undoes that check: state, quantity, route weight and `checkPlace` return to their previous values, so the item is back in the list and no longer teaches the route.
+4. **Tap to put back** undoes that check: state, quantity, last bought, route weight and `checkPlace` return to their previous values, so the item is back in its own section (needed, watchlist or reminders) and no longer teaches the route.
 5. **Clocks**: visits are measured on the checks' device times against this phone's clock, so a device whose clock runs more than two hours ahead can hide the other phones' checks until the clocks agree again.
 6. **Known limitation**: undoing ("Annulla") an accidental re-add of an item that was in the cart checks it again, but by the undo, not by a Store mode check, so it does not come back into the cart; it shows in "recently checked" as usual.
 

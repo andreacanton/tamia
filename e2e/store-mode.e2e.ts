@@ -190,18 +190,35 @@ test.describe("inside the radius", () => {
     await expect(needed.getByRole("button", { name: `Trascina ${before[0]}` })).toBeFocused();
     const order = await names();
 
-    // Checking a watchlist item gives a check toast and leaves the order alone.
-    await watch.getByRole("listitem").filter({ hasText: "Olio di prova" }).getByRole("checkbox").click();
-    await expect(page.getByRole("status")).toContainText("Spuntato: Olio di prova");
+    // Watchlist items and reminders go into the cart too, with no toast, also after a reload.
+    const cart = needed.locator("details.cart-box");
+    await watch.getByRole("checkbox", { name: "Spunta Olio di prova" }).click();
+    await reminders.getByRole("checkbox", { name: "Spunta Ricordo G di prova" }).click();
+    await expect(cart.locator(".cart-name")).toHaveText(["Ricordo G di prova", "Olio di prova"]);
+    await expect(page.getByRole("status")).toHaveCount(0);
+    await expect(watch.getByText("Olio di prova")).toHaveCount(0);
+    await expect(reminders.getByText("Ricordo G di prova")).toHaveCount(0);
+    await expect.poll(names).toEqual(order);
+    await reloadSynced(page);
+    await expect(cart.locator(".cart-name")).toHaveText(["Ricordo G di prova", "Olio di prova"]);
+
+    // Put back, each returns to its own section, with no toast.
+    await cart.getByRole("button", { name: "Rimetti in lista Olio di prova" }).click();
+    await expect(watch.getByText("Olio di prova")).toBeVisible();
+    await cart.getByRole("button", { name: "Rimetti in lista Ricordo G di prova" }).click();
+    await expect(reminders.getByText("Ricordo G di prova")).toBeVisible();
+    await expect(cart).toBeHidden();
+    await expect(page.getByRole("status")).toHaveCount(0);
     await expect.poll(names).toEqual(order);
 
     // A check puts the item in the shared cart; tapping it there puts it back on the list.
     await needed.getByRole("checkbox", { name: "Spunta Burro di prova" }).click();
-    const cart = needed.locator("details.cart-box");
     await expect(cart).toContainText("Nel carrello");
+    await expect(page.getByRole("status")).toHaveCount(0);
     await expect(needed.locator("li .item-name").filter({ hasText: "Burro di prova" })).toHaveCount(0);
     await cart.getByRole("button", { name: "Rimetti in lista Burro di prova" }).click();
     await expect(cart).toBeHidden();
+    await expect(page.getByRole("status")).toHaveCount(0);
     await expect.poll(names).toEqual(order);
 
     // Every place filters the watchlist like Needed: Olio is linked to Store G only, Aceto to no place.
@@ -213,6 +230,10 @@ test.describe("inside the radius", () => {
     // The switch can go back to Home by hand.
     await modeChips(page).getByRole("button", { name: "Casa" }).click();
     await expect(page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" })).toBeVisible();
+
+    // On Home a check still shows its toast.
+    await watch.getByRole("checkbox", { name: "Spunta Olio di prova" }).click();
+    await expect(page.getByRole("status")).toContainText("Spuntato: Olio di prova");
   });
 
   test("quick add in Store mode adds a new item and reactivates a catalog item", async ({ page }) => {

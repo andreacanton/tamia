@@ -11,6 +11,7 @@
 # What counts as "up to date" is the image ID recorded in $DATA_DIR/.update-applied
 # after the last healthy update matching both the pulled image and the running
 # container, so a run that failed halfway is retried on the next one.
+# After a healthy update the images it replaced are removed (see remove_replaced_images).
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -29,6 +30,24 @@ if [[ -z "${TAMIA_IMAGE:-}" && -f .env ]]; then
   TAMIA_IMAGE="$(sed -n 's/^TAMIA_IMAGE=//p' .env | tail -n 1)"
 fi
 image="${TAMIA_IMAGE:-ghcr.io/andreacanton/tamia:latest}"
+
+# Each pull moves the tag to the new image and leaves the old one untagged. Remove the
+# untagged images built from the same repository as the deployed one, told by the source
+# label CI adds: other projects' images and tagged ones (a pinned sha-...) are not touched.
+# GHCR still has them for a rollback. No --force: Docker refuses to remove an image in use.
+remove_replaced_images() {
+  local deployed="$1" label="org.opencontainers.image.source" source ids id removed=0 failed=0
+  source="$(docker image inspect --format "{{index .Config.Labels \"$label\"}}" "$deployed")" || return 1
+  # A locally built image has no label: there is no safe way to tell its old versions.
+  [[ -n "$source" && "$source" != "<no value>" ]] || return 0
+  ids="$(docker image ls --quiet --no-trunc --filter dangling=true --filter "label=$label=$source")" || return 1
+  for id in $ids; do
+    [[ "$id" == "$deployed" ]] && continue
+    if docker image rm "$id" >/dev/null; then removed=$((removed + 1)); else failed=1; fi
+  done
+  if ((removed > 0)); then echo "removed $removed replaced image(s)"; fi
+  return "$failed"
+}
 
 applied_file="$DATA_DIR/.update-applied"
 docker compose pull --quiet >/dev/null
@@ -57,6 +76,8 @@ for ((i = 1; i <= HEALTH_TRIES; i++)); do
     mkdir -p "$DATA_DIR"
     echo "$image_id" > "$applied_file"
     echo "update done: container healthy (image $image_id)"
+    # Best effort: the update is already done, so a failed cleanup does not fail the run.
+    remove_replaced_images "$image_id" || echo "warning: could not remove every replaced image" >&2
     exit 0
   fi
   ((i < HEALTH_TRIES)) && sleep 5

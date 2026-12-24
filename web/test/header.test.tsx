@@ -19,7 +19,7 @@ describe("AppHeader", () => {
     { id: "p1", name: "Bottega Alfa", radius: 100, position: null, favorite: false },
     { id: "p2", name: "Mercato Beta", radius: 150, position: null, favorite: false },
   ];
-  const base = { places, syncStatus: "idle" as const, pendingCount: 0, logoDrawing: false, onLogoCycle: () => {}, detectedPlaceId: null, onSelectMode: () => {} };
+  const base = { places, syncStatus: "idle" as const, pendingCount: 0, logoDrawing: false as const, onLogoCycle: () => {}, detectedPlaceId: null, onSelectMode: () => {} };
 
   test("renders wordmark, Luoghi link and chips, with no sync, history or banner controls", () => {
     let selectedMode: unknown = null;
@@ -79,7 +79,7 @@ describe("AppHeader", () => {
     expect(collectNodes(still).some((n) => n.props.role === "img")).toBe(false);
 
     let cycles = 0;
-    const nodes = collectNodes(AppHeader({ ...syncing, logoDrawing: true, onLogoCycle: () => cycles++ }));
+    const nodes = collectNodes(AppHeader({ ...syncing, logoDrawing: "sync" as const, onLogoCycle: () => cycles++ }));
     const logo = nodes.find((n) => n.props.role === "img");
     expect(logo?.props["aria-label"]).toBe("Sincronizzazione in corso");
     expect(logo?.props.class).toContain("is-drawing");

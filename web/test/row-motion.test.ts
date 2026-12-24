@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { motionPlan } from "../src/components/list-motion.ts";
 import { swipeAction } from "../src/components/row-swipe.ts";
+import { ARM_PX, pullDistance } from "../src/use-pull-refresh.ts";
 
 describe("swipeAction", () => {
   test("right checks from 30% of the width, left archives from 40%", () => {
@@ -37,4 +38,12 @@ describe("motionPlan", () => {
     const rows = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`item:${i}`, i * 70]));
     expect(motionPlan(at({}), at(rows))).toBeNull();
   });
+});
+
+test("a pull follows the finger less and less, never upwards, and arms after about a sixth of a phone", () => {
+  expect(pullDistance(-30)).toBe(0);
+  expect(pullDistance(60)).toBeLessThan(ARM_PX);
+  expect(pullDistance(130)).toBeGreaterThan(ARM_PX);
+  expect(pullDistance(300) - pullDistance(200)).toBeLessThan(pullDistance(200) - pullDistance(100));
+  expect(pullDistance(5000)).toBeLessThanOrEqual(90);
 });

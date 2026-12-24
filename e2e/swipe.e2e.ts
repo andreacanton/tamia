@@ -2,9 +2,12 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 test.use({ viewport: { width: 390, height: 844 }, contextOptions: { reducedMotion: "no-preference" } });
 
+/** Clear of the header, the toast and the bottom bar, which cover the rows at the edges of a long list. */
+const centre = (row: Locator) => row.evaluate((el) => el.scrollIntoView({ block: "center" }));
+
 /** Swipes a row by `dx` px, slowly enough not to be a flick. */
 async function swipe(page: Page, row: Locator, dx: number) {
-  await row.scrollIntoViewIfNeeded();
+  await centre(row);
   const box = (await row.boundingBox())!;
   const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;
@@ -77,11 +80,10 @@ test("with a finger: sideways swipes the row, up and down scrolls the page", asy
     await expect(row(n)).toBeVisible();
   }
   await quickAdd.blur();
-  await page.evaluate(() => scrollTo(0, 0));
 
   const cdp = await context.newCDPSession(page);
   const drag = async (target: Locator, dx: number, dy: number) => {
-    await target.scrollIntoViewIfNeeded();
+    await centre(target);
     await page.waitForTimeout(400);
     const box = (await target.boundingBox())!;
     const x = box.x + box.width / 2;
@@ -93,8 +95,10 @@ test("with a finger: sideways swipes the row, up and down scrolls the page", asy
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   };
 
+  await centre(row("beta"));
+  const before = await page.evaluate(() => scrollY);
   await drag(row("beta"), 0, -120);
-  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(20);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(before + 20);
   await expect(row("beta")).toBeVisible();
 
   await drag(row("beta"), 200, 0);

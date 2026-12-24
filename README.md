@@ -80,11 +80,13 @@ Useful commands:
 
 ```bash
 bun test               # unit tests (domain, server, web)
-bun run typecheck      # TypeScript check across all workspaces and e2e
+bun run typecheck      # bun check across all workspaces and e2e
 bun run build          # build the PWA into web/dist
 bun run start          # run the server (serves web/dist if built)
 bun run test:e2e       # Playwright end-to-end tests (builds web, temp DB, free port)
 ```
+
+Type checking uses `bun check`, built into Bun, so `typescript` is not a dependency. *Why:* it reports the same errors as `tsc` with one dependency less. It has no language server: editors keep using their own TypeScript.
 
 ## Conceptual model
 

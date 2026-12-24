@@ -13,13 +13,12 @@
     "db:migrate": "bun server/src/db/migrate.ts",
     "import": "bun server/src/import/index.ts",
     "test": "bun test",
-    "typecheck": "tsc -p domain --noEmit && tsc -p server --noEmit && tsc -p web --noEmit && tsc -p e2e --noEmit",
+    "typecheck": "bun check -p domain && bun check -p server && bun check -p web && bun check -p e2e",
     "build": "bun run --cwd web build",
     "test:e2e": "bun e2e/run.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",
-    "@types/bun": "1.5.0",
-    "typescript": "7.0.2"
+    "@types/bun": "1.5.0"
   }
 }

@@ -61,7 +61,7 @@ export class DomainState {
       return out;
     };
     this.items = build(groups.item, (id, f) =>
-      typeof f.name === "string"
+      typeof f.name === "string" && f.deleted !== true
         ? {
             id,
             name: f.name,

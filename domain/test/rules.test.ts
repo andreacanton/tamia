@@ -1554,3 +1554,48 @@ describe("shared cart", () => {
     expect(cartView(applyEvents(s.state, old), [...s.log, ...old], s.a, T0)).toEqual([]);
   });
 });
+
+describe("deleteItem", () => {
+  const base = seed({ type: "add", text: "Aceto" }, { type: "addPlace", name: "Store A" });
+  const id = itemId(base, "Aceto");
+  const price: Intent = { type: "setPrice", itemId: id, placeId: placeId(base, "Store A"), amountCents: 250, quantity: 1, quantityUnit: "piece", observedOn: "2026-12-24" };
+  const priced = run(base, price, 100).state;
+
+  test("hides the item from every view and the search, with one valid event", () => {
+    const { state, events } = run(priced, { type: "deleteItem", itemId: id }, 200);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ entity: "item", entityId: id, field: "deleted", value: true });
+    expect("event" in validateEvent(events[0])).toBe(true);
+    expect(validateEvent({ ...events[0], value: "yes" })).toHaveProperty("error");
+    expect(state.items.has(id)).toBe(false);
+    expect(homeView(state).needed).toEqual([]);
+    expect(search(state, "aceto")).toEqual([]);
+    expect(() => plan(state, { type: "check", itemId: id }, ctxAt(300))).toThrow(DomainError);
+  });
+
+  test("leaves the cart", () => {
+    const store = placeId(priced, "Store A");
+    const check = run(priced, { type: "checkAt", itemId: id, placeId: store, index: 0 }, 200);
+    expect(cartView(check.state, check.events, store, 300)).toHaveLength(1);
+    const gone = run(check.state, { type: "deleteItem", itemId: id }, 250);
+    expect(cartView(gone.state, [...check.events, ...gone.events], store, 300)).toEqual([]);
+  });
+
+  test("undo brings it back as it was, also after a second delete", () => {
+    let state = priced;
+    for (const at of [200, 400]) {
+      const gone = run(state, { type: "deleteItem", itemId: id }, at);
+      state = run(gone.state, { type: "undo", events: gone.events }, at + 100).state;
+      expect(homeView(state)).toEqual(homeView(priced));
+    }
+  });
+
+  test("a later change from another phone does not revive it, and the same name starts a new item", () => {
+    const gone = run(priced, { type: "deleteItem", itemId: id }, 200).state;
+    const late = plan(priced, { type: "editItem", itemId: id, fields: { note: "rosso" } }, ctxAt(300, "phone-b"));
+    expect(applyEvents(gone, late).items.has(id)).toBe(false);
+    const again = run(gone, { type: "add", text: "Aceto" }, 400).state;
+    expect(itemId(again, "Aceto")).not.toBe(id);
+    expect(homeView(again).needed[0]?.price).toBeNull();
+  });
+});

@@ -19,7 +19,7 @@ A two-state list causes mistakes: if one person leaves "buy only if cheap" items
 
 ## Goals
 
-1. **Never lose an item**: checking changes a state, it never deletes.
+1. **Never lose an item**: checking changes a state, it never deletes. Only "Elimina" in the item sheet does (see "Item sheet").
 2. **No ambiguity in the store**: the person shopping knows what to buy, based on where they are.
 3. **Prices at hand**: the latest unit price per item and store, entered in front of the price tag.
 4. **Real time, offline-first**: one person can add items while another is already in the store, and a weak signal does not block anyone.
@@ -119,9 +119,10 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 
 ### Item sheet
 
-1. **One Save for everything.** State, quantity, name, note, unit, threshold, prices, linked places and the preferred place are a draft until "Salva", which writes them as one batch with one toast, "Modificato: <name>", whose "Annulla" undoes all of it. "Annulla", the close button and the backdrop discard the draft. A save with no changes writes nothing.
+1. **One Save for everything.** State, quantity, name, note, unit, threshold, prices, linked places and the preferred place are a draft until "Salva", which writes them as one batch with one toast, "Modificato: <name>", whose "Annulla" undoes all of it. The close button and the backdrop discard the draft. A save with no changes writes nothing.
 2. **Only what the user changed is written** (`saveItem` in `domain`), compared with the state when the sheet opened, so a change made meanwhile on another phone to another field is kept. The save is validated first and is all or nothing.
 3. **Changing the unit clears the prices in the old unit**, after a confirmation; prices entered in the new unit in the same draft are kept.
+4. **"Elimina" removes an item for good**, from every section, the cart and the catalog search. It takes two taps: the first turns the button into "Confermi?" for four seconds. *Why:* mistyped or one-off items otherwise stay in the search forever, and archiving does not help there. It writes one `item.deleted` event: the log keeps the history, so "Annulla" in the toast brings the item back with its prices. Changes made to it meanwhile on another phone do not revive it, and adding the same name again starts a new item. A phone still on an older version keeps showing the item until the app updates.
 
 ### Places
 

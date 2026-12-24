@@ -1,5 +1,6 @@
 /** @jsxImportSource preact */
 import {
+  DomainError,
   ITEM_STATES,
   MAX_TEXT,
   compareByName,
@@ -10,7 +11,7 @@ import {
   type Unit,
 } from "@tamia/domain";
 import type { ComponentChildren } from "preact";
-import { useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
 import { ChevronLeftIcon, CloseIcon, PlusIcon, StarIcon } from "../components/icons.tsx";
 import { PriceFields, PriceFormError, usePriceForm, type PriceFormState } from "../components/price-form.tsx";
 import { formatAgo, formatDay, formatUnitPrice, inputToCents, localDay, stepQuantity, unitLabel } from "../format.ts";
@@ -45,19 +46,32 @@ interface ItemSheetProps {
   onClose(): void;
   /** Called after a save that changed something, with the saved name and the whole batch, so Home/Store can offer the undo. */
   onSaved(name: string, events: DomainEvent[]): void;
+  /** Called after the item was deleted, for the same undo. */
+  onDeleted(name: string, events: DomainEvent[]): void;
 }
+
+/** How long "Elimina" waits for the second tap. */
+const CONFIRM_MS = 4000;
 
 /** The open price editor: a linked place, or NEW_PLACE for "Collega un luogo". */
 const NEW_PLACE = "+new";
 
 /** Item sheet: state and quantity on top, then the details and the places. Everything is a draft until "Salva". */
-export function ItemSheet({ store, item, onClose, onSaved }: ItemSheetProps) {
+export function ItemSheet({ store, item, onClose, onSaved, onDeleted }: ItemSheetProps) {
   const { domain } = useStore(store);
   const places = useMemo(() => [...domain.places.values()].sort(compareByName), [domain]);
   const { draft, opened, unit, rows, set, link, price, unlink, star } = useItemDraft(store, item);
 
   const [tab, setTab] = useState<"details" | "places">("details");
   const [error, setError] = useState<string | null>(null);
+
+  /** "Elimina" was tapped once: the next tap deletes. */
+  const [confirming, setConfirming] = useState(false);
+  useEffect(() => {
+    if (!confirming) return;
+    const timer = setTimeout(() => setConfirming(false), CONFIRM_MS);
+    return () => clearTimeout(timer);
+  }, [confirming]);
 
   const form = usePriceForm(unit);
   const [open, setOpen] = useState<string | null>(null);
@@ -123,6 +137,17 @@ export function ItemSheet({ store, item, onClose, onSaved }: ItemSheetProps) {
     }
     if (res.events.length > 0) onSaved(store.getState().domain.items.get(opened.id)?.name ?? opened.name, res.events);
     onClose();
+  }
+
+  function handleDelete() {
+    if (!confirming) return setConfirming(true);
+    try {
+      onDeleted(item.name, store.dispatch({ type: "deleteItem", itemId: item.id }));
+      onClose();
+    } catch (err) {
+      setConfirming(false);
+      setError(err instanceof DomainError ? err.message : "Operazione non riuscita.");
+    }
   }
 
   const thresholdCents = inputToCents(draft.threshold);
@@ -225,8 +250,8 @@ export function ItemSheet({ store, item, onClose, onSaved }: ItemSheetProps) {
             </p>
           ) : null}
           <div class="sheet-footer">
-            <button type="button" class="btn-secondary btn-flex" onClick={onClose}>
-              Annulla
+            <button type="button" class={`btn-danger-outline btn-flex${confirming ? " is-confirming" : ""}`} onClick={handleDelete}>
+              {confirming ? "Confermi?" : "Elimina"}
             </button>
             <button type="submit" class="btn-primary item-save-btn">
               Salva

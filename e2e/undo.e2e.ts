@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { waitSynced } from "./helpers.ts";
+import { reloadSynced, waitSynced } from "./helpers.ts";
 
 async function add(page: Page, text: string) {
   const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" });
@@ -66,13 +66,13 @@ const eventCount = async (page: Page) => {
   return seq;
 };
 
-test("item sheet: Annulla, the close button and the backdrop discard the draft", async ({ page }) => {
+test("item sheet: the close button and the backdrop discard the draft", async ({ page }) => {
   await page.goto("/");
   await addPlace(page, "Negozio bozza");
   await add(page, "Olio bozza");
   await waitSynced(page);
   const before = await eventCount(page);
-  for (const close of ["Annulla", "Chiudi", "backdrop"]) {
+  for (const close of ["Chiudi", "backdrop"]) {
     const { sheet, form } = await draftEverything(page, "Olio bozza", "Negozio bozza");
     await form.getByRole("button", { name: "Collega", exact: true }).click();
     await expect(sheet.getByRole("tab", { name: /Luoghi/ })).toContainText("1");
@@ -89,6 +89,43 @@ test("item sheet: Annulla, the close button and the backdrop discard the draft",
   await expect(page.getByRole("status")).toHaveCount(0);
   await waitSynced(page);
   expect(await eventCount(page)).toBe(before);
+});
+
+test("item sheet: Elimina asks for a second tap, removes the item everywhere and can be undone", async ({ page }) => {
+  await page.goto("/");
+  await add(page, "Aceto da eliminare");
+  const open = async () => {
+    await needed(page).getByRole("button", { name: "Aceto da eliminare", exact: true }).click();
+    return page.getByRole("dialog");
+  };
+  let sheet = await open();
+  await sheet.getByRole("button", { name: "Elimina", exact: true }).click();
+  await expect(sheet.getByRole("button", { name: "Confermi?" })).toBeVisible();
+  // Without the second tap it goes back, and nothing is deleted.
+  await expect(sheet.getByRole("button", { name: "Elimina", exact: true })).toBeVisible({ timeout: 6000 });
+  await sheet.getByRole("button", { name: "Chiudi", exact: true }).click();
+
+  sheet = await open();
+  await sheet.getByRole("button", { name: "Elimina", exact: true }).click();
+  await sheet.getByRole("button", { name: "Confermi?" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(needed(page).getByText("Aceto da eliminare")).toHaveCount(0);
+  const toast = page.getByRole("status");
+  await expect(toast).toContainText("Eliminato: Aceto da eliminare");
+  await toast.getByRole("button", { name: "Annulla" }).click();
+  await expect(needed(page).getByText("Aceto da eliminare")).toBeVisible();
+
+  sheet = await open();
+  await sheet.getByRole("button", { name: "Elimina", exact: true }).click();
+  await sheet.getByRole("button", { name: "Confermi?" }).click();
+  await expect(sheet).toBeHidden();
+  await reloadSynced(page);
+  await waitSynced(page);
+  await expect(needed(page)).toBeVisible();
+  await expect(needed(page).getByText("Aceto da eliminare")).toHaveCount(0);
+  // Not in the catalog search either.
+  await page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" }).fill("Aceto da elim");
+  await expect(page.getByText("Aceto da eliminare", { exact: true })).toHaveCount(0);
 });
 
 test("item sheet: one save, one toast, and its Annulla undoes everything, on Home and in Store mode", async ({ page }) => {
@@ -119,7 +156,7 @@ test("item sheet: one save, one toast, and its Annulla undoes everything, on Hom
     await expect(reopened.getByRole("button", { name: "A pezzo" })).toHaveAttribute("aria-pressed", "true");
     await reopened.getByRole("tab", { name: /Luoghi/ }).click();
     await expect(reopened.getByText(/^Nessun luogo collegato/)).toBeVisible();
-    await reopened.getByRole("button", { name: "Annulla", exact: true }).click();
+    await reopened.getByRole("button", { name: "Chiudi", exact: true }).click();
   }
 });
 

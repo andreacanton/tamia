@@ -231,12 +231,3 @@ export function CloudOffIcon(props: IconProps) {
     </StrokeIcon>
   );
 }
-
-/** Three quarters of a circle: the header spinner turns it. */
-export function SpinnerIcon(props: IconProps) {
-  return (
-    <StrokeIcon {...props} strokeWidth={2.6}>
-      <path d="M21 12a9 9 0 1 1-9-9" />
-    </StrokeIcon>
-  );
-}

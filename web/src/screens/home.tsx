@@ -3,6 +3,7 @@ import { DomainError, type DomainEvent, type HomeRow, homeView } from "@tamia/do
 import { useMemo, useState } from "preact/hooks";
 import {
   FloatingUndoToast,
+  ListSkeleton,
   NeededSection,
   RemindersSection,
   WatchlistSection,
@@ -16,7 +17,7 @@ import { ItemSheet } from "./item-sheet.tsx";
 const message = (err: unknown) => (err instanceof DomainError ? err.message : "Operazione non riuscita.");
 
 export function Home({ store }: { store: Store }) {
-  const { domain } = useStore(store);
+  const { domain, loading } = useStore(store);
   const view = useMemo(() => homeView(domain), [domain]);
 
   const [error, setError] = useState<string | null>(null);
@@ -59,32 +60,36 @@ export function Home({ store }: { store: Store }) {
         </p>
       ) : null}
 
-      <div class="sections-stack">
-        <NeededSection
-          rows={view.needed}
-          emptyMessage="Tutto preso! Usa la barra in basso per aggiungere articoli."
-          onCheck={(r) => run(() => store.dispatch({ type: "check", itemId: r.item.id }), `Spuntato: ${r.item.name}`)}
-          onOpen={setSheetItemId}
-          dragRowProps={neededDrag.rowProps}
-          dragHandleProps={neededDrag.handleProps}
-        />
+      {loading ? (
+        <ListSkeleton />
+      ) : (
+        <div class="sections-stack">
+          <NeededSection
+            rows={view.needed}
+            emptyMessage="Tutto preso! Usa la barra in basso per aggiungere articoli."
+            onCheck={(r) => run(() => store.dispatch({ type: "check", itemId: r.item.id }), `Spuntato: ${r.item.name}`)}
+            onOpen={setSheetItemId}
+            dragRowProps={neededDrag.rowProps}
+            dragHandleProps={neededDrag.handleProps}
+          />
 
-        <WatchlistSection
-          rows={view.watchlist}
-          onCheck={(r) => run(() => store.dispatch({ type: "check", itemId: r.item.id }), `Spuntato: ${r.item.name}`)}
-          onOpen={setSheetItemId}
-          dragRowProps={watchlistDrag.rowProps}
-          dragHandleProps={watchlistDrag.handleProps}
-        />
+          <WatchlistSection
+            rows={view.watchlist}
+            onCheck={(r) => run(() => store.dispatch({ type: "check", itemId: r.item.id }), `Spuntato: ${r.item.name}`)}
+            onOpen={setSheetItemId}
+            dragRowProps={watchlistDrag.rowProps}
+            dragHandleProps={watchlistDrag.handleProps}
+          />
 
-        <RemindersSection
-          rows={view.reminders}
-          onCheck={(r) => run(() => store.dispatch({ type: "check", itemId: r.item.id }), `Spuntato: ${r.item.name}`)}
-          onOpen={setSheetItemId}
-          dragRowProps={reminderDrag.rowProps}
-          dragHandleProps={reminderDrag.handleProps}
-        />
-      </div>
+          <RemindersSection
+            rows={view.reminders}
+            onCheck={(r) => run(() => store.dispatch({ type: "check", itemId: r.item.id }), `Spuntato: ${r.item.name}`)}
+            onOpen={setSheetItemId}
+            dragRowProps={reminderDrag.rowProps}
+            dragHandleProps={reminderDrag.handleProps}
+          />
+        </div>
+      )}
 
       {sheetItem ? (
         <ItemSheet

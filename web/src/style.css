@@ -87,9 +87,50 @@ body {
     opacity: 1;
   }
 }
-@keyframes spin {
+/* The logo erases itself along its path, is drawn again, then the ochre square pops in. It starts and ends whole.
+   The path is 460 units long: an offset beyond that also hides the square line caps. */
+@keyframes logoDraw {
+  0% {
+    stroke-dashoffset: 0;
+    animation-timing-function: ease-in;
+  }
+  25% {
+    stroke-dashoffset: -470;
+    animation-timing-function: step-end;
+  }
+  26% {
+    stroke-dashoffset: 470;
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  75%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes logoPop {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  15%,
+  72% {
+    transform: scale(0);
+  }
+  84% {
+    transform: scale(1.6);
+  }
+  92% {
+    transform: scale(1);
+  }
+}
+@keyframes logoFade {
+  50% {
+    opacity: 0.4;
+  }
+}
+@keyframes shimmer {
   to {
-    transform: rotate(360deg);
+    background-position: -150% 0;
   }
 }
 select.custom-select {
@@ -640,6 +681,25 @@ h2.section-title {
   flex-direction: column;
   gap: 8px;
 }
+/* Placeholder rows while the list loads. They fade in after a moment, so a quick load shows nothing. */
+.skeleton-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: fadeIn 0.2s ease 0.15s backwards;
+}
+.skeleton-row {
+  height: 66px;
+  border-radius: 14px;
+  background: linear-gradient(90deg, var(--surface) 30%, var(--card) 50%, var(--surface) 70%) 0 0 / 300% 100%;
+  animation: shimmer 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-row {
+    animation: none;
+    background: var(--surface);
+  }
+}
 .item-card {
   position: relative;
   display: flex;
@@ -1044,6 +1104,27 @@ details.elsewhere-box[open] .elsewhere-chevron {
 .brand-mark rect {
   fill: var(--gold);
 }
+.brand-logo {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.brand-logo.is-drawing path {
+  stroke-dasharray: 460 506;
+  animation: logoDraw 2.4s infinite;
+}
+.brand-logo.is-drawing rect {
+  transform-origin: 60px 60px;
+  animation: logoPop 2.4s ease infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-logo.is-drawing path {
+    stroke-dasharray: none;
+    animation: logoFade 2.4s ease-in-out infinite;
+  }
+  .brand-logo.is-drawing rect {
+    animation: none;
+  }
+}
 .brand-title {
   margin: 0;
   font-family: var(--font-display);
@@ -1053,20 +1134,12 @@ details.elsewhere-box[open] .elsewhere-chevron {
   line-height: 1;
   color: var(--text);
 }
-/* Offline icon or spinner, next to the wordmark; nothing when synced. */
+/* Offline icon, next to the wordmark; nothing when synced. */
 .sync-status {
   flex: none;
   margin-left: 4px;
   display: inline-flex;
   color: var(--text-secondary);
-}
-.sync-spinner svg {
-  animation: spin 0.9s linear infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .sync-spinner svg {
-    animation: none;
-  }
 }
 .places-btn {
   flex: none;

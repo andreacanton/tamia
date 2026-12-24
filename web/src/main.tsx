@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { AppHeader } from "./components/app-header.tsx";
 import { Toast } from "./components/toast.tsx";
 import { useMode } from "./mode.ts";
+import { useLogoSync } from "./use-logo-sync.ts";
 import { registerServiceWorker } from "./pwa.ts";
 import { Home } from "./screens/home.tsx";
 import { Places, PlacesHeader, alphabeticalPlaces, normalizeRadii, type PlaceEditing } from "./screens/places.tsx";
@@ -76,6 +77,7 @@ const useHash = () => {
 function App() {
   const { domain, status, pending } = useStore(store);
   const { mode, setMode, detected, suggestion, openSuggestion, autoSwitched, undoAutoSwitch } = useMode(store);
+  const logo = useLogoSync(status === "syncing");
   const onPlaces = useHash() === "#/luoghi";
   const [me, setMe] = useState<Me | null>(null);
   const [update, setUpdate] = useState<(() => void) | null>(null);
@@ -107,6 +109,8 @@ function App() {
           places={places}
           syncStatus={status}
           pendingCount={pending}
+          logoDrawing={logo.drawing}
+          onLogoCycle={logo.onCycle}
           detectedPlaceId={detected?.placeId ?? null}
           userName={me ? (me.name ?? me.login) : null}
           onSelectMode={setMode}

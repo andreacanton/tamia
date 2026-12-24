@@ -1,5 +1,5 @@
 /** @jsxImportSource preact */
-import { DomainError, type DomainEvent, type HomeRow, homeView } from "@tamia/domain";
+import { DomainError, type DomainEvent, type HomeRow, homeView, type Item } from "@tamia/domain";
 import { useMemo, useState } from "preact/hooks";
 import {
   FloatingUndoToast,
@@ -8,8 +8,10 @@ import {
   RemindersSection,
   WatchlistSection,
 } from "../components/list-sections.tsx";
+import { useListMotion } from "../components/list-motion.ts";
 import { QuickAdd } from "../components/quick-add.tsx";
 import { useRowDrag } from "../components/row-drag.ts";
+import { useRowSwipe } from "../components/row-swipe.ts";
 import { useStore, type Store } from "../store/index.ts";
 import { useUndoToast } from "../use-undo-toast.ts";
 import { ItemSheet } from "./item-sheet.tsx";
@@ -49,6 +51,20 @@ export function Home({ store }: { store: Store }) {
   const watchlistDrag = useSectionDrag(view.watchlist);
   const reminderDrag = useSectionDrag(view.reminders);
 
+  const ids = (rows: { item: { id: string } }[]) => rows.map((r) => r.item.id).join();
+  const motion = useListMotion([view.needed, view.watchlist, view.reminders].map(ids).join("|"));
+
+  function check(item: Item) {
+    motion.markChecked(item.id);
+    run(() => store.dispatch({ type: "check", itemId: item.id }), `Spuntato: ${item.name}`);
+  }
+  const swipe = useRowSwipe((itemId, action) => {
+    const item = domain.items.get(itemId);
+    if (!item) return;
+    if (action === "check") check(item);
+    else run(() => store.dispatch({ type: "setState", itemId, state: "catalog" }), `Archiviato: ${item.name}`);
+  });
+
   const sheetItem = sheetItemId ? domain.items.get(sheetItemId) : undefined;
 
   return (
@@ -63,11 +79,11 @@ export function Home({ store }: { store: Store }) {
       {loading ? (
         <ListSkeleton />
       ) : (
-        <div class="sections-stack">
+        <div class="sections-stack" ref={motion.stackRef} {...swipe}>
           <NeededSection
             rows={view.needed}
             emptyMessage="Tutto preso! Usa la barra in basso per aggiungere articoli."
-            onCheck={(r) => run(() => store.dispatch({ type: "check", itemId: r.item.id }), `Spuntato: ${r.item.name}`)}
+            onCheck={(r) => check(r.item)}
             onOpen={setSheetItemId}
             dragRowProps={neededDrag.rowProps}
             dragHandleProps={neededDrag.handleProps}
@@ -75,7 +91,7 @@ export function Home({ store }: { store: Store }) {
 
           <WatchlistSection
             rows={view.watchlist}
-            onCheck={(r) => run(() => store.dispatch({ type: "check", itemId: r.item.id }), `Spuntato: ${r.item.name}`)}
+            onCheck={(r) => check(r.item)}
             onOpen={setSheetItemId}
             dragRowProps={watchlistDrag.rowProps}
             dragHandleProps={watchlistDrag.handleProps}
@@ -83,11 +99,12 @@ export function Home({ store }: { store: Store }) {
 
           <RemindersSection
             rows={view.reminders}
-            onCheck={(r) => run(() => store.dispatch({ type: "check", itemId: r.item.id }), `Spuntato: ${r.item.name}`)}
+            onCheck={(r) => check(r.item)}
             onOpen={setSheetItemId}
             dragRowProps={reminderDrag.rowProps}
             dragHandleProps={reminderDrag.handleProps}
           />
+          <div class="row-ghosts" ref={motion.layerRef} aria-hidden="true" />
         </div>
       )}
 

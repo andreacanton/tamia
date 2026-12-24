@@ -9,9 +9,11 @@ import {
   RemindersSection,
   WatchlistSection,
 } from "../components/list-sections.tsx";
+import { useListMotion } from "../components/list-motion.ts";
 import { QuickAdd } from "../components/quick-add.tsx";
 import { QuickPriceSheet } from "../components/quick-price-sheet.tsx";
 import { useRowDrag } from "../components/row-drag.ts";
+import { useRowSwipe } from "../components/row-swipe.ts";
 import { useStore, type Store } from "../store/index.ts";
 import { useUndoToast } from "../use-undo-toast.ts";
 import { ItemSheet } from "./item-sheet.tsx";
@@ -46,13 +48,18 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
     }
   }
 
+  const ids = (rows: { item: Item }[]) => rows.map((r) => r.item.id).join();
+  const motion = useListMotion([view.needed, cart, watchlist, view.reminders].map(ids).join("|"));
+
   // No toast: the cart shows the check and puts it back. The route learns the order of a visit: the index of a check is the size of the cart before it.
-  const checkHere = (item: Item) =>
+  const checkHere = (item: Item) => {
+    motion.markChecked(item.id);
     run(() => {
       const current = store.getState();
       const index = cartView(current.domain, current.log, placeId, Date.now()).length;
       return store.dispatch({ type: "checkAt", itemId: item.id, placeId, index });
     });
+  };
 
   const putBack = (row: CartRow) => run(() => store.undo(row.events));
 
@@ -66,6 +73,13 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
       if (row) moveItem(row.item, to);
     },
   );
+
+  const swipe = useRowSwipe((itemId, action) => {
+    const item = domain.items.get(itemId);
+    if (!item) return;
+    if (action === "check") checkHere(item);
+    else run(() => store.dispatch({ type: "setState", itemId, state: "catalog" }), `Archiviato: ${item.name}`);
+  });
 
   if (!place) return <p class="muted">Luogo non trovato.</p>;
   const sheetItem = sheet ? domain.items.get(sheet.itemId) : undefined;
@@ -112,11 +126,12 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
         </p>
       ) : null}
 
-      <div class="sections-stack">
+      <div class="sections-stack" ref={motion.stackRef} {...swipe}>
         {neededEl}
         {watchlistEl}
         {remindersEl}
         <ElsewhereSection rows={view.elsewhere} />
+        <div class="row-ghosts" ref={motion.layerRef} aria-hidden="true" />
       </div>
 
       {sheetItem && sheet?.kind === "price" ? (

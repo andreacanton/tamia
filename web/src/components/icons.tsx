@@ -58,6 +58,17 @@ export function PinIcon(props: IconProps) {
   );
 }
 
+/** Archive box: a row swiped left goes back to the catalog. */
+export function ArchiveIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <path d="M3 4h18v4H3z" />
+      <path d="M5 8v12h14V8" />
+      <path d="M10 12h4" />
+    </StrokeIcon>
+  );
+}
+
 /** Back navigation chevron icon. */
 export function ChevronLeftIcon(props: IconProps) {
   return (

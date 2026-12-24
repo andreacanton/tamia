@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
+  ArchiveIcon,
   BrandMark,
   CheckIcon,
   ChevronLeftIcon,
@@ -21,6 +22,7 @@ const webRoot = resolve(import.meta.dir, "..");
 
 describe("inline SVG icon helpers", () => {
   const icons = [
+    ["ArchiveIcon", ArchiveIcon],
     ["ChevronDownIcon", ChevronDownIcon],
     ["CloudOffIcon", CloudOffIcon],
     ["PinIcon", PinIcon],
@@ -109,7 +111,9 @@ describe("adaptive theme and zero external CDN requests", () => {
   });
 
   test("every variable used is defined", () => {
-    for (const [, name] of css.matchAll(/var\((--[\w-]+)/g)) expect(tokens).toContain(`${name}:`);
+    // Tokens, plus the properties style.css registers itself because a script moves them.
+    const registered = [...css.matchAll(/@property (--[\w-]+)/g)].map(([, name]) => name);
+    for (const [, name] of css.matchAll(/var\((--[\w-]+)/g)) if (!registered.includes(name)) expect(tokens).toContain(`${name}:`);
   });
 
   test("fonts are self-hosted with their licences", () => {

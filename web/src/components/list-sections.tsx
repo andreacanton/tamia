@@ -3,7 +3,7 @@ import type { ElsewhereRow, Item, Place, PriceValue } from "@tamia/domain";
 import type { ButtonHTMLAttributes, ComponentChildren, LiHTMLAttributes } from "preact";
 import { formatMax, formatUnitPrice, quantityLabel } from "../format.ts";
 import type { UndoToast } from "../use-undo-toast.ts";
-import { ChevronDownIcon, GripIcon } from "./icons.tsx";
+import { ArchiveIcon, CheckIcon, ChevronDownIcon, GripIcon } from "./icons.tsx";
 import { Toast } from "./toast.tsx";
 
 type Accent = "needed" | "watchlist" | "reminder";
@@ -25,7 +25,7 @@ function SectionHeader({
   hint?: string;
 }) {
   return (
-    <div class="section-header">
+    <div class="section-header" data-motion={titleId}>
       <div class="section-header-left">
         <h2 id={titleId} class="section-title">
           {title}
@@ -34,6 +34,20 @@ function SectionHeader({
       </div>
       {hint ? <span class="section-hint">{hint}</span> : null}
     </div>
+  );
+}
+
+/** What a swipe does, shown in the space the row leaves (see `useRowSwipe`): check on its left, archive on its right. */
+function SwipeActions() {
+  return (
+    <>
+      <span class="swipe-action swipe-action--check" aria-hidden="true">
+        <CheckIcon size={24} />
+      </span>
+      <span class="swipe-action swipe-action--archive" aria-hidden="true">
+        <ArchiveIcon size={24} />
+      </span>
+    </>
   );
 }
 
@@ -112,7 +126,7 @@ export function NeededSection<T extends NeededListRow>({
         hint={storeMode ? "Ordine percorso" : undefined}
       />
       {rows.length === 0 ? (
-        <div class="empty-card">{emptyMessage}</div>
+        <div class="empty-card" data-motion="empty-needed">{emptyMessage}</div>
       ) : (
         <ul class="cards-list">
           {rows.map((row, i) => {
@@ -122,7 +136,14 @@ export function NeededSection<T extends NeededListRow>({
             const meta = storePrice ? [qty, row.item.note].filter(Boolean).join(" · ") : row.item.note;
             const showPlace = !storePrice && row.place;
             return (
-              <li key={row.item.id} {...rp} class={["item-card", rp?.class].filter(Boolean).join(" ")}>
+              <li
+                key={row.item.id}
+                {...rp}
+                data-item-id={row.item.id}
+                data-motion={`item:${row.item.id}`}
+                class={["item-card", rp?.class].filter(Boolean).join(" ")}
+              >
+                <SwipeActions />
                 <input
                   type="checkbox"
                   class="item-check"
@@ -205,7 +226,14 @@ export function WatchlistSection<T extends WatchlistListRow>({
             const storePrice = storeMode && onPriceClick !== undefined;
             const showPlace = !storePrice && row.place;
             return (
-              <li key={row.item.id} {...rp} class={["item-card", rp?.class].filter(Boolean).join(" ")}>
+              <li
+                key={row.item.id}
+                {...rp}
+                data-item-id={row.item.id}
+                data-motion={`item:${row.item.id}`}
+                class={["item-card", rp?.class].filter(Boolean).join(" ")}
+              >
+                <SwipeActions />
                 <button
                   type="button"
                   role="checkbox"
@@ -274,14 +302,21 @@ export function RemindersSection<T extends ReminderListRow>({
     <section aria-labelledby="section-reminders" class="list-section">
       <SectionHeader titleId="section-reminders" title="Promemoria" count={rows.length} accent="reminder" />
       {rows.length === 0 ? (
-        emptyMessage ? <div class="empty-card">{emptyMessage}</div> : null
+        emptyMessage ? <div class="empty-card" data-motion="empty-reminders">{emptyMessage}</div> : null
       ) : (
         <ul class="cards-list">
           {rows.map((row, i) => {
             const rp = dragRowProps?.(i);
             const meta = [row.place?.name, row.item.note].filter(Boolean).join(" · ");
             return (
-              <li key={row.item.id} {...rp} class={["item-card item-card--reminder", rp?.class].filter(Boolean).join(" ")}>
+              <li
+                key={row.item.id}
+                {...rp}
+                data-item-id={row.item.id}
+                data-motion={`item:${row.item.id}`}
+                class={["item-card item-card--reminder", rp?.class].filter(Boolean).join(" ")}
+              >
+                <SwipeActions />
                 <button
                   type="button"
                   role="checkbox"
@@ -321,7 +356,7 @@ export function ListSkeleton() {
 export function ElsewhereSection({ rows }: { rows: ElsewhereRow[] }) {
   if (rows.length === 0) return null;
   return (
-    <details class="elsewhere elsewhere-box">
+    <details class="elsewhere elsewhere-box" data-motion="elsewhere">
       <summary class="elsewhere-summary">
         <span class="elsewhere-summary-title">
           Per altri luoghi <span class="elsewhere-count">{rows.length}</span>

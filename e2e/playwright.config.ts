@@ -15,6 +15,8 @@ export default defineConfig({
   use: {
     baseURL,
     locale: "it-IT",
+    // Rows are measured and dragged right after a change: only swipe.e2e.ts turns the list animations on.
+    contextOptions: { reducedMotion: "reduce" },
     trace: "retain-on-failure",
     // Stands in for the identity `tailscale serve` adds; a test context can override it.
     extraHTTPHeaders: { "Tailscale-User-Login": "alice@example.com" },

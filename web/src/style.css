@@ -608,6 +608,7 @@ button.drag-handle:hover {
 
 /* Home and Store mode list sections, rows, and the collapsible boxes */
 .sections-stack {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 22px;
@@ -710,6 +711,97 @@ h2.section-title {
   background: var(--card);
   border: 1px solid var(--line);
   box-shadow: var(--shadow-sm);
+}
+/* Swipe: `--swipe` is how far the row is from its place, negative to the left (row-swipe.ts sets it). */
+@property --swipe {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+.item-card[data-item-id] {
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.item-card.is-swiping {
+  z-index: 1;
+  transform: translateX(var(--swipe));
+}
+.swipe-action {
+  display: none;
+}
+.is-swiping > .swipe-action {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  border-radius: 14px;
+  opacity: 0.6;
+  transition: opacity 0.15s ease;
+}
+.swipe-action svg {
+  flex: none;
+  margin: 0 20px;
+  transform: scale(0.85);
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.swipe-action--check {
+  right: calc(100% + 8px);
+  width: max(0px, var(--swipe) - 8px);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.swipe-action--archive {
+  left: calc(100% + 8px);
+  width: max(0px, -1 * var(--swipe) - 8px);
+  justify-content: flex-end;
+  background: var(--gold);
+  color: var(--on-gold);
+}
+.is-armed > .swipe-action {
+  opacity: 1;
+}
+.is-armed > .swipe-action svg {
+  transform: scale(1.15);
+}
+/* Copies of the rows that left the list, while they animate out. */
+.row-ghosts {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.row-ghost {
+  position: absolute;
+  margin: 0;
+}
+/* A row just checked: the box fills and the tick pops in. */
+.is-checked .item-check {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.is-checked .item-check--watchlist {
+  background: var(--amber-line);
+  border-color: var(--amber-line);
+}
+.is-checked .item-check::after {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 2px;
+  width: 8px;
+  height: 14px;
+  border: solid var(--on-accent);
+  border-width: 0 3px 3px 0;
+  transform: rotate(45deg);
+  animation: tickIn 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes tickIn {
+  from {
+    transform: rotate(45deg) scale(0);
+  }
 }
 .item-card--reminder {
   border: 1px dashed var(--reminder-border);
@@ -1285,6 +1377,8 @@ main.app-main {
   margin: 0;
   flex: 1;
   overflow-y: auto;
+  /* A swiped row goes past the edge. */
+  overflow-x: hidden;
   /* Room under the last row for the toast and the bottom add bar. */
   padding: 16px 16px calc(190px + env(safe-area-inset-bottom));
 }

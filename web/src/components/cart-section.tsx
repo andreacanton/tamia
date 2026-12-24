@@ -10,7 +10,7 @@ import { CartIcon, CheckIcon, ChevronDownIcon } from "./icons.tsx";
 export function CartSection({ rows, onPutBack }: { rows: CartRow[]; onPutBack(row: CartRow): void }) {
   if (rows.length === 0) return null;
   return (
-    <details class="cart-box" open>
+    <details class="cart-box" open data-motion="cart">
       <summary class="cart-summary">
         <span class="cart-summary-title">
           <CartIcon size={18} />
@@ -24,6 +24,7 @@ export function CartSection({ rows, onPutBack }: { rows: CartRow[]; onPutBack(ro
             <button
               type="button"
               class="cart-row"
+              data-motion={`cart:${row.item.id}`}
               aria-label={`Rimetti in lista ${row.item.name}`}
               onClick={() => onPutBack(row)}
             >

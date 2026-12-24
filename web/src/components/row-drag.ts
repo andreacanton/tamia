@@ -1,5 +1,6 @@
 import type { TargetedKeyboardEvent, TargetedPointerEvent } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
+import { finishRowMotion } from "./list-motion.ts";
 
 /**
  * Index a dragged row lands on. `mids` are the vertical midpoints of all rows
@@ -104,6 +105,7 @@ export function useRowDrag(keys: readonly string[], onMove: (from: number, to: n
 
   function start(i: number, e: TargetedPointerEvent<HTMLElement>) {
     if (session.current || e.button !== 0 || count < 2) return;
+    finishRowMotion(rows.current);
     const boxes = rows.current.slice(0, count).map((r) => r?.getBoundingClientRect());
     if (boxes.some((b) => !b)) return;
     e.preventDefault();

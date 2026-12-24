@@ -154,6 +154,7 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
           item={sheetItem}
           onClose={() => setSheet(null)}
           onSaved={(name, events) => offer(`Modificato: ${name}`, events)}
+          onDeleted={(name, events) => offer(`Eliminato: ${name}`, events)}
         />
       ) : null}
 

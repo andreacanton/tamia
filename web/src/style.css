@@ -1850,6 +1850,13 @@ input.qty-field-input {
 .btn-danger-outline:hover:not(:disabled) {
   background: var(--danger-soft);
 }
+/* The second tap deletes. */
+.btn-danger-outline.is-confirming,
+.btn-danger-outline.is-confirming:hover:not(:disabled) {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--card);
+}
 .price-preview-pill {
   align-self: flex-end;
   padding: 4px 10px;
@@ -2392,10 +2399,6 @@ input.qty-field-input {
   height: 52px;
   border-radius: 14px;
   font-size: 16px;
-}
-.item-detail-sheet .sheet-footer .btn-secondary {
-  color: var(--text);
-  font-weight: 600;
 }
 /* Short screens (landscape, or the keyboard open): the whole sheet scrolls, the two buttons stay. */
 @media (max-height: 560px) {

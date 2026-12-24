@@ -51,6 +51,8 @@ export type Intent =
    */
   | { type: "saveItem"; itemId: string; opened: SheetFields; fields: SheetFields; places: readonly PlaceChange[]; preferredPlaceId?: string }
   | { type: "check"; itemId: string }
+  /** Removes an item from every view. The log keeps its history, so an undo brings it back whole. */
+  | { type: "deleteItem"; itemId: string }
   /** Check in Store mode, from any section: `index` is the size of the place's cart before this check (see `cartView`). */
   | { type: "checkAt"; itemId: string; placeId: string; index: number }
   | { type: "move"; placeId: string; itemId: string; to: number }
@@ -343,6 +345,7 @@ function undo(state: DomainState, ctx: PlanContext, events: DomainEvent[]): Doma
     if (seen.has(key)) continue;
     seen.add(key);
     if (e.prev !== undefined) out.set(e.entity, e.entityId, e.field, e.entity === "price" ? currentPrice(e.prev) : e.prev);
+    else if (e.entity === "item" && e.field === "deleted") out.set("item", e.entityId, "deleted", false);
     else if (e.entity === "item" && e.field === "state") out.set("item", e.entityId, "state", "catalog");
     else if (e.entity === "item" && e.field === "quantity" && e.value !== null) out.set("item", e.entityId, "quantity", null);
     else if (e.entity === "item" && e.field === "boughtAt" && e.value !== null) out.set("item", e.entityId, "boughtAt", null);
@@ -486,6 +489,12 @@ export function plan(state: DomainState, intent: Intent, ctx: PlanContext): Doma
       return editItem(state, ctx, intent.itemId, intent.fields);
     case "saveItem":
       return saveItem(state, ctx, intent);
+    case "deleteItem": {
+      itemOf(state, intent.itemId);
+      const out = new Emitter(state, ctx);
+      out.set("item", intent.itemId, "deleted", true);
+      return out.events;
+    }
     case "check":
       return checkEvents(state, ctx, intent.itemId).events;
     case "checkAt": {

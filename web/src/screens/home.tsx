@@ -115,6 +115,7 @@ export function Home({ store }: { store: Store }) {
           item={sheetItem}
           onClose={() => setSheetItemId(null)}
           onSaved={(name, events) => offer(`Modificato: ${name}`, events)}
+          onDeleted={(name, events) => offer(`Eliminato: ${name}`, events)}
         />
       ) : null}
 

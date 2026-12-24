@@ -54,6 +54,11 @@ export interface ItemFields {
   checkPlace: string | null;
 }
 
+/** What the log holds for an item: its fields, plus the mark that hides it for good (`deleteItem`). */
+export interface ItemLogFields extends ItemFields {
+  deleted: boolean;
+}
+
 export interface PlaceFields {
   name: string;
   /** Null for places with no coordinates: they are never detected by GPS, only chosen by hand. */
@@ -80,7 +85,7 @@ export interface AvailabilityFields {
 }
 
 export interface EntityFields {
-  item: ItemFields;
+  item: ItemLogFields;
   place: PlaceFields;
   price: PriceFields;
   route: RouteFields;
@@ -162,6 +167,7 @@ const FIELD_CHECKS: { [E in Entity]: { [F in keyof EntityFields[E]]: (v: unknown
     homeOrder: (v) => v === null || Number.isFinite(v),
     reminderOrder: (v) => v === null || Number.isFinite(v),
     checkPlace: nullable(isId),
+    deleted: (v) => typeof v === "boolean",
   },
   place: {
     name: (v) => isText(v, 1),
@@ -174,8 +180,8 @@ const FIELD_CHECKS: { [E in Entity]: { [F in keyof EntityFields[E]]: (v: unknown
   availability: { available: (v) => typeof v === "boolean" },
 };
 
-/** The fields an item has today (legacy fields aside). */
-export const ITEM_FIELDS = Object.keys(FIELD_CHECKS.item) as (keyof ItemFields)[];
+/** The fields an item has today (legacy fields and the deletion mark aside). */
+export const ITEM_FIELDS = Object.keys(FIELD_CHECKS.item).filter((field) => field !== "deleted") as (keyof ItemFields)[];
 
 /**
  * Fields that are no longer part of an entity but still pass validation, so the log keeps its

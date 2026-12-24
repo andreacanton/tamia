@@ -60,6 +60,8 @@ export class DomainState {
       }
       return out;
     };
+    /** Deleting a place leaves its items with no preferred place, whatever their events say. */
+    const preferredPlace = (id: string | null) => (id !== null && groups.place.get(id)?.deleted === true ? null : id);
     this.items = build(groups.item, (id, f) =>
       typeof f.name === "string" && f.deleted !== true
         ? {
@@ -68,7 +70,7 @@ export class DomainState {
             unit: (f.unit as Item["unit"]) ?? "piece",
             state: (f.state as Item["state"]) ?? "catalog",
             threshold: (f.threshold as number | null) ?? null,
-            placeId: (f.placeId as string | null) ?? null,
+            placeId: preferredPlace((f.placeId as string | null) ?? null),
             note: (f.note as string) ?? "",
             quantity: (f.quantity as string | null) ?? null,
             boughtAt: (f.boughtAt as number | null) ?? null,
@@ -79,7 +81,7 @@ export class DomainState {
         : undefined,
     );
     this.places = build(groups.place, (id, f) =>
-      typeof f.name === "string"
+      typeof f.name === "string" && f.deleted !== true
         ? {
             id,
             name: f.name,

@@ -1599,3 +1599,58 @@ describe("deleteItem", () => {
     expect(homeView(again).needed[0]?.price).toBeNull();
   });
 });
+
+describe("deletePlace", () => {
+  let base = seed(
+    { type: "add", text: "Aceto" },
+    { type: "add", text: "Burro" },
+    { type: "add", text: "Colla" },
+    { type: "addPlace", name: "Store A", position: { lat: 44.2, lon: 11.1 } },
+    { type: "addPlace", name: "Store B" },
+  );
+  const [a, b] = [placeId(base, "Store A"), placeId(base, "Store B")];
+  const [aceto, burro, colla] = [itemId(base, "Aceto"), itemId(base, "Burro"), itemId(base, "Colla")];
+  const price = (item: string, place: string, amountCents: number): Intent => ({
+    type: "setPrice", itemId: item, placeId: place, amountCents, quantity: 1, quantityUnit: "piece", observedOn: "2026-12-24",
+  });
+  // Aceto prefers A and is also sold at B; Burro is only at A; Colla is a reminder of A, also linked to B.
+  for (const intent of [
+    price(aceto, a, 200),
+    price(aceto, b, 300),
+    price(burro, a, 150),
+    { type: "setState", itemId: colla, state: "reminder" },
+    { type: "setAvailable", itemId: colla, placeId: a, available: true },
+    { type: "setAvailable", itemId: colla, placeId: b, available: true },
+  ] as Intent[]) base = run(base, intent, 100).state;
+
+  test("the place and its links go, the items stay and move to their next place", () => {
+    const { state, events } = run(base, { type: "deletePlace", placeId: a }, 200);
+    for (const e of events) expect("event" in validateEvent(e)).toBe(true);
+    expect([...state.places.keys()]).toEqual([b]);
+    expect(nearestPlace(state, { lat: 44.2, lon: 11.1 })).toBeNull();
+    expect(state.items.get(aceto)!.placeId).toBe(b);
+    expect(bestPrice(state, aceto)!.price.cents).toBe(300);
+    expect(state.items.get(burro)!.placeId).toBeNull();
+    expect(linkedPlaces(state, burro)).toEqual([]);
+    const store = storeView(state, b);
+    expect(store.needed.map((r) => r.item.name)).toEqual(["Aceto", "Burro"]);
+    expect(store.reminders.map((r) => r.item.name)).toEqual(["Colla"]);
+    expect(() => plan(state, { type: "editPlace", placeId: a, fields: { name: "Store C" } }, ctxAt(300))).toThrow(DomainError);
+  });
+
+  test("undo brings back the place with its prices, links and preferred items", () => {
+    const gone = run(base, { type: "deletePlace", placeId: a }, 200);
+    const back = run(gone.state, { type: "undo", events: gone.events }, 300).state;
+    expect(back.places).toEqual(base.places);
+    expect(back.items).toEqual(base.items);
+    expect(homeView(back)).toEqual(homeView(base));
+  });
+
+  test("a star given to it meanwhile on another phone does not leave the item tied to it", () => {
+    const gone = run(base, { type: "deletePlace", placeId: a }, 200).state;
+    const late = plan(base, { type: "editItem", itemId: aceto, fields: { placeId: b } }, ctxAt(250, "phone-b"));
+    const again = applyEvents(gone, [...late, ...plan(applyEvents(base, late), { type: "editItem", itemId: aceto, fields: { placeId: a } }, ctxAt(260, "phone-b"))]);
+    expect(again.items.get(aceto)!.placeId).toBeNull();
+    expect(suggestedPlace(again, aceto)!.id).toBe(b);
+  });
+});

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { waitSynced } from "./helpers.ts";
 
 async function addPlace(page: Page, name: string) {
   await page.getByRole("link", { name: "Luoghi" }).click();
@@ -385,7 +386,7 @@ test.describe("place editor map", () => {
     await edit.getByRole("button", { name: "Rimuovi posizione" }).click();
     await expect(edit.getByText("Non impostata")).toBeVisible();
     await expect(edit.getByRole("button", { name: "Rimuovi posizione" })).toHaveCount(0);
-    await edit.getByRole("button", { name: "Annulla" }).click();
+    await edit.getByRole("button", { name: "Chiudi" }).click();
     await expect(row.getByText("GPS · 100 m")).toBeVisible();
 
     await page.getByRole("button", { name: /Panetteria di prova/ }).click();
@@ -559,4 +560,54 @@ test("mobile viewport 390x844 pins places nav during Places scroll", async ({ pa
   await expect(backLink).toBeVisible();
   await backLink.click();
   await expect(page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" })).toBeVisible();
+});
+
+test("Elimina removes a place after a second tap, keeps its items and can be undone", async ({ page, browser }) => {
+  await page.goto("/");
+  await addPlace(page, "Bottega da eliminare");
+  const field = page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" });
+  await field.fill("Aceto di bottega");
+  await field.press("Enter");
+  const item = page.getByRole("button", { name: "Aceto di bottega", exact: true });
+  await item.click();
+  const itemSheet = page.getByRole("dialog", { name: "Articolo Aceto di bottega" });
+  await itemSheet.getByRole("tab", { name: /Luoghi/ }).click();
+  await addItemPlace(itemSheet, "Bottega da eliminare", "2,50");
+  await itemSheet.getByRole("button", { name: "Salva" }).click();
+  const chip = (p: Page) => p.getByRole("group", { name: "Modalità e luoghi" }).getByRole("button", { name: "Bottega da eliminare" });
+  await waitSynced(page);
+
+  // Another phone is in the Store mode of the place.
+  const other = await (await browser.newContext()).newPage();
+  await other.goto(page.url());
+  await chip(other).click();
+  await expect(chip(other)).toHaveAttribute("aria-pressed", "true");
+
+  const remove = async () => {
+    await page.getByRole("link", { name: "Luoghi" }).click();
+    await page.getByRole("button", { name: /Bottega da eliminare/ }).click();
+    const sheet = page.getByRole("dialog", { name: "Luogo Bottega da eliminare" });
+    await sheet.getByRole("button", { name: "Elimina", exact: true }).click();
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole("button", { name: "Confermi?" }).click();
+    await expect(sheet).toBeHidden();
+    await expect(page.getByRole("button", { name: /^Bottega da eliminare/ })).toHaveCount(0);
+  };
+  await remove();
+  const toast = page.getByRole("status");
+  await expect(toast).toContainText("Eliminato: Bottega da eliminare");
+  await toast.getByRole("button", { name: "Annulla" }).click();
+  await page.getByRole("link", { name: "Torna a Casa" }).click();
+  await expect(chip(page)).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "Aceto di bottega" })).toContainText("2,50 €");
+
+  await remove();
+  await page.getByRole("link", { name: "Torna a Casa" }).click();
+  await expect(chip(page)).toHaveCount(0);
+  await expect(page.getByRole("listitem").filter({ hasText: "Aceto di bottega" })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "Aceto di bottega" })).not.toContainText("2,50 €");
+  // The other phone goes back to Home by itself.
+  await expect(chip(other)).toHaveCount(0);
+  await expect(other.getByRole("button", { name: "Casa", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await other.context().close();
 });

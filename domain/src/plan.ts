@@ -61,6 +61,11 @@ export type Intent =
   | { type: "undo"; events: DomainEvent[] }
   | { type: "addPlace"; name: string; position?: Position | null; radius?: number; favorite?: boolean }
   | { type: "editPlace"; placeId: string; fields: Partial<PlaceFields> }
+  /**
+   * Removes a place from every view, with its prices, links and route. An item that preferred it moves to
+   * `fallbackPlace`, else has none. The log keeps the history, so an undo brings everything back.
+   */
+  | { type: "deletePlace"; placeId: string }
   | {
       type: "setPrice";
       itemId: string;
@@ -345,7 +350,7 @@ function undo(state: DomainState, ctx: PlanContext, events: DomainEvent[]): Doma
     if (seen.has(key)) continue;
     seen.add(key);
     if (e.prev !== undefined) out.set(e.entity, e.entityId, e.field, e.entity === "price" ? currentPrice(e.prev) : e.prev);
-    else if (e.entity === "item" && e.field === "deleted") out.set("item", e.entityId, "deleted", false);
+    else if (e.field === "deleted") out.set(e.entity, e.entityId, "deleted", false);
     else if (e.entity === "item" && e.field === "state") out.set("item", e.entityId, "state", "catalog");
     else if (e.entity === "item" && e.field === "quantity" && e.value !== null) out.set("item", e.entityId, "quantity", null);
     else if (e.entity === "item" && e.field === "boughtAt" && e.value !== null) out.set("item", e.entityId, "boughtAt", null);
@@ -388,6 +393,18 @@ function editPlace(state: DomainState, ctx: PlanContext, placeId: string, fields
   }
   const out = new Emitter(state, ctx);
   for (const [field, value] of changes) out.setIfChanged("place", placeId, field, value, place[field as keyof PlaceFields]);
+  return out.events;
+}
+
+function deletePlace(state: DomainState, ctx: PlanContext, placeId: string): DomainEvent[] {
+  placeOf(state, placeId);
+  const out = new Emitter(state, ctx);
+  out.set("place", placeId, "deleted", true);
+  // An item with no other place needs no event: the projection drops a deleted preferred place.
+  for (const item of state.items.values()) {
+    const next = item.placeId === placeId ? fallbackPlace(state, item.id, placeId) : null;
+    if (next) out.set("item", item.id, "placeId", next.id);
+  }
   return out.events;
 }
 
@@ -517,6 +534,8 @@ export function plan(state: DomainState, intent: Intent, ctx: PlanContext): Doma
       return addPlace(state, ctx, intent);
     case "editPlace":
       return editPlace(state, ctx, intent.placeId, intent.fields);
+    case "deletePlace":
+      return deletePlace(state, ctx, intent.placeId);
     case "setPrice":
       return setPrice(state, ctx, intent);
     case "setAvailable": {

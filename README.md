@@ -137,6 +137,7 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 - A place where an item is only linked (not preferred) shows it as an alternative.
 - A reminder shows only at its preferred place.
 - A place can be marked as favorite: favorites keep their chips in the Home header before the others, in alphabetical order within favorites and within the others, with Home ("Casa") still first; no other list changes order.
+- **"Elimina" in the place editor removes a place**, with the same two taps and the same "Annulla" toast as an item (see "Item sheet"). It disappears from the chips, the GPS detection and every item, together with its prices, links and route. An item that preferred it moves to the place that unlinking would give it; an item with no other place can then be bought anywhere, and none is deleted. If its Store mode is open, also on another phone, the app goes back to Home. Adding the same name again starts a new place without the old prices. *Why no list of what is lost:* the undo brings everything back.
 - There are no product categories: the route and the place already organise the list, and categories would be one more thing to maintain.
 
 ## Prices

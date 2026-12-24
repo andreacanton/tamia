@@ -1,6 +1,6 @@
 import { nearestPlace } from "@tamia/domain";
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { Store } from "./store/index.ts";
+import { useStore, type Store } from "./store/index.ts";
 
 /** "home" or the id of the place whose Store mode is open. */
 export type Mode = "home" | { placeId: string };
@@ -61,6 +61,7 @@ export function useMode(store: Store): ModeState {
   const [suggestion, setSuggestion] = useState<DetectedPlace | null>(null);
   const [autoSwitched, setAutoSwitched] = useState<DetectedPlace | null>(null);
   const interacted = useRef(false);
+  const { domain } = useStore(store);
 
   useEffect(() => {
     const openedAt = Date.now();
@@ -121,14 +122,16 @@ export function useMode(store: Store): ModeState {
     setAutoSwitched(null);
     setModeState(next);
   };
+  // A place can be deleted while it is open, here or on another phone: its Store mode then gives way to Home.
+  const exists = (place: DetectedPlace | null) => (place && domain.places.has(place.placeId) ? place : null);
   return {
-    mode,
+    mode: mode !== "home" && domain.places.has(mode.placeId) ? mode : "home",
     setMode,
-    detected,
-    suggestion,
+    detected: exists(detected),
+    suggestion: exists(suggestion),
     openSuggestion: () => suggestion && setMode({ placeId: suggestion.placeId }),
     dismissSuggestion: () => setSuggestion(null),
-    autoSwitched,
+    autoSwitched: exists(autoSwitched),
     undoAutoSwitch: () => setMode("home"),
   };
 }

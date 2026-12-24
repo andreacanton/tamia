@@ -11,7 +11,8 @@ import {
   type Unit,
 } from "@tamia/domain";
 import type { ComponentChildren } from "preact";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useMemo, useState } from "preact/hooks";
+import { DeleteButton } from "../components/delete-button.tsx";
 import { ChevronLeftIcon, CloseIcon, PlusIcon, StarIcon } from "../components/icons.tsx";
 import { PriceFields, PriceFormError, usePriceForm, type PriceFormState } from "../components/price-form.tsx";
 import { formatAgo, formatDay, formatUnitPrice, inputToCents, localDay, stepQuantity, unitLabel } from "../format.ts";
@@ -50,9 +51,6 @@ interface ItemSheetProps {
   onDeleted(name: string, events: DomainEvent[]): void;
 }
 
-/** How long "Elimina" waits for the second tap. */
-const CONFIRM_MS = 4000;
-
 /** The open price editor: a linked place, or NEW_PLACE for "Collega un luogo". */
 const NEW_PLACE = "+new";
 
@@ -64,14 +62,6 @@ export function ItemSheet({ store, item, onClose, onSaved, onDeleted }: ItemShee
 
   const [tab, setTab] = useState<"details" | "places">("details");
   const [error, setError] = useState<string | null>(null);
-
-  /** "Elimina" was tapped once: the next tap deletes. */
-  const [confirming, setConfirming] = useState(false);
-  useEffect(() => {
-    if (!confirming) return;
-    const timer = setTimeout(() => setConfirming(false), CONFIRM_MS);
-    return () => clearTimeout(timer);
-  }, [confirming]);
 
   const form = usePriceForm(unit);
   const [open, setOpen] = useState<string | null>(null);
@@ -140,12 +130,10 @@ export function ItemSheet({ store, item, onClose, onSaved, onDeleted }: ItemShee
   }
 
   function handleDelete() {
-    if (!confirming) return setConfirming(true);
     try {
       onDeleted(item.name, store.dispatch({ type: "deleteItem", itemId: item.id }));
       onClose();
     } catch (err) {
-      setConfirming(false);
       setError(err instanceof DomainError ? err.message : "Operazione non riuscita.");
     }
   }
@@ -250,9 +238,7 @@ export function ItemSheet({ store, item, onClose, onSaved, onDeleted }: ItemShee
             </p>
           ) : null}
           <div class="sheet-footer">
-            <button type="button" class={`btn-danger-outline btn-flex${confirming ? " is-confirming" : ""}`} onClick={handleDelete}>
-              {confirming ? "Confermi?" : "Elimina"}
-            </button>
+            <DeleteButton onDelete={handleDelete} />
             <button type="submit" class="btn-primary item-save-btn">
               Salva
             </button>

@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Multi-arch (amd64/arm64) image: the oven/bun tag is a manifest list.
 
-FROM docker.io/oven/bun:1.3.9 AS build
+FROM docker.io/oven/bun:1.5.0 AS build
 WORKDIR /app
 COPY package.json bun.lock ./
 COPY domain/package.json domain/
@@ -12,7 +12,7 @@ COPY domain domain
 COPY web web
 RUN bun run --cwd web build
 
-FROM docker.io/oven/bun:1.3.9 AS runtime
+FROM docker.io/oven/bun:1.5.0 AS runtime
 WORKDIR /app
 # Forces config.ts to refuse DEV_USER, so a dev .env can never open an identity bypass.
 ENV NODE_ENV=production \

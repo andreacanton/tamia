@@ -37,8 +37,9 @@ test("pulling the list down syncs it; a short pull, a sideways one and one in a 
   await expect(page.getByText("Tira per aggiornare")).toBeVisible();
   await send("touchEnd");
   await expect(shell).not.toHaveClass(/is-pulling/);
-  // Below the rows, where it is not a swipe either.
-  await drag(120, 40, 600);
+  // From the first section title: on a row it would be a swipe.
+  const title = (await page.getByRole("heading", { name: /Da comprare/ }).boundingBox())!;
+  await drag(120, 40, title.y + title.height / 2);
   await expect(shell).not.toHaveClass(/is-pulling/);
   await send("touchEnd");
   await page.waitForTimeout(400);

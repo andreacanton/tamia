@@ -293,7 +293,7 @@ The running server notices the new events within about 5 seconds and wakes the o
 
 The CI pipeline (`.github/workflows/ci.yml`) tests every commit and, on push to `main`, builds and pushes `ghcr.io/andreacanton/tamia:latest` and `ghcr.io/andreacanton/tamia:sha-<short>`.
 
-For unattended updates on a Linux host, a systemd user timer can run `scripts/update.sh` every 10 minutes: it runs `docker compose pull` and, only when the image ID differs from the one recorded in `$DATA_DIR/.update-applied`, recreates the container, waits for it to be healthy and records the healthy image ID. A failed run leaves the record unchanged, so the next run retries.
+For unattended updates on a Linux host, a systemd user timer can run `scripts/update.sh` every 10 minutes: it runs `docker compose pull` and, only when the image ID differs from the one recorded in `$DATA_DIR/.update-applied`, recreates the container, waits for it to be healthy and records the healthy image ID. It then removes the images it replaced, which stay on the host untagged; other projects' images and tagged ones are not touched, and any version can still be pulled from GHCR. A failed run leaves the record unchanged, so the next run retries.
 
 Install the timer once (assumes the repo is at `~/tamia`):
 

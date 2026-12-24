@@ -44,6 +44,7 @@ case "$1 $2" in
     echo cid123
     ;;
   "image inspect")
+    if [[ "$4" == *Labels* ]]; then cat "$F/source"; exit 0; fi
     echo "$5" > "$F/inspected_image"
     cat "$F/local_image"
     ;;
@@ -54,8 +55,19 @@ case "$1 $2" in
       *) exit 2 ;;
     esac
     ;;
+  "image ls")
+    echo "$*" > "$F/listed"
+    cat "$F/untagged"
+    ;;
+  "image rm")
+    echo "$*" >> "$F/removals"
+    [[ -e "$F/rm_fail" ]] && exit 1
+    exit 0
+    ;;
   *) exit 2 ;;
 esac`);
+  put("source", "https://example.test/tamia\n");
+  put("untagged", "");
   put("local_image", "sha256:aaa111\n");
   put("remote_image", "sha256:aaa111\n");
   put("running_image", "sha256:aaa111\n");
@@ -149,6 +161,58 @@ describe("update.sh", () => {
     expect(get("compose_data_dir").trim()).toBe("unset");
     expect(get("inspected_image").trim()).toBe(customImage);
     expect(readFileSync(join(dataDir, ".update-applied"), "utf8").trim()).toBe("sha256:bbb222");
+  });
+});
+
+describe("update.sh image cleanup", () => {
+  const removed = () => get("removals").split("\n").filter(Boolean);
+
+  beforeEach(() => {
+    put("remote_image", "sha256:bbb222\n");
+    put("untagged", "sha256:aaa111\nsha256:older0\n");
+  });
+
+  test("after a healthy update removes the untagged images of the same source, and only those", () => {
+    const r = run();
+    expect(r.code).toBe(0);
+    expect(removed()).toEqual(["image rm sha256:aaa111", "image rm sha256:older0"]);
+    expect(r.out).toContain("removed 2 replaced image(s)");
+    expect(get("listed")).toContain("--filter dangling=true");
+    expect(get("listed")).toContain("--filter label=org.opencontainers.image.source=https://example.test/tamia");
+  });
+
+  test("never removes the deployed image, even if it is untagged", () => {
+    put("untagged", "sha256:bbb222\nsha256:aaa111\n");
+    expect(run().code).toBe(0);
+    expect(removed()).toEqual(["image rm sha256:aaa111"]);
+  });
+
+  test("an image without a source label removes nothing", () => {
+    for (const source of ["\n", "<no value>\n"]) {
+      put("source", source);
+      put("running_image", "sha256:aaa111\n");
+      expect(run().code).toBe(0);
+    }
+    expect(get("listed")).toBe("");
+    expect(removed()).toEqual([]);
+  });
+
+  test("removes nothing when up to date or when the update fails", () => {
+    put("health", "unhealthy\n");
+    expect(run().code).not.toBe(0);
+    put("health", "healthy\n");
+    put("remote_image", "sha256:aaa111\n");
+    put("running_image", "sha256:aaa111\n");
+    expect(run().out).toContain("up to date");
+    expect(removed()).toEqual([]);
+  });
+
+  test("a failed removal is a warning: the update still succeeds and is recorded", () => {
+    put("rm_fail", "1");
+    const r = run();
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("warning: could not remove every replaced image");
+    expect(applied()).toBe("sha256:bbb222");
   });
 });
 

@@ -69,8 +69,8 @@ An epic has one branch and one main pull request; its parts are merged into that
 
 `.github/workflows/ci.yml` runs on GitHub Actions on every push to `main` and on pull requests:
 
-- `build` (`ubuntu-latest`, Bun 1.3.9): `bun install --frozen-lockfile`, `typecheck`, `test`, `build`.
-- `e2e` (`ubuntu-latest`, Bun 1.3.9 + `bunx playwright install --with-deps chromium`): `bun run test:e2e`; on failure it uploads the Playwright report artifact.
+- `build` (`ubuntu-latest`, Bun 1.5.0): `bun install --frozen-lockfile`, `typecheck`, `test`, `build`.
+- `e2e` (`ubuntu-latest`, Bun 1.5.0 + `bunx playwright install --with-deps chromium`): `bun run test:e2e`; on failure it uploads the Playwright report artifact.
 - `publish` (`ubuntu-24.04-arm`, only on push to `main` after `build` and `e2e`): builds and pushes `ghcr.io/andreacanton/tamia:latest` and `ghcr.io/andreacanton/tamia:sha-<short>`.
 
 Unattended deployment on a Linux host uses a systemd user timer that runs `scripts/update.sh` every 10 minutes: it runs `docker compose pull` and recreates the container only when the image ID changed (recording the healthy image ID in `$DATA_DIR/.update-applied`). The GHCR image is public, so no credentials are needed. Setup and rollback are in the README ("Self-hosting (Docker + Tailscale)", "Updating & rollback").

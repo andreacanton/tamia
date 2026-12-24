@@ -66,7 +66,7 @@ Tamia runs in Docker and delegates authentication to [Tailscale](https://tailsca
 
 ## Local development
 
-Requires [Bun](https://bun.sh/) (1.3.9+).
+Requires [Bun](https://bun.sh/) (1.5.0+).
 
 ```bash
 cp .env.example .env   # sets DATABASE_PATH, PORT and DEV_USER for local dev

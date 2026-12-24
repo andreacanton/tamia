@@ -56,6 +56,9 @@ export function createStore(options: StoreOptions): Store {
   let pending: DomainEvent[] = [];
   let seq = 0;
   let status: SyncStatus = "idle";
+  /** The saved log has been read (or given up on), and then a first sync has ended, well or not. */
+  let restored = false;
+  let settled = false;
   let dispatchCount = 0;
   let storageUnavailable = false;
   let lastAt = 0;
@@ -76,7 +79,7 @@ export function createStore(options: StoreOptions): Store {
   const listeners = new Set<() => void>();
 
   const snapshot = () => {
-    state = { domain, log, status, pending: pending.length, dispatchCount, storageUnavailable, discarded };
+    state = { domain, log, loading: log.length === 0 && !settled, status, pending: pending.length, dispatchCount, storageUnavailable, discarded };
   };
   const emit = () => {
     snapshot();
@@ -233,6 +236,7 @@ export function createStore(options: StoreOptions): Store {
         status = "error";
         again = false;
       }
+      settled ||= restored;
       emit();
       await flush();
     } while (again);
@@ -290,6 +294,7 @@ export function createStore(options: StoreOptions): Store {
         new Promise<null>((resolve) => (timeout = setTimeout(() => resolve(null), loadTimeoutMs))),
       ]);
       clearTimeout(timeout);
+      restored = true;
       if (!saved) {
         useMemoryOnly();
         emit();

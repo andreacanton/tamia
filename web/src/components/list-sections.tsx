@@ -306,6 +306,17 @@ export function RemindersSection<T extends ReminderListRow>({
   );
 }
 
+/** Stands in for the Home list until the saved items, or on a new phone the first sync, are there. */
+export function ListSkeleton() {
+  return (
+    <div class="skeleton-list" role="status" aria-label="Caricamento della lista" data-testid="list-skeleton">
+      <div class="skeleton-row" />
+      <div class="skeleton-row" />
+      <div class="skeleton-row" />
+    </div>
+  );
+}
+
 /** Collapsible "Per altri luoghi" list in Store mode. */
 export function ElsewhereSection({ rows }: { rows: ElsewhereRow[] }) {
   if (rows.length === 0) return null;

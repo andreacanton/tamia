@@ -36,6 +36,32 @@ describe("store", () => {
     expect(store.getState().pending).toBe(0);
   });
 
+  test("loading lasts until there are items, or until the first sync ends without any", async () => {
+    const server = createMemoryServer();
+    const conn = server.connect();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const slow: Transport = { push: (e) => conn.push(e), pull: async (a) => (await gate, conn.pull(a)) };
+    const { store } = makeStore(server, "a", slow);
+    const started = store.start();
+    await Promise.resolve();
+    expect(store.getState().loading).toBe(true);
+    release();
+    await started;
+    expect(store.getState().loading).toBe(false);
+    store.stop();
+
+    const { store: offline, conn: down } = makeStore(server, "b");
+    down.offline = true;
+    await offline.start();
+    expect(offline.getState().loading).toBe(false);
+    offline.stop();
+
+    const { store: early } = makeStore(server, "c", slow);
+    early.dispatch({ type: "add", text: "Latte" });
+    expect(early.getState().loading).toBe(false);
+  });
+
   test("a failed send stays pending and a later sync delivers it once", async () => {
     const server = createMemoryServer();
     const { store, conn } = makeStore(server);

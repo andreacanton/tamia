@@ -5,7 +5,7 @@ import { AppHeader, syncIndicator } from "../src/components/app-header.tsx";
 import type { Place } from "@tamia/domain";
 
 describe("syncIndicator", () => {
-  test("nothing when synced, a cloud when offline or failed, a spinner while syncing", () => {
+  test("nothing when synced, a cloud when offline or failed, syncing while a sync runs", () => {
     expect(syncIndicator("idle", 0)).toBe("synced");
     expect(syncIndicator("syncing", 2)).toBe("syncing");
     expect(syncIndicator("syncing", 0)).toBe("syncing");
@@ -19,7 +19,7 @@ describe("AppHeader", () => {
     { id: "p1", name: "Bottega Alfa", radius: 100, position: null, favorite: false },
     { id: "p2", name: "Mercato Beta", radius: 150, position: null, favorite: false },
   ];
-  const base = { places, syncStatus: "idle" as const, pendingCount: 0, detectedPlaceId: null, onSelectMode: () => {} };
+  const base = { places, syncStatus: "idle" as const, pendingCount: 0, logoDrawing: false, onLogoCycle: () => {}, detectedPlaceId: null, onSelectMode: () => {} };
 
   test("renders wordmark, Luoghi link and chips, with no sync, history or banner controls", () => {
     let selectedMode: unknown = null;
@@ -72,8 +72,19 @@ describe("AppHeader", () => {
     expect(collectNodes(synced).some((n) => n.props.role === "img")).toBe(false);
   });
 
-  test("while syncing the header is not synced; the spinner itself waits before showing", () => {
-    const tree = AppHeader({ ...base, mode: "home", syncStatus: "syncing", pendingCount: 1 });
-    expect(tree.props["data-sync"]).toBe("syncing");
+  test("while syncing the header is not synced; the logo redraws itself and is named only once `logoDrawing`", () => {
+    const syncing = { ...base, mode: "home" as const, syncStatus: "syncing" as const, pendingCount: 1 };
+    const still = AppHeader(syncing);
+    expect(still.props["data-sync"]).toBe("syncing");
+    expect(collectNodes(still).some((n) => n.props.role === "img")).toBe(false);
+
+    let cycles = 0;
+    const nodes = collectNodes(AppHeader({ ...syncing, logoDrawing: true, onLogoCycle: () => cycles++ }));
+    const logo = nodes.find((n) => n.props.role === "img");
+    expect(logo?.props["aria-label"]).toBe("Sincronizzazione in corso");
+    expect(logo?.props.class).toContain("is-drawing");
+    expect(collectNodes(logo).some((n) => n.type === "svg")).toBe(true);
+    (logo!.props.onAnimationIteration as () => void)();
+    expect(cycles).toBe(1);
   });
 });

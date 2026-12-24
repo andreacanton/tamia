@@ -10,7 +10,6 @@ import {
   GripIcon,
   ChevronDownIcon,
   CloudOffIcon,
-  SpinnerIcon,
   HomeIcon,
   PinIcon,
   PlusIcon,
@@ -24,7 +23,6 @@ describe("inline SVG icon helpers", () => {
   const icons = [
     ["ChevronDownIcon", ChevronDownIcon],
     ["CloudOffIcon", CloudOffIcon],
-    ["SpinnerIcon", SpinnerIcon],
     ["PinIcon", PinIcon],
     ["ChevronLeftIcon", ChevronLeftIcon],
     ["PlusIcon", PlusIcon],

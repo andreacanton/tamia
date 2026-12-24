@@ -10,6 +10,8 @@ export interface StoreState {
   readonly domain: DomainState;
   /** The whole event log, confirmed and pending: undo and the cart read it. */
   readonly log: readonly DomainEvent[];
+  /** Nothing to show yet: the log is empty and the saved one, or the first sync, may still bring items. */
+  readonly loading: boolean;
   readonly status: SyncStatus;
   /** Events applied locally and not yet accepted by the server. */
   readonly pending: number;

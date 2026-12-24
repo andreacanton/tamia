@@ -219,7 +219,7 @@ Signal is poor in supermarkets, so sync is real time and offline-first.
 
 ### Sync status
 
-The header has no sync button or label. A crossed-out cloud ("Offline") shows while offline or after a sync error, a small spinner ("Sincronizzazione in corso") while syncing, and nothing when synced. The spinner appears only after about 400 ms, so a quick sync does not flicker, and it does not turn under `prefers-reduced-motion`. The header carries `data-sync` (`synced`, `syncing` or `offline`), which the end-to-end tests wait on before a reload. The app syncs on reconnect, when it becomes visible again and on a timer.
+The header has no sync button or label. A crossed-out cloud ("Offline") shows while offline or after a sync error; while syncing, the logo itself ("Sincronizzazione in corso") is erased and drawn again; when synced it stays still. The logo starts moving only after about 400 ms, so a quick sync does not flicker, and always finishes the cycle, so it is never cut halfway. Under `prefers-reduced-motion` it only fades. Home shows three placeholder rows, instead of the "all done" message, until the saved items are read or, on a phone with none, the first sync ends. The header carries `data-sync` (`synced`, `syncing` or `offline`), which the end-to-end tests wait on before a reload. The app syncs on reconnect, when it becomes visible again and on a timer.
 
 ### GPS
 

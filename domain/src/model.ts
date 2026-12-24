@@ -69,6 +69,11 @@ export interface PlaceFields {
   favorite: boolean;
 }
 
+/** What the log holds for a place: its fields, plus the mark that hides it for good (`deletePlace`). */
+export interface PlaceLogFields extends PlaceFields {
+  deleted: boolean;
+}
+
 /** Keyed by `priceKey(itemId, placeId)`. Null clears the price. */
 export interface PriceFields {
   price: PriceValue | null;
@@ -86,7 +91,7 @@ export interface AvailabilityFields {
 
 export interface EntityFields {
   item: ItemLogFields;
-  place: PlaceFields;
+  place: PlaceLogFields;
   price: PriceFields;
   route: RouteFields;
   availability: AvailabilityFields;
@@ -174,6 +179,7 @@ const FIELD_CHECKS: { [E in Entity]: { [F in keyof EntityFields[E]]: (v: unknown
     position: nullable(isPosition),
     radius: (v) => Number.isInteger(v) && (v as number) >= 10 && (v as number) <= 5000,
     favorite: (v) => typeof v === "boolean",
+    deleted: (v) => typeof v === "boolean",
   },
   price: { price: nullable(isPrice) },
   route: { weight: (v) => v === null || Number.isFinite(v) },

@@ -63,13 +63,14 @@ function placesFor(draft: ItemDraft, unit: Unit): PlaceChange[] {
   });
 }
 
+/** The save of the draft. A place deleted on another phone while the sheet was open is left out of it. */
 const intentFor = (domain: DomainState, opened: Item, draft: ItemDraft, fields: SheetFields): SaveIntent => ({
   type: "saveItem",
   itemId: opened.id,
   opened: sheetFields(opened),
   fields,
-  places: placesFor(draft, draftUnit(domain, opened, draft)),
-  ...(draft.preferredPlaceId !== undefined && { preferredPlaceId: draft.preferredPlaceId }),
+  places: placesFor(draft, draftUnit(domain, opened, draft)).filter((c) => domain.places.has(c.placeId)),
+  ...(draft.preferredPlaceId !== undefined && domain.places.has(draft.preferredPlaceId) && { preferredPlaceId: draft.preferredPlaceId }),
 });
 
 /** The state as it would be after saving the unit and the places of the draft. Throws a `DomainError` when they cannot be saved. */

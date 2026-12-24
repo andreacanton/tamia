@@ -6,13 +6,17 @@ import {
   RADIUS_STEPS,
   compareByName,
   nearestRadiusStep,
+  type DomainEvent,
   type Place,
   type Position,
 } from "@tamia/domain";
 import { useMemo, useState } from "preact/hooks";
 import { useStore, type Store } from "../store/index.ts";
+import { DeleteButton } from "../components/delete-button.tsx";
 import { ChevronLeftIcon, CloseIcon, CrosshairIcon, MapIcon, PinIcon, PinOffIcon, PlusIcon, StarIcon } from "../components/icons.tsx";
+import { FloatingUndoToast } from "../components/list-sections.tsx";
 import { PlaceMap } from "../components/map-picker.tsx";
+import { useUndoToast } from "../use-undo-toast.ts";
 
 const message = (err: unknown) => (err instanceof DomainError ? err.message : "Salvataggio non riuscito.");
 
@@ -157,6 +161,7 @@ export type PlaceEditing = string | "new" | null;
 export function Places({ store, editing, onEditing }: { store: Store; editing: PlaceEditing; onEditing(next: PlaceEditing): void }) {
   const { domain } = useStore(store);
   const places = useMemo(() => alphabeticalPlaces(domain.places.values()), [domain]);
+  const { toast, offer, undo } = useUndoToast(store);
   const place = editing && editing !== "new" ? domain.places.get(editing) : undefined;
 
   return (
@@ -167,13 +172,28 @@ export function Places({ store, editing, onEditing }: { store: Store; editing: P
         onToggleFavorite={(id, favorite) => togglePlaceFavorite(store, id, favorite)}
       />
       {editing === "new" || place ? (
-        <PlaceSheet key={editing} store={store} place={place} onClose={() => onEditing(null)} />
+        <PlaceSheet
+          key={editing}
+          store={store}
+          place={place}
+          onClose={() => onEditing(null)}
+          onDeleted={(name, events) => offer(`Eliminato: ${name}`, events)}
+        />
       ) : null}
+      <FloatingUndoToast toast={toast} onUndo={undo} />
     </>
   );
 }
 
-function PlaceSheet({ store, place, onClose }: { store: Store; place?: Place; onClose(): void }) {
+interface PlaceSheetProps {
+  store: Store;
+  place?: Place;
+  onClose(): void;
+  /** Called after the place was deleted, so the screen can offer the undo. */
+  onDeleted(name: string, events: DomainEvent[]): void;
+}
+
+function PlaceSheet({ store, place, onClose, onDeleted }: PlaceSheetProps) {
   const [name, setName] = useState(place?.name ?? "");
   // A radius saved outside the steps is shown, and saved, on the nearest one.
   const [radius, setRadius] = useState(nearestRadiusStep(place?.radius ?? DEFAULT_RADIUS_M));
@@ -219,6 +239,15 @@ function PlaceSheet({ store, place, onClose }: { store: Store; place?: Place; on
       return;
     }
     onClose();
+  }
+
+  function remove(target: Place) {
+    try {
+      onDeleted(target.name, store.dispatch({ type: "deletePlace", placeId: target.id }));
+      onClose();
+    } catch (err) {
+      setError(err instanceof DomainError ? err.message : "Operazione non riuscita.");
+    }
   }
 
   return (
@@ -352,9 +381,13 @@ function PlaceSheet({ store, place, onClose }: { store: Store; place?: Place; on
           </div>
 
           <div class="sheet-footer">
-            <button type="button" class="btn-secondary btn-flex" onClick={onClose}>
-              Annulla
-            </button>
+            {place ? (
+              <DeleteButton onDelete={() => remove(place)} />
+            ) : (
+              <button type="button" class="btn-secondary btn-flex" onClick={onClose}>
+                Annulla
+              </button>
+            )}
             <button type="submit" class="btn-primary place-save-btn">
               Salva
             </button>

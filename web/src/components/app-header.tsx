@@ -2,6 +2,7 @@
 import type { Place } from "@tamia/domain";
 import type { Mode } from "../mode.ts";
 import type { SyncStatus } from "../store/index.ts";
+import type { LogoDrawing } from "../use-logo-sync.ts";
 import { BrandMark, CloudOffIcon, HomeIcon, PinIcon } from "./icons.tsx";
 
 /** What the header says about sync: nothing when synced with nothing pending, a cloud when offline or failed, the logo redrawing itself while syncing. */
@@ -21,7 +22,7 @@ export interface AppHeaderProps {
   syncStatus: SyncStatus;
   pendingCount: number;
   /** The logo is redrawing itself (see `useLogoSync`). */
-  logoDrawing: boolean;
+  logoDrawing: LogoDrawing;
   /** A cycle of the logo animation ended. */
   onLogoCycle(): void;
   /** The place the GPS detected, marked on its chip. */
@@ -43,7 +44,7 @@ export function AppHeader({ mode, places, syncStatus, pendingCount, logoDrawing,
       <div class="header-top">
         <div class="header-brand">
           <span
-            class={`brand-logo${logoDrawing ? " is-drawing" : ""}`}
+            class={`brand-logo${logoDrawing ? " is-drawing" : ""}${logoDrawing === "pull" ? " is-from-pull" : ""}`}
             role={logoDrawing ? "img" : undefined}
             aria-label={logoDrawing ? "Sincronizzazione in corso" : undefined}
             onAnimationIteration={onLogoCycle}

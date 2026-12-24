@@ -1,6 +1,11 @@
 /** Message the page sends so the waiting worker takes over (see sw.ts). */
 export const SKIP_WAITING = "SKIP_WAITING";
 
+let check = () => {};
+
+/** Looks for a new version of the app; if there is one, `onUpdate` offers it as usual. */
+export const checkForUpdate = () => check();
+
 /**
  * Registers the service worker; production builds only, so the dev server is never cached.
  * `onUpdate` is called with a function when a new version is installed and waiting while a page is open:
@@ -32,9 +37,10 @@ export function registerServiceWorker(onUpdate: (apply: () => void) => void): vo
             if (worker.state === "installed" && navigator.serviceWorker.controller) offer(worker);
           });
         });
+        check = () => void registration.update().catch(() => undefined);
         // An installed PWA can stay suspended for days: look for a new version whenever it comes back.
         document.addEventListener("visibilitychange", () => {
-          if (document.visibilityState === "visible") registration.update().catch(() => undefined);
+          if (document.visibilityState === "visible") check();
         });
       })
       .catch((error) => console.warn("Service worker non registrato", error));

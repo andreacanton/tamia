@@ -1,12 +1,13 @@
 /** @jsxImportSource preact */
 import { comparePlaces } from "@tamia/domain";
 import { render } from "preact";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { AppHeader } from "./components/app-header.tsx";
 import { Toast } from "./components/toast.tsx";
 import { useMode } from "./mode.ts";
 import { useLogoSync } from "./use-logo-sync.ts";
-import { registerServiceWorker } from "./pwa.ts";
+import { usePullRefresh } from "./use-pull-refresh.ts";
+import { checkForUpdate, registerServiceWorker } from "./pwa.ts";
 import { Home } from "./screens/home.tsx";
 import { Places, PlacesHeader, alphabeticalPlaces, normalizeRadii, type PlaceEditing } from "./screens/places.tsx";
 import { StoreMode } from "./screens/store-mode.tsx";
@@ -79,6 +80,12 @@ function App() {
   const { mode, setMode, detected, suggestion, openSuggestion, autoSwitched, undoAutoSwitch } = useMode(store);
   const logo = useLogoSync(status === "syncing");
   const onPlaces = useHash() === "#/luoghi";
+  const shell = useRef<HTMLDivElement>(null);
+  usePullRefresh(shell, !onPlaces, () => {
+    logo.startFromPull();
+    void store.sync();
+    checkForUpdate();
+  });
   const [me, setMe] = useState<Me | null>(null);
   const [update, setUpdate] = useState<(() => void) | null>(null);
   const [placeEditing, setPlaceEditing] = useState<PlaceEditing>(null);
@@ -100,7 +107,7 @@ function App() {
   }, []);
 
   return (
-    <div class="app-shell">
+    <div class="app-shell" ref={shell}>
       {onPlaces ? (
         <PlacesHeader places={placesByName} onAdd={() => setPlaceEditing("new")} />
       ) : (
@@ -132,6 +139,13 @@ function App() {
       <main class="app-main thin-scroll">
         <UpdateBanner apply={update} />
         <SyncAlerts store={store} />
+        {/* Shown by a pull, in the space the list leaves. */}
+        {onPlaces ? null : (
+          <p class="pull-hint" aria-hidden="true">
+            <span class="pull-hint-idle">Tira per aggiornare</span>
+            <span class="pull-hint-armed">Rilascia per aggiornare</span>
+          </p>
+        )}
         {onPlaces ? (
           <Places store={store} editing={placeEditing} onEditing={setPlaceEditing} />
         ) : mode === "home" ? <Home store={store} /> : <StoreMode key={mode.placeId} store={store} placeId={mode.placeId} />}

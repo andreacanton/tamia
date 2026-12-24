@@ -607,6 +607,49 @@ button.drag-handle:hover {
 }
 
 /* Home and Store mode list sections, rows, and the collapsible boxes */
+/* Pull to refresh: how far down the list is, and how close to a refresh, 0 to 1 (use-pull-refresh.ts sets them). */
+@property --pull-y {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --pull {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+.pull-hint {
+  height: 0;
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  opacity: var(--pull);
+  pointer-events: none;
+}
+.app-shell:not(.is-pulling) .pull-hint,
+.app-shell:not(.is-pull-armed) .pull-hint-armed,
+.is-pull-armed .pull-hint-idle {
+  display: none;
+}
+.is-pulling .pull-hint {
+  transform: translateY(calc(var(--pull-y) / 2 - 9px));
+}
+.is-pulling .sections-stack {
+  transform: translateY(var(--pull-y));
+}
+/* The pull erases the logo along its path; the refresh draws it again. */
+@media (prefers-reduced-motion: no-preference) {
+  .is-pulling .brand-logo:not(.is-drawing) path {
+    stroke-dasharray: 460 506;
+    stroke-dashoffset: calc(-470 * var(--pull));
+  }
+  .is-pulling .brand-logo:not(.is-drawing) rect {
+    transform-origin: 60px 60px;
+    transform: scale(calc(1 - var(--pull)));
+  }
+}
 .sections-stack {
   position: relative;
   display: flex;
@@ -1216,6 +1259,11 @@ details.elsewhere-box[open] .elsewhere-chevron {
   .brand-logo.is-drawing rect {
     animation: none;
   }
+}
+/* The pull has already erased the logo: go on from there. */
+.brand-logo.is-from-pull path,
+.brand-logo.is-from-pull rect {
+  animation-delay: -0.6s;
 }
 .brand-title {
   margin: 0;

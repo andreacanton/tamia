@@ -27,7 +27,7 @@ Issues, pull requests, commits and tests never contain the real Keep note: no re
 - Small, self-contained changes (documentation, rules, tweaks with no design choice) can go in a pull request without an issue, still on their own branch.
 - Issues without a milestone are the backlog; a milestone groups the issues of one step of work.
 - Every issue has one `area/…` label and one `type/…` label; `blocked` marks an external wait.
-- An open design choice is a `type/decision` issue, closed by updating the README (the source of truth for design) before the code that depends on it.
+- Design choices are made by doing the work: the pull request that implements one records it in the README (the source of truth for design), with the reason. There are no separate decision issues.
 - Dependencies between issues are noted as `Blocked by #n` in the issue body.
 - Templates are in `.github/ISSUE_TEMPLATE/`.
 
@@ -43,7 +43,6 @@ Issues, pull requests, commits and tests never contain the real Keep note: no re
 | `area/infra` | CI, Docker, deploy, backup |
 | `type/feature` | New behavior |
 | `type/bug` | Wrong behavior |
-| `type/decision` | Design choice to record in the README |
 | `type/docs` | Documentation |
 | `type/refactor` | Restructuring with no behavior change |
 | `blocked` | Waiting on something external (a check on a device, an answer from a user) |

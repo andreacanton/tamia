@@ -43,4 +43,4 @@ The server needs `DATABASE_PATH` (required); `PORT` defaults to 3200 and `DEV_US
 - **Real data stays out of git**: the Keep note export lives in `data/` (gitignored). Issues, commits and tests use invented items and store names, never the real note's content. Scripts reading the export print counts only.
 - **Deployment**: Docker with host networking, server listening on `127.0.0.1:3200`, exposed on its own HTTPS origin via `tailscale serve`.
 
-New open design choices are `type/decision` issues: do not decide them in code before the issue is closed and the README updated.
+Design choices are made in the pull request that implements them: record the choice and its reason in the README in the same pull request. Ask the person only when the choice changes their goal.

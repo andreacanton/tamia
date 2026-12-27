@@ -4,7 +4,7 @@
   "type": "module",
   "dependencies": {
     "@tamia/domain": "workspace:*",
-    "@hono/bun": "1.0.2",
-    "hono": "5.0.3"
+    "@hono/bun": "1.0.3",
+    "hono": "5.0.5"
   }
 }

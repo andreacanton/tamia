@@ -293,7 +293,9 @@ The running server notices the new events within about 5 seconds and wakes the o
 
 The CI pipeline (`.github/workflows/ci.yml`) tests every commit and, on push to `main`, builds and pushes `ghcr.io/andreacanton/tamia:latest` and `ghcr.io/andreacanton/tamia:sha-<short>`.
 
-For unattended updates on a Linux host, a systemd user timer can run `scripts/update.sh` every 10 minutes: it runs `docker compose pull` and, only when the image ID differs from the one recorded in `$DATA_DIR/.update-applied`, recreates the container, waits for it to be healthy and records the healthy image ID. It then removes the images it replaced, which stay on the host untagged; other projects' images and tagged ones are not touched, and any version can still be pulled from GHCR. A failed run leaves the record unchanged, so the next run retries.
+For unattended updates on a Linux host, a systemd user timer can run `scripts/update.sh` every 10 minutes: it fast-forwards the clone to `origin/main`, runs `docker compose pull` and, only when the image ID or the commit differs from those recorded in `$DATA_DIR/.update-applied`, runs `docker compose up -d`, waits for the container to be healthy and records both. The container restarts only if the image or `docker-compose.yml` changed. It then removes the images it replaced, which stay on the host untagged; other projects' images and tagged ones are not touched, and any version can still be pulled from GHCR. A failed run leaves the record unchanged, so the next run retries.
+
+The clone is updated too because `docker-compose.yml` and the script itself run from it, not from the image. It must stay clean: if a local edit or commit makes `git pull --ff-only` fail, the run stops and the image is not updated either. A run that finds another branch (or a detached HEAD) checked out switches back to `main`, so pin an image to roll back (see below) instead of checking out an old commit. The systemd units are copies: when `scripts/systemd/` changes, repeat the `cp` and `daemon-reload` below.
 
 Install the timer once (assumes the repo is at `~/tamia`):
 

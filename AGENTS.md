@@ -23,7 +23,7 @@ bun run db:migrate     # apply pending migrations to DATABASE_PATH
 bun run import <export.json>   # Keep import, first pass: writes data/keep-review.json, prints counts only
 bun run import --apply data/keep-review.json --author <login> [--replace]   # second pass, needs DATABASE_PATH
 bun run test:e2e       # Playwright end-to-end test (builds web, temp DB, free port)
-scripts/update.sh      # unattended update: pull latest GHCR image and recreate container if image ID changed
+scripts/update.sh      # unattended update: git pull, pull latest GHCR image and recreate container if something changed
 docker compose pull && docker compose up -d   # pull the GHCR image and run it (host network)
 ```
 

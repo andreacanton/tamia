@@ -1,19 +1,61 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const SCRIPT = join(import.meta.dir, "../../scripts/update.sh");
 
 // Runs scripts/update.sh in a temp folder with fake docker in PATH, so nothing
-// real is touched. State lives in plain files.
+// real is touched. State lives in plain files. Git is the real one: `root/repo` is a
+// clone of `root/origin`, a local repository.
 let root: string;
 let fake: string;
+let template: string;
+
+const GIT_ENV = {
+  PATH: process.env.PATH ?? "",
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_AUTHOR_NAME: "Test",
+  GIT_AUTHOR_EMAIL: "test@example.test",
+  GIT_COMMITTER_NAME: "Test",
+  GIT_COMMITTER_EMAIL: "test@example.test",
+};
+
+function git(repo: string, ...args: string[]) {
+  const r = Bun.spawnSync(["git", "-C", repo, ...args], { env: GIT_ENV });
+  if (r.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr.toString()}`);
+  return r.stdout.toString().trim();
+}
+
+const head = (name = "repo") => git(join(root, name), "rev-parse", "HEAD");
+
+/** Commits a file on the remote's main and returns the new commit. */
+function release(path: string, content: string) {
+  writeFileSync(join(root, "origin", path), content);
+  git(join(root, "origin"), "add", ".");
+  git(join(root, "origin"), "commit", "--quiet", "-m", `Change ${path}`);
+  return head("origin");
+}
+
+beforeAll(() => {
+  template = mkdtempSync(join(tmpdir(), "tamia-update-origin-"));
+  mkdirSync(join(template, "scripts"));
+  copyFileSync(SCRIPT, join(template, "scripts/update.sh"));
+  chmodSync(join(template, "scripts/update.sh"), 0o755);
+  writeFileSync(join(template, "docker-compose.yml"), "services: {}\n");
+  git(template, "init", "--quiet", "--initial-branch=main");
+  git(template, "add", ".");
+  git(template, "commit", "--quiet", "-m", "First");
+});
+
+afterAll(() => rmSync(template, { recursive: true, force: true }));
 
 const put = (name: string, value: string) => writeFileSync(join(fake, name), value);
 const get = (name: string) => (existsSync(join(fake, name)) ? readFileSync(join(fake, name), "utf8") : "");
 const calls = () => get("calls").split("\n").filter(Boolean);
-const applied = () => readFileSync(join(root, "data/.update-applied"), "utf8").trim();
+const record = () => readFileSync(join(root, "data/.update-applied"), "utf8").trim();
+const applied = () => record().split(" ")[0];
 
 function exe(path: string, body: string) {
   writeFileSync(path, `#!/usr/bin/env bash\n${body}\n`);
@@ -24,10 +66,9 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "tamia-update-"));
   fake = join(root, "fake");
   const bin = join(root, "bin");
-  const repo = join(root, "repo");
-  for (const d of [fake, bin, join(repo, "scripts")]) mkdirSync(d, { recursive: true });
-  copyFileSync(SCRIPT, join(repo, "scripts/update.sh"));
-  chmodSync(join(repo, "scripts/update.sh"), 0o755);
+  for (const d of [fake, bin]) mkdirSync(d, { recursive: true });
+  cpSync(template, join(root, "origin"), { recursive: true });
+  git(root, "clone", "--quiet", "origin", "repo");
   exe(join(bin, "docker"), `F="${fake}"
 case "$1 $2" in
   "compose pull")
@@ -37,6 +78,7 @@ case "$1 $2" in
     ;;
   "compose up")
     echo "up $*" >> "$F/calls"
+    cp docker-compose.yml "$F/compose_file"
     echo "\${DATA_DIR-unset}" > "$F/compose_data_dir"
     cp "$F/local_image" "$F/running_image"
     ;;
@@ -73,11 +115,12 @@ esac`);
   put("running_image", "sha256:aaa111\n");
   put("health", "healthy\n");
   mkdirSync(join(root, "data"), { recursive: true });
-  writeFileSync(join(root, "data/.update-applied"), "sha256:aaa111\n");
+  writeFileSync(join(root, "data/.update-applied"), `sha256:aaa111 ${head()}\n`);
 });
 
 function run(env: Record<string, string | undefined> = {}) {
   const all: Record<string, string | undefined> = {
+    ...GIT_ENV,
     PATH: `${join(root, "bin")}:${process.env.PATH}`,
     HOME: root,
     DATA_DIR: join(root, "data"),
@@ -160,7 +203,74 @@ describe("update.sh", () => {
     expect(r.code).toBe(0);
     expect(get("compose_data_dir").trim()).toBe("unset");
     expect(get("inspected_image").trim()).toBe(customImage);
-    expect(readFileSync(join(dataDir, ".update-applied"), "utf8").trim()).toBe("sha256:bbb222");
+    expect(readFileSync(join(dataDir, ".update-applied"), "utf8").trim()).toBe(`sha256:bbb222 ${head()}`);
+  });
+});
+
+describe("update.sh git clone", () => {
+  const ups = () => calls().filter((c) => c.startsWith("up"));
+
+  test("new commit with the same image: updates the clone, applies the new compose file and records the commit", () => {
+    const commit = release("docker-compose.yml", "services: { tamia: {} }\n");
+    const r = run();
+    expect(r.code).toBe(0);
+    expect(head()).toBe(commit);
+    expect(ups()).toHaveLength(1);
+    expect(get("compose_file")).toBe("services: { tamia: {} }\n");
+    expect(record()).toBe(`sha256:aaa111 ${commit}`);
+    expect(run().out).toContain("up to date");
+    expect(ups()).toHaveLength(1);
+  });
+
+  test("a commit that failed to become healthy is retried on the next run", () => {
+    const commit = release("docker-compose.yml", "services: { tamia: {} }\n");
+    put("health", "unhealthy\n");
+    expect(run().code).not.toBe(0);
+    put("health", "healthy\n");
+    expect(run().out).toContain("update done");
+    expect(record()).toBe(`sha256:aaa111 ${commit}`);
+  });
+
+  test("a new version of the script lets the current run finish and is used by the next one", () => {
+    // Longer than the original and wrong from the first line, so reading any of it fails.
+    release("scripts/update.sh", `#!/usr/bin/env bash\n${"echo new script; exit 7\n".repeat(1000)}`);
+    const r = run();
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("update done");
+    expect(r.out).not.toContain("new script");
+    expect(run()).toEqual({ code: 7, out: "new script\n" });
+  });
+
+  test("a record without the commit is applied again once and completed", () => {
+    writeFileSync(join(root, "data/.update-applied"), "sha256:aaa111\n");
+    expect(run().out).toContain("update done");
+    expect(record()).toBe(`sha256:aaa111 ${head()}`);
+    expect(run().out).toContain("up to date");
+  });
+
+  test("a clone on another branch or a detached HEAD goes back to main", () => {
+    const repo = join(root, "repo");
+    for (const args of [["checkout", "--quiet", "-b", "try-something"], ["checkout", "--quiet", "--detach"]]) {
+      git(repo, ...args);
+      const commit = release("notes.md", args.join(" "));
+      const r = run();
+      expect(r.code).toBe(0);
+      expect(r.out).toContain("switching back to main");
+      expect(git(repo, "symbolic-ref", "--short", "HEAD")).toBe("main");
+      expect(head()).toBe(commit);
+    }
+  });
+
+  test("a clone that cannot fast-forward fails before touching docker and keeps the local edit", () => {
+    const local = join(root, "repo/docker-compose.yml");
+    writeFileSync(local, "services: { local: {} }\n");
+    release("docker-compose.yml", "services: { tamia: {} }\n");
+    put("remote_image", "sha256:bbb222\n");
+    const before = record();
+    expect(run().code).not.toBe(0);
+    expect(calls()).toEqual([]);
+    expect(record()).toBe(before);
+    expect(readFileSync(local, "utf8")).toBe("services: { local: {} }\n");
   });
 });
 

@@ -1,5 +1,5 @@
 [Unit]
-Description=Update Tamia (pull GHCR image, restart)
+Description=Update Tamia (git pull, pull GHCR image, restart)
 After=network-online.target docker.service
 Wants=network-online.target
 

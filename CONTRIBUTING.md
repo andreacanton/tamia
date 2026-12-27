@@ -73,7 +73,7 @@ An epic has one branch and one main pull request; its parts are merged into that
 - `e2e` (`ubuntu-latest`, Bun 1.5.0 + `bunx playwright install --with-deps chromium`): `bun run test:e2e`; on failure it uploads the Playwright report artifact.
 - `publish` (`ubuntu-24.04-arm`, only on push to `main` after `build` and `e2e`): builds and pushes `ghcr.io/andreacanton/tamia:latest` and `ghcr.io/andreacanton/tamia:sha-<short>`.
 
-Unattended deployment on a Linux host uses a systemd user timer that runs `scripts/update.sh` every 10 minutes: it runs `docker compose pull` and recreates the container only when the image ID changed (recording the healthy image ID in `$DATA_DIR/.update-applied`). The GHCR image is public, so no credentials are needed. Setup and rollback are in the README ("Self-hosting (Docker + Tailscale)", "Updating & rollback").
+Unattended deployment on a Linux host uses a systemd user timer that runs `scripts/update.sh` every 10 minutes: it fast-forwards the clone to `origin/main`, runs `docker compose pull` and recreates the container only when the image or `docker-compose.yml` changed (recording the healthy image ID and commit in `$DATA_DIR/.update-applied`). So a change to the script or to `docker-compose.yml` reaches the host as soon as it is merged, a few minutes before the image built from the same commit: it must also work with the previous image. The GHCR image is public, so no credentials are needed. Setup and rollback are in the README ("Self-hosting (Docker + Tailscale)", "Updating & rollback").
 
 ## Dependency updates
 

@@ -20,7 +20,7 @@ interface Box {
   height: number;
 }
 
-const isRow = (key: string) => key.startsWith("item:") || key.startsWith("pantry:") || key.startsWith("cart:");
+const isRow = (key: string) => key.startsWith("item:") || key.startsWith("pantry:") || key.startsWith("cart:") || key.startsWith("putaway:");
 
 /** What to animate between two renders, by `data-motion` key. `null` when too much changed at once. */
 export function motionPlan(

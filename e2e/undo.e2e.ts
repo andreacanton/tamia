@@ -132,14 +132,14 @@ test("item sheet: one save, one toast, and its Annulla undoes everything, on Hom
   await page.goto("/");
   await addPlace(page, "Negozio toast");
   await add(page, "Olio toast");
-  const watch = page.getByRole("region", { name: /Da tenere d'occhio/ });
+  const watch = page.locator("li.item-card--watchlist");
   for (const mode of ["Casa", "Negozio toast"]) {
     await page.getByRole("group", { name: "Modalità e luoghi" }).getByRole("button", { name: mode, exact: true }).click();
     const { sheet } = await draftEverything(page, "Olio toast", "Negozio toast");
     // The price still open in its editor is saved too.
     await sheet.getByRole("button", { name: "Salva", exact: true }).click();
     await expect(sheet).toBeHidden();
-    const saved = watch.getByRole("listitem").filter({ hasText: "Olio toast nuovo" });
+    const saved = watch.filter({ hasText: "Olio toast nuovo" });
     await expect(saved).toContainText("max 9,00 €");
     await expect(saved).toContainText("2,00 €/l");
     const toast = page.getByRole("status");

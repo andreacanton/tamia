@@ -96,10 +96,12 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 |---|---|---|
 | Needed | To buy | At the top, in route order |
 | Watchlist | Buy only below a threshold (e.g. oil, max 9 €/l) | Separate section, with the threshold shown as "max X €" |
-| Reminder | Not a purchase: something to do or remember | Only at its associated place |
+| Memo (stored as `reminder`) | Not a purchase: something to do or remember | Only at its associated place |
 | Catalog | Not needed now, can be reactivated | Hidden; recoverable via search (quick add reactivates it) |
 
 *Why four states:* a two-state list cannot distinguish "buy it" from "buy it only if cheap". The watchlist is the missing state, and it is what prevents wrong purchases.
+
+A memo is the `reminder` state under its name in the app: tasks and reminders are one thing, and only the words changed. *Why:* the value in the log stays, so old events and phones on an older version keep working.
 
 ### Thresholds
 
@@ -114,7 +116,7 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 
 1. **Checking a needed item** moves it to catalog and clears its quantity.
 2. **Checking a watchlist item** leaves it in watchlist, keeps its quantity and records the purchase as an event. To stop watching it, move it to catalog by hand (which clears its quantity). *Why:* a bought watchlist item is usually bought again when cheap, so it should keep being watched.
-3. **Checking a done reminder** moves it to catalog and clears its quantity.
+3. **Checking a done memo** moves it to catalog and clears its quantity.
 4. **Moving any item to catalog clears its quantity.** The reset is recorded as an event carrying the previous value, so the quantity does not carry over to future trips while remaining recoverable.
 5. **Undo** is a new event that restores the previous value of each changed field, timestamped now — so undoing a check or catalog move restores the quantity along with the state, and undoing adding a new item returns it to catalog and clears its quantity. It syncs like any edit and never rewrites history.
 6. **Each person undoes their own last action** with a short-lived "Undo" toast. A check in Store mode shows no toast: the item goes into the cart, and a tap there puts it back (see "Shared cart"). There is no "recently checked" list: an older action is put right from the item sheet or by quick add, which reactivates a catalog item.
@@ -128,14 +130,14 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 
 ### Places
 
-"Place" is broader than a supermarket: any place tied to a purchase or a reminder (a tailor, a pharmacy). An item is tied to places in three ways: a preferred place, a price recorded there, or an explicit "available here" mark, which links it to a place without needing a price.
+"Place" is broader than a supermarket: any place tied to a purchase or a memo (a tailor, a pharmacy). An item is tied to places in three ways: a preferred place, a price recorded there, or an explicit "available here" mark, which links it to a place without needing a price.
 
 - A needed item shows at every linked place; an item with no linked place is needed everywhere. The watchlist in Store mode follows the same rule.
-- **Places have no kind.** Every place works the same way in Store mode: Needed, then watchlist, then the reminders of that place. *Why:* the store/other split only changed the order of the sections, and the watchlist listed every watched item at every store; the link rule above already keeps a pharmacy's list short. Old `place.kind` events stay in the log and still pass validation, like `item.brand`, but the projection ignores them and nothing writes them any more (place editor, `addPlace`, Keep import).
+- **Places have no kind.** Every place works the same way in Store mode: Needed, then watchlist, then the memos of that place. *Why:* the store/other split only changed the order of the sections, and the watchlist listed every watched item at every store; the link rule above already keeps a pharmacy's list short. Old `place.kind` events stay in the log and still pass validation, like `item.brand`, but the projection ignores them and nothing writes them any more (place editor, `addPlace`, Keep import).
 - An item tied to at least one place always has exactly one preferred place, so there is no "no preferred place" case to understand: the first place an item is tied to (a price or "available here") becomes its preferred one, and the preferred place can be moved but not cleared while the item is tied to places.
 - Unlinking the preferred place hands it over to the cheapest remaining place, else to the first available one by name, else to none. Once set, the preferred place does not follow later price changes: only a person moves it.
 - A place where an item is only linked (not preferred) shows it as an alternative.
-- A reminder shows only at its preferred place.
+- A memo shows only at its preferred place.
 - A place can be marked as favorite: favorites keep their chips in the Home header before the others, in alphabetical order within favorites and within the others, with Home ("Casa") still first; no other list changes order.
 - **"Elimina" in the place editor removes a place**, with the same two taps and the same "Annulla" toast as an item (see "Item sheet"). It disappears from the chips, the GPS detection and every item, together with its prices, links and route. An item that preferred it moves to the place that unlinking would give it; an item with no other place can then be bought anywhere, and none is deleted. If its Store mode is open, also on another phone, the app goes back to Home. Adding the same name again starts a new place without the old prices. *Why no list of what is lost:* the undo brings everything back.
 - There are no product categories: the route and the place already organise the list, and categories would be one more thing to maintain.
@@ -151,14 +153,18 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 
 1. **GPS picks the mode on open**: Home or Store. Both modes write to the same catalog, synced across devices. When the GPS switches by itself, a toast says "Sei al <luogo>: Modalità Negozio attivata dal GPS" with "Annulla", which goes back to Home and does not switch again in that session; the "Casa" chip does the same. A slow answer, or one that arrives after the user already touched something, never moves the screen: the toast then offers it ("Sei al <luogo>?", "Apri"). The detected place keeps an ochre dot on its chip. In Store mode the header is blue and the active chip gold; there is no banner.
 2. **In Store mode the detected store can always be changed by hand.** GPS is a hint, not an authority.
-3. **Reminders appear only in their place's view**, so a tailor reminder never clutters a grocery trip.
+3. **In Store mode, memos appear only in their place's view**, so a tailor memo never clutters a grocery trip.
 4. **Quick add**: a single field with autocomplete from the catalog. Picking an existing item reactivates it with its prices and stores. Quick add also recognises an optional trailing positive integer (`N` or `xN`, case-insensitive `x`, placed before any `max X` suffix, e.g. `Item A 3` or `Item A x2 max 9 €/l`) and stores it as the item's quantity (`"3"`, `"2"`); zero, leading zeroes, decimals or standalone numbers stay part of the name. Providing a quantity sets it for both new and existing items, while omitting it leaves an existing item's quantity unchanged (`null` for new items).
 5. **Editing quantity**: an item's quantity can be edited directly as free text (for example `"3"` or `"2 packs"`; trimmed, with blank text clearing it to `null`, and a typed `"x2"` saved as `"2"`: `normalizeQuantity` in `domain`), and is cleared automatically whenever the item moves to catalog. If a single edit both changes quantity and moves the item to catalog, the catalog move clears it.
 6. **Quantity stays free text, with a stepper for counts only in the item sheet**: there, − and + step the quantity by 1 when the text is a count (`"2"`, `"x2"`, or empty for 1; 1 is stored as `null`); on any other text (`"500 g"`) they are disabled and a tap edits the text. Rows have no stepper, on Home or in Store mode: they show `× 2` from 2 up and free text as is (a badge under the price on Home, the start of the meta line in Store mode). The rule is `quantityCount` in `domain`. *Why:* a quantity can be a weight or a pack size, which a number field would lose.
-7. **Home order**: the three Home sections (needed, watchlist, reminders) are ordered by hand, by dragging a row by its handle (or the arrow keys on the handle). A `moveHome` intent writes the item's `homeOrder`: one order for the whole household (last write wins), independent from the route of a place (`route.weight`). Never ordered items come after the ordered ones, by name; an item entering a section from another state goes there too, while an undone check returns to its place. `reminderOrder`, the old order of the reminders, is a legacy field read for reminders until `homeOrder` is set. *Why:* the order at home is the household's own (what matters first), not the walk through a store.
+7. **Home order**: the three kinds of Home row (needed, watchlist, memos) are each ordered by hand among themselves, by dragging a row by its handle (or the arrow keys on the handle). A `moveHome` intent writes the item's `homeOrder`: one order for the whole household (last write wins), independent from the route of a place (`route.weight`). Never ordered items come after the ordered ones, by name; an item entering from another state goes there too, while an undone check returns to its place. `reminderOrder`, the old order of the memos, is a legacy field read for memos until `homeOrder` is set. *Why:* the order at home is the household's own (what matters first), not the walk through a store.
 8. **No price, no dash**: a row with no price shows nothing in its place. A watchlist row shows its price and its threshold as "max X €", with no badge.
-9. **Swipe a row**: right checks it, left archives it (state `catalog`), with the tick or the archive box shown in the space it leaves; both have "Annulla" on Home. On Home, for needed items and reminders, the two write the same change; they differ on the watchlist (a check keeps the row) and in Store mode (only a check goes into the cart and teaches the route). Checkbox and item sheet do the same without a gesture. *Why:* it is the quickest action with one hand, and leaves the vertical move to the scroll and the handle to the reorder. The drag handle never starts a swipe.
+9. **Swipe a row**: right checks it, left archives it (state `catalog`), with the tick or the archive box shown in the space it leaves; both have "Annulla" on Home. On Home, for needed items and memos, the two write the same change; they differ on the watchlist (a check keeps the row) and in Store mode (only a check goes into the cart and teaches the route). Checkbox and item sheet do the same without a gesture. *Why:* it is the quickest action with one hand, and leaves the vertical move to the scroll and the handle to the reorder. The drag handle never starts a swipe.
 10. **List animations follow the change, never delay it**: the change is written at once, then the rows slide, a new row glows ochre and a removed one leaves as a copy, ticked if it was checked. More than six rows at once, or `prefers-reduced-motion`, change without animation.
+11. **Home has two sections: "Da ricordare" (memos), above "Da comprare".** "Da ricordare" is hidden while there are no memos. *Why:* what there is to do at home comes before the shopping.
+12. **Watchlist rows are in "Da comprare" on Home**, after the needed rows, and are not counted in its number. *Why:* one list to read, where the number still says how much there is to buy.
+13. **In Store mode the watchlist stays a separate section**, "Da tenere d'occhio", after "Da comprare" and the cart, followed by the memos ("Memo"). *Why:* in front of the shelf, what to buy must not be mixed with what to buy only if cheap.
+14. **Checkboxes are all square**, never round in one section and square in another; the look of the row tells its kind: plain to buy, dashed and quieter for the watchlist, ochre for a memo. *Why:* one shape reads as one gesture, and ochre marks what to remember.
 
 ## Non-goals
 
@@ -173,7 +179,7 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 
 | Entity | Fields | Key |
 |---|---|---|
-| `item` | Name, unit, state, threshold, preferred place, note, quantity (optional free text), last bought (watchlist), Home order (manual position on Home, shared by its three sections), reminder order (legacy, read for reminders until the Home order is set), check place (where the last Store mode check happened) | Item id |
+| `item` | Name, unit, state, threshold, preferred place, note, quantity (optional free text), last bought (watchlist), Home order (manual position on Home, shared by all its kinds of row), reminder order (legacy, read for memos until the Home order is set), check place (where the last Store mode check happened) | Item id |
 | `place` | Name, position (optional), radius and favorite flag | Place id |
 | `price` | The latest unit price of an item at a place, with observation day | Item × place |
 | `availability` | Whether an item is available at a place, independent of any price (a boolean, true or false) | Item × place |
@@ -233,7 +239,7 @@ GPS is read only on open: find the nearest place within its radius and open Stor
 
 1. **Each place has a radius, 100 m by default**, set per place with a four-step slider: 50, 100, 150 or 200 m. 100 m covers a supermarket and its car park, given indoor GPS errors of a few tens of metres. *Why steps:* nobody can tell 120 m from 130 m on a phone, and four steps cover a kiosk to a large store. Validation still accepts 10–5000 m, so older values stay valid; when the app loads, a place left off the steps is moved to the nearest one (halfway goes to the smaller one) with a normal edit, once the saved log and the first sync are in; nothing is written when every radius is on a step.
 2. **When several places match, the nearest centre wins.** Stores close to each other get a smaller radius; the detected store can always be changed by hand.
-3. **Coordinates are optional for every place.** A place without them (a tailor, a pharmacy that is only visited occasionally) is never detected, only chosen by hand; it still shows its reminders when chosen. The position is part of the editor's draft and is saved only with "Salva". It is set by moving the map (the point under the crosshair) or with "Usa la mia posizione", and cleared with "Rimuovi posizione"; there are no latitude and longitude fields. The map is closed when the editor opens and requests no tiles; "Mostra mappa" opens it (centred on the phone's position when the place has none) and "Nascondi mappa" closes it, and opening or closing it never changes the position. The phone's position is asked only by "Mostra mappa" on a place without a position and by "Usa la mia posizione", never when the editor opens. No geocoding or address search service is used.
+3. **Coordinates are optional for every place.** A place without them (a tailor, a pharmacy that is only visited occasionally) is never detected, only chosen by hand; it still shows its memos when chosen. The position is part of the editor's draft and is saved only with "Salva". It is set by moving the map (the point under the crosshair) or with "Usa la mia posizione", and cleared with "Rimuovi posizione"; there are no latitude and longitude fields. The map is closed when the editor opens and requests no tiles; "Mostra mappa" opens it (centred on the phone's position when the place has none) and "Nascondi mappa" closes it, and opening or closing it never changes the position. The phone's position is asked only by "Mostra mappa" on a place without a position and by "Usa la mia posizione", never when the editor opens. No geocoding or address search service is used.
 4. **If GPS is denied or unavailable**, the PWA opens in Home mode.
 
 ### Route learning
@@ -241,16 +247,16 @@ GPS is read only on open: find the nearest place within its radius and open Stor
 1. Each check in Store mode records its index in the visit: the size of the place's cart (see "Shared cart") before the check. Checks by every person at the place count, and putting an item back takes its check out.
 2. The item's weight at that place is updated with an exponential moving average, so recent trips count more than old ones.
 3. Manual reorder in Store mode is a drag of the row by its handle (or the arrow keys on the handle) and is one `move` intent that takes the target position in the list: it overrides the learned weight by setting it strictly between its new neighbours, and gives weights to a few neighbours too only when they are tied or unweighted.
-4. Every Store mode check teaches the route, also of a watchlist item or a reminder: if the item is needed later, it is already in its place on the route.
+4. Every Store mode check teaches the route, also of a watchlist item or a memo: if the item is needed later, it is already in its place on the route.
 
 *Why learn it:* nobody wants to maintain the route by hand, and stores get rearranged.
 
 ### Shared cart
 
-1. **A Store mode check records its place**: `checkAt` writes the item's `checkPlace` together with the state (the purchase, for a watchlist item) and the route weight, in one batch, for needed items, watchlist items and reminders alike. A check made on Home writes no place.
+1. **A Store mode check records its place**: `checkAt` writes the item's `checkPlace` together with the state (the purchase, for a watchlist item) and the route weight, in one batch, for needed items, watchlist items and memos alike. A check made on Home writes no place.
 2. **"In cart" at a place** ("Nel carrello", under "Da comprare") lists the items whose winning check is a Store mode check at that place, still checked, made during the current visit. A watchlist item is still watched after a check, but Store mode at that place shows it only in the cart until the visit ends. A visit is the run of Store mode checks made there, put back ones included, with no gap over two hours; it ends two hours after its last check. Putting back a check in the middle of a visit therefore does not split it.
 3. **Everyone at the place sees the same cart**, because it is a view of the shared log (`cartView`), not a counter on one phone.
-4. **Tap to put back** undoes that check: state, quantity, last bought, route weight and `checkPlace` return to their previous values, so the item is back in its own section (needed, watchlist or reminders) and no longer teaches the route.
+4. **Tap to put back** undoes that check: state, quantity, last bought, route weight and `checkPlace` return to their previous values, so the item is back in its own section (needed, watchlist or memos) and no longer teaches the route.
 5. **Clocks**: visits are measured on the checks' device times against this phone's clock, so a device whose clock runs more than two hours ahead can hide the other phones' checks until the clocks agree again.
 6. **Known limitation**: undoing ("Annulla") an accidental re-add of an item that was in the cart checks it again, but by the undo, not by a Store mode check, so it does not come back into the cart; it just shows in its section again.
 
@@ -266,7 +272,7 @@ A one-off two-step CLI script to migrate an existing Google Keep note export (JS
 What the parser does:
 
 1. Crossed-out items become catalog items with per-store prices.
-2. Active items become needed, watchlist or reminder.
+2. Active items become needed, watchlist or memo (`reminder`).
 3. "max X" becomes a threshold, following the [threshold rules](#thresholds).
 4. Text that cannot be parsed goes into the item's note, after the `[brand]` if the line has one.
 

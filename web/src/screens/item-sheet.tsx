@@ -31,7 +31,7 @@ import {
 const SEGMENT_LABELS: Record<ItemState, string> = {
   needed: "Da comprare",
   watchlist: "Watchlist",
-  reminder: "Promemoria",
+  reminder: "Memo",
   catalog: "Catalogo",
 };
 

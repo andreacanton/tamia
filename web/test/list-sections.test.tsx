@@ -252,6 +252,48 @@ describe("WatchlistSection", () => {
   });
 });
 
+describe("NeededSection with watchlist rows (Home)", () => {
+  const watched = (id: string, name: string) => ({ item: makeItem({ id, name, state: "watchlist" }), place: null, price: null });
+
+  test("lists them after the needed rows, under one heading that counts only the needed ones", () => {
+    const checked: string[] = [];
+    const opened: string[] = [];
+    const tree = NeededSection({
+      rows: [{ item: makeItem({ id: "n1", name: "Pane" }), place: null, price: null }],
+      emptyMessage: "-",
+      onCheck: () => {},
+      onOpen: (id) => opened.push(id),
+      dragHandleProps: (i) => ({ class: "drag-handle", title: `needed ${i}` }),
+      watchlist: {
+        rows: [watched("w1", "Olio"), watched("w2", "Aceto")],
+        onCheck: (r) => checked.push(r.item.id),
+        dragHandleProps: (i) => ({ class: "drag-handle", title: `watchlist ${i}` }),
+      },
+    });
+    const nodes = collectNodes(tree);
+    expect(textContent(tree)).not.toContain("Da tenere d'occhio");
+    expect(nodes.filter((n) => n.type === "ul")).toHaveLength(1);
+    expect(nodes.filter((n) => n.type === "li").map((n) => n.props["data-item-id"])).toEqual(["n1", "w1", "w2"]);
+    expect(textContent(nodes.find((n) => String(n.props.class).startsWith("section-count")))).toBe("1");
+    // Each kind of row is reordered among its own: the indexes restart.
+    expect(nodes.flatMap((n) => (n.type === "button" && n.props.class === "drag-handle" ? [n.props.title] : []))).toEqual(["needed 0", "watchlist 0", "watchlist 1"]);
+
+    (nodes.find((n) => n.props.role === "checkbox" && n.props["aria-label"] === "Spunta Olio")!.props.onClick as () => void)();
+    (nodes.find((n) => n.type === "button" && textContent(n) === "Aceto")!.props.onClick as () => void)();
+    expect(checked).toEqual(["w1"]);
+    expect(opened).toEqual(["w2"]);
+  });
+
+  test("shows the empty card only when there are neither needed nor watchlist rows", () => {
+    const card = (rows: ReturnType<typeof watched>[]) =>
+      collectNodes(
+        NeededSection({ rows: [], emptyMessage: "Tutto preso!", onCheck: () => {}, onOpen: () => {}, watchlist: { rows, onCheck: () => {} } }),
+      ).some((n) => n.props.class === "empty-card");
+    expect(card([])).toBe(true);
+    expect(card([watched("w1", "Olio")])).toBe(false);
+  });
+});
+
 describe("RemindersSection", () => {
   test("renders reminders with drag handle in home mode and without handle in store mode", () => {
     const rows: HomeRow[] = [
@@ -263,6 +305,7 @@ describe("RemindersSection", () => {
     ];
 
     const homeTree = RemindersSection({
+      title: "Da ricordare",
       rows,
       onCheck: () => {},
       onOpen: () => {},
@@ -270,17 +313,19 @@ describe("RemindersSection", () => {
       dragHandleProps: () => ({ class: "drag-handle" }),
     });
     const homeNodes = collectNodes(homeTree);
-    expect(textContent(homeTree)).toContain("Promemoria");
+    expect(textContent(homeTree)).toContain("Da ricordare");
     expect(textContent(homeTree)).toContain("Bottega Alfa");
     expect(textContent(homeTree)).toContain("Formato grande");
     expect(homeNodes.some((n) => n.type === "button" && n.props["aria-label"] === "Trascina Sacchetti compost")).toBe(true);
 
     const storeTree = RemindersSection({
+      title: "Memo",
       rows: [{ item: rows[0]!.item, place: null, price: null }],
       onCheck: () => {},
       onOpen: () => {},
     });
     const storeNodes = collectNodes(storeTree);
+    expect(textContent(storeTree)).toContain("Memo");
     expect(textContent(storeTree)).toContain("Sacchetti compost");
     expect(storeNodes.some((n) => n.type === "button" && String(n.props["aria-label"] ?? "").startsWith("Trascina"))).toBe(false);
   });

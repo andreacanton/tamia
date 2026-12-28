@@ -6,7 +6,6 @@ import {
   ListSkeleton,
   NeededSection,
   RemindersSection,
-  WatchlistSection,
 } from "../components/list-sections.tsx";
 import { useListMotion } from "../components/list-motion.ts";
 import { QuickAdd } from "../components/quick-add.tsx";
@@ -38,7 +37,7 @@ export function Home({ store }: { store: Store }) {
     }
   }
 
-  // One drag per section, all writing the household Home order (`moveHome`).
+  // One drag per kind of row, all writing the household Home order (`moveHome`).
   const useSectionDrag = (rows: HomeRow[]) =>
     useRowDrag(
       rows.map((r) => r.item.id),
@@ -80,6 +79,18 @@ export function Home({ store }: { store: Store }) {
         <ListSkeleton />
       ) : (
         <div class="sections-stack" ref={motion.stackRef} {...swipe}>
+          {/* Empty, it would only push the shopping list down. */}
+          {view.reminders.length > 0 ? (
+            <RemindersSection
+              title="Da ricordare"
+              rows={view.reminders}
+              onCheck={(r) => check(r.item)}
+              onOpen={setSheetItemId}
+              dragRowProps={reminderDrag.rowProps}
+              dragHandleProps={reminderDrag.handleProps}
+            />
+          ) : null}
+
           <NeededSection
             rows={view.needed}
             emptyMessage="Tutto preso! Usa la barra in basso per aggiungere articoli."
@@ -87,22 +98,12 @@ export function Home({ store }: { store: Store }) {
             onOpen={setSheetItemId}
             dragRowProps={neededDrag.rowProps}
             dragHandleProps={neededDrag.handleProps}
-          />
-
-          <WatchlistSection
-            rows={view.watchlist}
-            onCheck={(r) => check(r.item)}
-            onOpen={setSheetItemId}
-            dragRowProps={watchlistDrag.rowProps}
-            dragHandleProps={watchlistDrag.handleProps}
-          />
-
-          <RemindersSection
-            rows={view.reminders}
-            onCheck={(r) => check(r.item)}
-            onOpen={setSheetItemId}
-            dragRowProps={reminderDrag.rowProps}
-            dragHandleProps={reminderDrag.handleProps}
+            watchlist={{
+              rows: view.watchlist,
+              onCheck: (r) => check(r.item),
+              dragRowProps: watchlistDrag.rowProps,
+              dragHandleProps: watchlistDrag.handleProps,
+            }}
           />
           <div class="row-ghosts" ref={motion.layerRef} aria-hidden="true" />
         </div>

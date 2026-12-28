@@ -106,6 +106,64 @@ test("places and prices: the first place gets the star, a row opens its price, t
   await expect(pasta).toContainText("2,10 €/kg");
 });
 
+test("one item keeps the prices of two brands at the same place", async ({ page }) => {
+  await page.goto("/");
+  await addPlace(page, "Store M di prova");
+  const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" });
+  await quickAdd.fill("Cracker di prova");
+  await quickAdd.press("Enter");
+  const needed = page.getByRole("region", { name: /Da comprare/ });
+  await needed.getByRole("button", { name: "Cracker di prova", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: /Articolo Cracker di prova/ });
+  await sheet.getByRole("tab", { name: /Luoghi/ }).click();
+  await addItemPlace(sheet, "Store M di prova", "3,10");
+
+  // The price with no brand stays until it is removed; each brand adds its own.
+  const editor = sheet.getByRole("group", { name: "Prezzo Store M di prova" });
+  for (const [brand, amount] of [["Marca Uno", "2,80"], ["Marca Due", "2,40"]] as const) {
+    // With no brand yet the button is inside the open place; after that it is always there.
+    if (brand === "Marca Uno") await sheet.getByRole("button", { name: /^Modifica Store M di prova/ }).click();
+    await sheet.getByRole("button", { name: "Aggiungi un prezzo Store M di prova" }).click();
+    const adding = sheet.getByRole("group", { name: "Nuovo prezzo Store M di prova" });
+    await expect(adding.getByLabel("Marca", { exact: true })).toBeFocused();
+    await adding.getByLabel("Scaffale (€)").fill(amount);
+    await adding.getByRole("button", { name: "Aggiungi prezzo" }).click();
+    await expect(adding.getByRole("alert")).toHaveText("Scrivi la marca: c'è già un prezzo senza marca.");
+    await adding.getByLabel("Marca", { exact: true }).fill(brand);
+    await adding.getByRole("button", { name: "Aggiungi prezzo" }).click();
+    await expect(adding).toBeHidden();
+  }
+  await sheet.getByRole("button", { name: /^Modifica Store M di prova/ }).click();
+  await expect(editor.getByLabel("Marca", { exact: true })).toHaveValue("Marca Due");
+  await sheet.getByRole("button", { name: "Togli il prezzo Senza marca" }).click();
+  const brands = sheet.getByRole("group", { name: "Marche Store M di prova" });
+  await expect(brands.getByRole("button", { name: /^Aggiorna/ })).toHaveText([/Marca Due.*2,40/, /Marca Uno.*2,80/]);
+  await sheet.getByRole("button", { name: "Salva", exact: true }).click();
+
+  const crackers = needed.getByRole("listitem").filter({ hasText: "Cracker di prova" });
+  await expect(crackers).toHaveCount(1);
+  await expect(crackers).toContainText("Marca Due");
+  await expect(crackers).toContainText("2,40 €/pz");
+
+  // In the store both brands are on the row, and the quick price updates one of them.
+  await page.getByRole("button", { name: /Store M di prova/ }).first().click();
+  await expect(crackers).toContainText("Marca Due 2,40 € · Marca Uno 2,80 €");
+  await crackers.locator("button.store-price-btn").click();
+  const quick = page.getByRole("dialog", { name: "Prezzo rapido Cracker di prova" });
+  await expect(quick.getByLabel("Marca", { exact: true })).toHaveValue("Marca Due");
+  await quick.getByRole("button", { name: "Marca Uno" }).click();
+  await quick.getByLabel("Prezzo (€)").fill("2,20");
+  await quick.getByRole("button", { name: "Salva prezzo" }).click();
+  await expect(crackers).toContainText("Marca Uno 2,20 € · Marca Due 2,40 €");
+  await crackers.locator("button.store-price-btn").click();
+  await quick.getByRole("button", { name: "+ Nuova marca" }).click();
+  await expect(quick.getByLabel("Marca", { exact: true })).toBeFocused();
+  await quick.getByLabel("Marca", { exact: true }).fill("Marca Tre");
+  await quick.getByLabel("Prezzo (€)").fill("2,00");
+  await quick.getByRole("button", { name: "Salva prezzo" }).click();
+  await expect(crackers).toContainText("Marca Tre 2,00 € · Marca Uno 2,20 € · Marca Due 2,40 €");
+});
+
 test("place and price form: a piece item has no unit choice and counts pieces", async ({ page }) => {
   await page.goto("/");
   await addPlace(page, "Store P di prova");

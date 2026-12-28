@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
 import type { ElsewhereRow, Item, Place, PriceValue } from "@tamia/domain";
 import type { ButtonHTMLAttributes, ComponentChildren, LiHTMLAttributes } from "preact";
-import { dueTag, formatMax, formatUnitPrice, memoAge, quantityLabel, repeatLabel } from "../format.ts";
+import { brandsLabel, dueTag, formatMax, formatUnitPrice, memoAge, quantityLabel, repeatLabel } from "../format.ts";
 import type { UndoToast } from "../use-undo-toast.ts";
 import { ArchiveIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, GripIcon, RepeatIcon } from "./icons.tsx";
 import { Toast } from "./toast.tsx";
@@ -85,9 +85,15 @@ function StorePriceButton({ item, price, onClick }: { item: Item; price: PriceVa
   );
 }
 
+/** On Home the brand of the price shown, in Store mode every brand at the place. */
+const rowBrands = ({ price, prices }: { price: PriceValue | null; prices?: readonly PriceValue[] }) =>
+  brandsLabel(prices ?? (price ? [price] : []));
+
 export interface NeededListRow {
   item: Item;
   price: PriceValue | null;
+  /** Store mode: the price of every brand at the place. */
+  prices?: readonly PriceValue[];
   place?: Place | null;
 }
 
@@ -140,7 +146,7 @@ export function NeededSection<T extends NeededListRow, W extends WatchlistListRo
             const rp = dragRowProps?.(i);
             const qty = quantityLabel(row.item.quantity);
             const storePrice = storeMode && onPriceClick !== undefined;
-            const meta = storePrice ? [qty, row.item.note].filter(Boolean).join(" · ") : row.item.note;
+            const meta = [storePrice ? qty : null, rowBrands(row), row.item.note].filter(Boolean).join(" · ");
             const showPlace = !storePrice && row.place;
             return (
               <li
@@ -196,6 +202,8 @@ export function NeededSection<T extends NeededListRow, W extends WatchlistListRo
 export interface WatchlistListRow {
   item: Item;
   price: PriceValue | null;
+  /** Store mode: the price of every brand at the place. */
+  prices?: readonly PriceValue[];
   place?: Place | null;
 }
 
@@ -223,6 +231,7 @@ function watchlistItems<T extends WatchlistListRow>(
     const max = row.item.threshold === null ? null : formatMax(row.item.threshold);
     const storePrice = storeMode && onPriceClick !== undefined;
     const showPlace = !storePrice && row.place;
+    const meta = [storePrice ? max : null, rowBrands(row)].filter(Boolean).join(" · ");
     return (
       <li
         key={row.item.id}
@@ -244,10 +253,10 @@ function watchlistItems<T extends WatchlistListRow>(
           <button type="button" class="item-main name" onClick={() => onOpen(row.item.id)}>
             {row.item.name}
           </button>
-          {showPlace || (storePrice && max) ? (
+          {showPlace || meta ? (
             <div class="item-meta-line">
               {showPlace ? <span class="place-tag">{row.place!.name}</span> : null}
-              {storePrice && max ? <span class="item-meta">{max}</span> : null}
+              {meta ? <span class="item-meta">{meta}</span> : null}
             </div>
           ) : null}
         </div>

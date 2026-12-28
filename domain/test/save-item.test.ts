@@ -57,7 +57,7 @@ describe("saveItem", () => {
     const events = run(
       save(
         { name: " Farina  integrale ", note: "Sacco", threshold: 250, state: "watchlist", quantity: "x3" },
-        { places: [{ placeId: C(), price: price(150) }, { placeId: A(), unlink: true }], preferredPlaceId: B() },
+        { places: [{ placeId: C(), prices: [price(150)] }, { placeId: A(), unlink: true }], preferredPlaceId: B() },
       ),
       100,
     );
@@ -75,7 +75,7 @@ describe("saveItem", () => {
     expect(run(save({}), 100)).toEqual([]);
     expect(run(save({ quantity: "x2" }), 100)).toEqual([]);
     // Unlinked and linked again with the same price: only the star has moved.
-    expect(keys(plan(state, save({}, { places: [{ placeId: A(), unlink: true, price: price(200) }] }), ctx(100)))).toEqual(["placeId"]);
+    expect(keys(plan(state, save({}, { places: [{ placeId: A(), unlink: true, prices: [price(200)] }] }), ctx(100)))).toEqual(["placeId"]);
     state = applyEvents(state, [{ id: "legacy", entity: "item", entityId: item.id, field: "quantity", value: "x2", at: 50, clientId: "old" }]);
     expect(run(save({}, {}, now()), 100)).toEqual([]);
   });
@@ -93,7 +93,7 @@ describe("saveItem", () => {
     for (const bad of [
       save({ name: " ", note: "Sacco" }),
       save({ note: "Sacco", threshold: MAX_CENTS + 1 }),
-      save({ note: "Sacco" }, { places: [{ placeId: C(), price: price(100, "l") }] }),
+      save({ note: "Sacco" }, { places: [{ placeId: C(), prices: [price(100, "l")] }] }),
       save({ note: "Sacco" }, { places: [{ placeId: "nowhere", available: true }] }),
       save({ note: "Sacco" }, { preferredPlaceId: "nowhere" }),
     ])
@@ -109,7 +109,7 @@ describe("saveItem", () => {
   });
 
   test("a new unit clears the old prices and keeps the ones entered in it", () => {
-    const events = run(save({ unit: "piece" }, { places: [{ placeId: B(), price: price(90, "piece") }] }), 100);
+    const events = run(save({ unit: "piece" }, { places: [{ placeId: B(), prices: [price(90, "piece")] }] }), 100);
     expect(keys(events)).toEqual([`price:${A()}`, `price:${B()}`, "unit"].sort());
     expect(state.prices.get(priceKey(item.id, A()))).toBeUndefined();
     expect(state.prices.get(priceKey(item.id, B()))!.cents).toBe(90);

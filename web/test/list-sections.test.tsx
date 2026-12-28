@@ -93,6 +93,7 @@ describe("NeededSection", () => {
       {
         item: makeItem({ id: "i2", name: "Riso Arborio", note: undefined }),
         price: null,
+        prices: [],
         missingPrice: true,
       },
     ];
@@ -189,11 +190,13 @@ describe("WatchlistSection", () => {
       {
         item: makeItem({ id: "w1", name: "Olio extra", state: "watchlist", unit: "l", threshold: 800 }),
         price: { cents: 690, observedOn: "2026-11-29" },
+        prices: [{ cents: 690, observedOn: "2026-11-29" }],
         missingPrice: false,
       },
       {
         item: makeItem({ id: "w2", name: "Caffè macinato", state: "watchlist", unit: "kg", threshold: 1200 }),
         price: null,
+        prices: [],
         missingPrice: true,
       },
     ];

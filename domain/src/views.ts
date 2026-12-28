@@ -1,4 +1,4 @@
-import { priceKey, routeKey, type DomainEvent, type PriceValue } from "./model.ts";
+import { brandKey, priceKey, routeKey, type DomainEvent, type PriceValue } from "./model.ts";
 import type { DomainState, Item, Place } from "./project.ts";
 import { isDue } from "./schedule.ts";
 import { compareByName, normalizeText } from "./text.ts";
@@ -54,6 +54,18 @@ export function suggestedPlace(state: DomainState, itemId: string): Place | null
 const priceAt = (state: DomainState, itemId: string, placeId: string): PriceValue | null =>
   state.prices.get(priceKey(itemId, placeId)) ?? null;
 
+/** The price of every brand of an item at a place, lowest first. */
+export const pricesAt = (state: DomainState, itemId: string, placeId: string): readonly PriceValue[] =>
+  state.brandPrices.get(priceKey(itemId, placeId)) ?? [];
+
+/** The brands an item has a price for, at any place, in alphabetical order. */
+export function brandsOf(state: DomainState, itemId: string): string[] {
+  const brands = new Map<string, string>();
+  for (const placeId of state.places.keys())
+    for (const { brand } of pricesAt(state, itemId, placeId)) if (brand && !brands.has(brandKey(brand))) brands.set(brandKey(brand), brand);
+  return [...brands].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, brand]) => brand);
+}
+
 const itemsIn = (state: DomainState, itemState: Item["state"]) =>
   [...state.items.values()].filter((i) => i.state === itemState).sort(compareByName);
 
@@ -73,7 +85,7 @@ const homeOrdered = (state: DomainState, itemState: Exclude<Item["state"], "cata
 export interface HomeRow {
   item: Item;
   place: Place | null;
-  /** Price at the suggested place. */
+  /** Lowest price at the suggested place. */
   price: PriceValue | null;
 }
 
@@ -131,8 +143,10 @@ export function homeView(state: DomainState, today: string): HomeView {
 
 export interface StoreRow {
   item: Item;
-  /** Price at this place. */
+  /** Lowest price at this place. */
   price: PriceValue | null;
+  /** The price of every brand at this place, lowest first. */
+  prices: readonly PriceValue[];
   missingPrice: boolean;
 }
 
@@ -151,7 +165,7 @@ export interface StoreView {
 export function storeView(state: DomainState, placeId: string, today: string): StoreView {
   const priced = (item: Item): StoreRow => {
     const price = priceAt(state, item.id, placeId);
-    return { item, price, missingPrice: price === null };
+    return { item, price, prices: pricesAt(state, item.id, placeId), missingPrice: price === null };
   };
   const needed = itemsIn(state, "needed");
   const isHere = (i: Item) => {
@@ -264,7 +278,7 @@ export function cartView(state: DomainState, log: readonly DomainEvent[], placeI
 
 const MAX_RESULTS = 20;
 
-/** Items whose name or note contains the query, any state: name prefix first, then name, then note. */
+/** Items whose name, brands or note contain the query, any state: name prefix first, then name, then brand or note. */
 export function search(state: DomainState, query: string): Item[] {
   const q = normalizeText(query);
   if (q === "") return [];
@@ -272,7 +286,7 @@ export function search(state: DomainState, query: string): Item[] {
     const name = normalizeText(item.name);
     if (name.startsWith(q)) return 0;
     if (name.includes(q)) return 1;
-    if (normalizeText(item.note).includes(q)) return 2;
+    if (normalizeText(item.note).includes(q) || brandsOf(state, item.id).some((b) => brandKey(b).includes(q))) return 2;
     return -1;
   };
   return [...state.items.values()]

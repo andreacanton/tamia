@@ -3,9 +3,12 @@ import {
   MAX_EVERY,
   addInterval,
   applyEvents,
+  brandKey,
+  brandsOf,
   linkedPlaces,
   plan,
   priceKey,
+  pricesAt,
   quantityUnitsFor,
   shortestInterval,
   suggestedPlace,
@@ -16,6 +19,7 @@ import {
   type ItemState,
   type Place,
   type PlaceChange,
+  type PriceEntry,
   type PriceValue,
   type RepeatFrom,
   type RepeatUnit,
@@ -170,9 +174,8 @@ export const draftUnit = (domain: DomainState, opened: Item, draft: ItemDraft): 
 /** The place changes that still make sense in `unit`: a price typed in another unit is dropped, its place stays linked. */
 function placesFor(draft: ItemDraft, unit: Unit): PlaceChange[] {
   return draft.places.map((change) => {
-    if (!change.price || quantityUnitsFor(unit).includes(change.price.quantityUnit)) return change;
-    const { price: _, ...rest } = change;
-    return { ...rest, available: true };
+    const prices = change.prices?.filter((p) => quantityUnitsFor(unit).includes(p.quantityUnit));
+    return prices?.length === change.prices?.length ? change : { ...change, prices, available: true };
   });
 }
 
@@ -209,8 +212,24 @@ const changeAt = (draft: ItemDraft, placeId: string): PlaceChange => draft.place
 export const linkInDraft = (draft: ItemDraft, placeId: string): ItemDraft =>
   withChange(draft, placeId, { ...changeAt(draft, placeId), available: true });
 
-export const priceInDraft = (draft: ItemDraft, placeId: string, price: NonNullable<PlaceChange["price"]>): ItemDraft =>
-  withChange(draft, placeId, { ...changeAt(draft, placeId), price });
+const sameBrand = (a: string | undefined, b: string | undefined) => brandKey(a) === brandKey(b);
+
+/** Sets the price of one brand at a place, in place of the one it had in the draft. */
+export function priceInDraft(draft: ItemDraft, placeId: string, price: PriceEntry): ItemDraft {
+  const change = changeAt(draft, placeId);
+  return withChange(draft, placeId, { ...change, prices: [...(change.prices ?? []).filter((p) => !sameBrand(p.brand, price.brand)), price] });
+}
+
+/** Removes the price of one brand ("" is the one with no brand). The place stays linked, also with no price left. */
+export function clearPriceInDraft(domain: DomainState, opened: Item, draft: ItemDraft, placeId: string, brand: string): ItemDraft {
+  const change = changeAt(draft, placeId);
+  const next = withChange(draft, placeId, {
+    ...change,
+    clear: [...(change.clear ?? []).filter((b) => !sameBrand(b, brand)), brand],
+    prices: change.prices?.filter((p) => !sameBrand(p.brand, brand)),
+  });
+  return pricesAt(previewPlaces(domain, opened, next), opened.id, placeId).length > 0 ? next : linkInDraft(next, placeId);
+}
 
 /** Unlinks a place; one that was linked only in the draft just leaves it. A star given to it by hand goes too. */
 export function unlinkInDraft(domain: DomainState, opened: Item, draft: ItemDraft, placeId: string): ItemDraft {
@@ -229,8 +248,12 @@ export function starInDraft(domain: DomainState, opened: Item, draft: ItemDraft,
 export function losesPrices(domain: DomainState, opened: Item, draft: ItemDraft): boolean {
   const unit = draftUnit(domain, opened, draft);
   if (unit === domain.items.get(opened.id)?.unit) return false;
-  const replaced = new Set(placesFor(draft, unit).filter((c) => c.unlink || c.price).map((c) => c.placeId));
-  return [...domain.places.keys()].some((id) => domain.prices.has(priceKey(opened.id, id)) && !replaced.has(id));
+  const changes = new Map(placesFor(draft, unit).map((c) => [c.placeId, c]));
+  return [...domain.places.keys()].some((id) => {
+    const { unlink = false, clear = [], prices = [] } = changes.get(id) ?? {};
+    const handled = [...clear, ...prices.map((p) => p.brand)];
+    return !unlink && pricesAt(domain, opened.id, id).some((stored) => !handled.some((brand) => sameBrand(brand, stored.brand)));
+  });
 }
 
 export type SaveDraftResult = { ok: true; events: DomainEvent[] } | { ok: false; error: string };
@@ -264,7 +287,10 @@ export function saveDraft(store: Store, opened: Item, draft: ItemDraft): SaveDra
 
 export interface DraftPlaceRow {
   place: Place;
+  /** The lowest price at the place. */
   price: PriceValue | null;
+  /** The price of every brand there, lowest first. */
+  prices: readonly PriceValue[];
   starred: boolean;
 }
 
@@ -291,6 +317,7 @@ export function useItemDraft(store: Store, item: Item) {
   const rows: DraftPlaceRow[] = linkedPlaces(preview, opened.id).map((place) => ({
     place,
     price: preview.prices.get(priceKey(opened.id, place.id)) ?? null,
+    prices: pricesAt(preview, opened.id, place.id),
     starred: place.id === starredId,
   }));
 
@@ -309,9 +336,11 @@ export function useItemDraft(store: Store, item: Item) {
     draft,
     unit: draftUnit(domain, opened, draft),
     rows,
+    brands: brandsOf(preview, opened.id),
     set: <F extends DraftField>(field: F, value: ItemDraft[F]) => setDraft((d) => ({ ...d, [field]: value })),
     link: (placeId: string) => tryDraft(linkInDraft(draft, placeId)),
-    price: (placeId: string, price: NonNullable<PlaceChange["price"]>) => tryDraft(priceInDraft(draft, placeId, price)),
+    price: (placeId: string, price: PriceEntry) => tryDraft(priceInDraft(draft, placeId, price)),
+    clearPrice: (placeId: string, brand: string) => tryDraft(clearPriceInDraft(domain, opened, draft, placeId, brand)),
     unlink: (placeId: string) => tryDraft(unlinkInDraft(domain, opened, draft, placeId)),
     star: (placeId: string) => tryDraft(starInDraft(domain, opened, draft, placeId)),
     opened,

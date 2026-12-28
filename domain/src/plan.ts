@@ -3,9 +3,11 @@ import { DomainError } from "./errors.ts";
 import {
   DEFAULT_RADIUS_M,
   ITEM_FIELDS,
+  MAX_BRAND,
   MAX_CENTS,
   MAX_TEXT,
   UNITS,
+  brandKey,
   currentPrice,
   priceKey,
   routeKey,
@@ -21,7 +23,7 @@ import type { DomainState, Item, Place } from "./project.ts";
 import { normalizeQuantity } from "./quantity.ts";
 import { addInterval, isCalendarDay, isNoticeDays, isRepeat, nextDue, sameRepeat, shortestInterval, type Repeat } from "./schedule.ts";
 import { normalizeText } from "./text.ts";
-import { fallbackPlace, homeOrderOf, homeView, storeView } from "./views.ts";
+import { fallbackPlace, homeOrderOf, homeView, pricesAt, storeView } from "./views.ts";
 
 export interface PlanContext {
   now: number;
@@ -37,12 +39,23 @@ export type SheetFields = Pick<
   "name" | "quantity" | "unit" | "state" | "threshold" | "note" | "dueOn" | "repeat" | "noticeDays"
 >;
 
-/** What the item sheet changes at one place. The steps apply in this order: unlink, available, price. */
+/** A shelf price as typed; one with no brand (or a blank one) stands on its own next to those of the brands. */
+export interface PriceEntry {
+  brand?: string;
+  amountCents: number;
+  quantity: number;
+  quantityUnit: QuantityUnit;
+  observedOn: string;
+}
+
+/** What the item sheet changes at one place. The steps apply in this order: unlink, available, clear, prices. */
 export interface PlaceChange {
   placeId: string;
   unlink?: boolean;
   available?: boolean;
-  price?: { amountCents: number; quantity: number; quantityUnit: QuantityUnit; observedOn: string };
+  /** Brands whose price is removed; "" is the price with no brand. */
+  clear?: readonly string[];
+  prices?: readonly PriceEntry[];
 }
 
 export type Intent =
@@ -74,18 +87,12 @@ export type Intent =
    * `fallbackPlace`, else has none. The log keeps the history, so an undo brings everything back.
    */
   | { type: "deletePlace"; placeId: string }
-  | {
-      type: "setPrice";
-      itemId: string;
-      placeId: string;
-      amountCents: number;
-      quantity: number;
-      quantityUnit: QuantityUnit;
-      observedOn: string;
-    }
-  | { type: "clearPrice"; itemId: string; placeId: string }
+  /** Replaces the price of that brand at that place; the other brands keep theirs. */
+  | ({ type: "setPrice"; itemId: string; placeId: string } & PriceEntry)
+  /** Clears the price of one brand ("" is the one with no brand), or of all of them when `brand` is left out. */
+  | { type: "clearPrice"; itemId: string; placeId: string; brand?: string }
   | { type: "setAvailable"; itemId: string; placeId: string; available: boolean }
-  /** Clears the price and the availability at a place; a preferred place hands over to `fallbackPlace`. */
+  /** Clears the prices and the availability at a place; a preferred place hands over to `fallbackPlace`. */
   | { type: "unlinkPlace"; itemId: string; placeId: string };
 
 /** Weight of the learned route moves this much towards the new check index. */
@@ -555,12 +562,19 @@ function preferIfNone(out: Emitter, item: Item, placeId: string): void {
   if (item.placeId === null) out.set("item", item.id, "placeId", placeId);
 }
 
+/** Clears the prices of an item at a place: those of `brand` only, when given. */
+function clearPrices(out: Emitter, itemId: string, placeId: string, brand?: string): void {
+  for (const price of pricesAt(out.state, itemId, placeId)) {
+    if (brand === undefined || brandKey(brand) === brandKey(price.brand)) out.set("price", priceKey(itemId, placeId, price.brand), "price", null);
+  }
+}
+
 function unlinkPlace(state: DomainState, ctx: PlanContext, i: Extract<Intent, { type: "unlinkPlace" }>): DomainEvent[] {
   const item = itemOf(state, i.itemId);
   placeOf(state, i.placeId);
   const key = priceKey(i.itemId, i.placeId);
   const out = new Emitter(state, ctx);
-  if (state.prices.has(key)) out.set("price", key, "price", null);
+  clearPrices(out, i.itemId, i.placeId);
   if (state.available.has(key)) out.set("availability", key, "available", false);
   if (item.placeId === i.placeId) out.set("item", item.id, "placeId", fallbackPlace(state, item.id, i.placeId)?.id ?? null);
   return out.events;
@@ -572,9 +586,12 @@ function setPrice(state: DomainState, ctx: PlanContext, i: Extract<Intent, { typ
   const cents = unitPrice(i.amountCents, i.quantity, i.quantityUnit, item.unit);
   if (cents === null) throw new DomainError("L'unità indicata non è compatibile con quella dell'articolo.");
   checkCents(cents, "Il prezzo");
-  const key = priceKey(i.itemId, i.placeId);
+  const brand = (i.brand ?? "").trim().replace(/\s+/g, " ");
+  if (brand.length > MAX_BRAND) throw new DomainError(`La marca è troppo lunga (massimo ${MAX_BRAND} caratteri).`);
+  const key = priceKey(i.itemId, i.placeId, brand);
   const out = new Emitter(state, ctx);
-  out.setIfChanged("price", key, "price", { cents, observedOn: i.observedOn }, state.prices.get(key) ?? null);
+  const price = { cents, observedOn: i.observedOn, ...(brandKey(brand) !== "" && { brand }) };
+  out.setIfChanged("price", key, "price", price, state.get("price", key, "price") ?? null);
   preferIfNone(out, item, i.placeId);
   return out.events;
 }
@@ -625,10 +642,11 @@ function saveItem(state: DomainState, ctx: PlanContext, i: Extract<Intent, { typ
   if (changed.unit !== undefined && changed.unit !== item.unit) {
     for (const placeId of state.places.keys()) step({ type: "clearPrice", itemId, placeId });
   }
-  for (const { placeId, unlink, available, price } of i.places) {
+  for (const { placeId, unlink, available, clear = [], prices = [] } of i.places) {
     if (unlink) step({ type: "unlinkPlace", itemId, placeId });
     if (available) step({ type: "setAvailable", itemId, placeId, available });
-    if (price) step({ type: "setPrice", itemId, placeId, ...price });
+    for (const brand of clear) step({ type: "clearPrice", itemId, placeId, brand });
+    for (const price of prices) step({ type: "setPrice", itemId, placeId, ...price });
   }
   if (i.preferredPlaceId !== undefined) step({ type: "editItem", itemId, fields: { placeId: i.preferredPlaceId } });
 
@@ -696,9 +714,8 @@ export function plan(state: DomainState, intent: Intent, ctx: PlanContext): Doma
     case "clearPrice": {
       itemOf(state, intent.itemId);
       placeOf(state, intent.placeId);
-      const key = priceKey(intent.itemId, intent.placeId);
       const out = new Emitter(state, ctx);
-      if (state.prices.has(key)) out.set("price", key, "price", null);
+      clearPrices(out, intent.itemId, intent.placeId, intent.brand);
       return out.events;
     }
   }

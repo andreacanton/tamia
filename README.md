@@ -167,10 +167,11 @@ A memo is the `reminder` state under its name in the app: tasks and reminders ar
 
 ## Prices
 
-1. **One price per item × store pair**, only the latest, with the date it was observed. No history: the goal is the current price, not a chart.
+1. **One price per item × store × brand**, only the latest, with the date it was observed. No history: the goal is the current price, not a chart. The brand is optional: a price without one stands next to those of the brands, and prices from before brands existed are of that kind. *Why:* the thing to buy is "Item A", whatever the brand, so two brands are two prices of one item and not two items on the list.
 2. **Normalised unit price**: €/kg or €/l when possible, €/piece otherwise. It exposes shrinkflation, where the pack shrinks and the shelf price stays.
-3. **Suggested store is derived**: the store with the lowest latest unit price, falling back to a store marked available when no price exists. It can be edited by hand, because price is not the only reason to choose a store. A store can be linked to an item without a price (the item is then shown with its price missing), so availability does not depend on knowing the price.
-4. **Missing prices are highlighted** in Store mode, so they get filled in while the price tag is in front of you.
+3. **The lowest price of the brands stands for the store**: it is the one on the rows, with its brand on the meta line, and the one stores are compared by. In Store mode the meta line lists every brand with its price ("Marca A 2,40 € · Marca B 3,10 €"), and the quick price starts from the brand shown, so a new price updates it unless another brand is written. In the item sheet each brand is a row under its store, and can be removed alone; the store stays linked. "Aggiungi un prezzo" opens an empty editor, where the brand is needed only if the store already has a price without one, and the quick price has "+ Nuova marca". *Why:* writing over the brand of an open price does not read as adding one.
+4. **Suggested store is derived**: the store with the lowest latest unit price, falling back to a store marked available when no price exists. It can be edited by hand, because price is not the only reason to choose a store. A store can be linked to an item without a price (the item is then shown with its price missing), so availability does not depend on knowing the price.
+5. **Missing prices are highlighted** in Store mode, so they get filled in while the price tag is in front of you.
 
 ## User flow
 
@@ -208,7 +209,7 @@ A memo is the `reminder` state under its name in the app: tasks and reminders ar
 |---|---|---|
 | `item` | Name, unit, state, threshold, preferred place, note, quantity (optional free text), last bought (watchlist), Home order (manual position on Home, shared by all its kinds of row), reminder order (legacy, read for memos until the Home order is set), check place (where the last Store mode check happened), and for memos: date (`dueOn`), repetition, notice days, last done (`doneOn`), memo since (the time it became a memo; for older events, that of its state) | Item id |
 | `place` | Name, position (optional), radius and favorite flag | Place id |
-| `price` | The latest unit price of an item at a place, with observation day | Item × place |
+| `price` | The latest unit price of an item at a place, with observation day and optional brand | Item × place, × brand when there is one |
 | `availability` | Whether an item is available at a place, independent of any price (a boolean, true or false) | Item × place |
 | `route` | Learned position of an item in a place's route | Item × place |
 
@@ -218,8 +219,8 @@ The code (`domain/src/model.ts`) is the source of truth for fields and values. T
 
 1. **Last-write-wins per field, not per item.** A check and a threshold change made at the same time do not overwrite each other. Changes are ordered by the time they were made on the phone, with ties broken by `client_id`. *Why:* an offline check at 10:00 synced at 10:30 must lose to an edit made at 10:15. Phone clocks are network-synced, so skew is negligible for a small household.
 2. **The event log drives everything else.** Every event carries the previous value of its field as the author saw it, so undo is a new event restoring it. Sync exchanges events.
-3. **One price per item × place**: a new price replaces the old one; the model has no room for history by design.
-4. **No brand field: the brand goes in the note.** It was rarely filled in, and the note already holds this kind of detail (brand, size, packaging); search looks at the note after the name. Old `brand` events stay in the log and still pass validation, so a phone running an older version can sync, but the projection ignores them.
+3. **One price per item × place × brand**: a new price replaces the old one; the model has no room for history by design. The normalised brand (no case, accents or extra spaces) is part of the key and the name as written is in the value. *Why in the key:* two phones that add the same brand offline write one price, and an older app ignores the keys it does not know instead of mixing up brands. **Update the server before the phones**: an older server refuses the longest brand names.
+4. **The brand belongs to a price, not to the item.** An item has no brand field, which was rarely filled in; other details (size, packaging) go in the note. Search looks at the brands and the note after the name. Old `item.brand` events stay in the log and still pass validation, so a phone running an older version can sync, but the projection ignores them.
 5. **No special offers.** A price is just the latest one seen: a flag for offers was one more thing to fill in and never changed a decision. Old price events with `offer` stay valid and the projection ignores the flag. New price events do not have it, and a server older than this change rejects them, so **update the server before the phones**.
 6. **Amounts are integer euro cents per unit** (per kg, per l or per piece), thresholds included, so comparisons never suffer from rounding.
 7. **Quantity is optional free text (`null` when unset).** When set, it is a non-empty string (1 to 500 characters; blank edits clear it to `null`), scoped to the current trip and independent of unit prices and thresholds. Concurrent quantity edits resolve by the same per-field last-write-wins rule.

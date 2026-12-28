@@ -302,6 +302,18 @@ describe("putting away", () => {
   });
 });
 
+test("a purchase from a phone with its clock ahead is dealt with at once", () => {
+  const h = household("Latte");
+  const itemId = h.id("Latte");
+  const ahead = applyEvents(h.state, plan(h.state, { type: "check", itemId }, ctx(h.now + 60_000, "phone-b")));
+  const intents: Intent[] = [{ type: "putAway", itemId, pieces: 1 }, { type: "skipPutAway", itemId }, { type: "stopTracking", itemId }];
+  for (const intent of intents) {
+    const done = applyEvents(ahead, plan(ahead, intent, ctx(h.now + 1)));
+    expect(putAwayView(ahead, h.now + 1)).toHaveLength(1);
+    expect(putAwayView(done, h.now + 1)).toEqual([]);
+  }
+});
+
 describe("putAwayView", () => {
   test("lasts 7 days from the purchase, newest first then by name, with the days it lasted", () => {
     const h = household("Burro", "Arance");

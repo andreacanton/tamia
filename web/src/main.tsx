@@ -7,7 +7,7 @@ import { Toast } from "./components/toast.tsx";
 import { useMode } from "./mode.ts";
 import { useLogoSync } from "./use-logo-sync.ts";
 import { usePullRefresh } from "./use-pull-refresh.ts";
-import { checkForUpdate, listenForNotificationTap, registerServiceWorker } from "./pwa.ts";
+import { checkForUpdate, listenForNotificationTap, onHomeAsked, registerServiceWorker } from "./pwa.ts";
 import { push } from "./push.ts";
 import { Home } from "./screens/home.tsx";
 import { Memo, MemoHeader } from "./screens/memo.tsx";
@@ -113,6 +113,7 @@ function App() {
   const placesByName = useMemo(() => alphabeticalPlaces(domain.places.values()), [domain]);
 
   useEffect(() => registerServiceWorker((apply) => setUpdate(() => apply)), []);
+  useEffect(() => ("serviceWorker" in navigator ? onHomeAsked(navigator.serviceWorker, () => setMode("home")) : undefined), []);
   useEffect(() => {
     fetch("/api/me")
       .then((res) => (res.ok ? (res.json() as Promise<Me>) : null))

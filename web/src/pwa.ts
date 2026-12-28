@@ -23,6 +23,16 @@ export function listenForNotificationTap(
   container.startMessages();
 }
 
+/** Calls `home` when a tapped notification asks for Home, whose address is also that of Store mode. Returns a function that stops it. */
+export function onHomeAsked(container: Pick<ServiceWorkerContainer, "addEventListener" | "removeEventListener">, home: () => void): () => void {
+  const listener = (event: Event) => {
+    const { data } = event as MessageEvent<{ type?: string; screen?: unknown }>;
+    if (data?.type === OPEN_SCREEN && data.screen === "home") home();
+  };
+  container.addEventListener("message", listener);
+  return () => container.removeEventListener("message", listener);
+}
+
 let check = () => {};
 
 /** Looks for a new version of the app; if there is one, `onUpdate` offers it as usual. */

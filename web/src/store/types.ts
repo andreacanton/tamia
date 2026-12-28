@@ -13,6 +13,8 @@ export interface StoreState {
   /** Nothing to show yet: the log is empty and the saved one, or the first sync, may still bring items. */
   readonly loading: boolean;
   readonly status: SyncStatus;
+  /** The whole server log has been read at least once since the app opened: until then, places can be missing. */
+  readonly synced: boolean;
   /** Events applied locally and not yet accepted by the server. */
   readonly pending: number;
   /** Counts the dispatches (and undos) that changed something; a toast is stale once it has moved on. */

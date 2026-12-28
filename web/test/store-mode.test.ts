@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { cartView, storeView } from "@tamia/domain";
-import { detectionOutcome } from "../src/mode.ts";
+import { cartView, storeView, type DomainEvent } from "@tamia/domain";
+import { detectPlace, detectionOutcome } from "../src/mode.ts";
 import { createMemoryServer, createStore } from "../src/store/index.ts";
 
 function setup(names: string[]) {
@@ -104,5 +104,27 @@ describe("mode detection", () => {
     expect(detectionOutcome(5_000, false)).toBe("switch");
     expect(detectionOutcome(5_001, false)).toBe("suggest");
     expect(detectionOutcome(1_000, true)).toBe("suggest");
+  });
+
+  test("a place missing from the first part of the log is found when the rest arrives", async () => {
+    const here = { lat: 10.5, lon: 20.5 };
+    const server = createMemoryServer(2);
+    const event = (entityId: string, field: string, value: unknown, at: number) =>
+      ({ id: `${entityId}-${field}`, entity: "place", entityId, field, value, at, clientId: "x" }) as DomainEvent;
+    await server.connect().push([
+      event("a", "name", "Store A", 1),
+      event("a", "position", { lat: 0, lon: 0 }, 2),
+      event("b", "name", "Store B", 3),
+      event("b", "position", here, 4),
+    ]);
+    const store = createStore({ clientId: "a", transport: server.connect() });
+    const seen: unknown[] = [];
+    store.subscribe(() => seen.push(detectPlace(store.getState(), here)?.name));
+    store.dispatch({ type: "addPlace", name: "Store C" });
+    expect(detectPlace(store.getState(), here)).toBeUndefined();
+    await store.sync();
+    expect(seen).toContain(undefined);
+    expect(detectPlace(store.getState(), here)?.name).toBe("Store B");
+    expect(detectPlace(store.getState(), { lat: 50, lon: 50 })).toBeNull();
   });
 });

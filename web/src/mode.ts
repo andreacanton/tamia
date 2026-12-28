@@ -1,6 +1,6 @@
-import { nearestPlace } from "@tamia/domain";
+import { nearestPlace, type Place, type Position } from "@tamia/domain";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { useStore, type Store } from "./store/index.ts";
+import { useStore, type Store, type StoreState } from "./store/index.ts";
 
 /** "home" or the id of the place whose Store mode is open. */
 export type Mode = "home" | { placeId: string };
@@ -25,6 +25,14 @@ export function readPosition(): Promise<{ lat: number; lon: number } | null> {
 /** Switch on its own only when the result is quick and the user has not touched anything; otherwise offer it. */
 export function detectionOutcome(elapsedMs: number, interacted: boolean): "switch" | "suggest" {
   return elapsedMs <= AUTO_SWITCH_WINDOW_MS && !interacted ? "switch" : "suggest";
+}
+
+/**
+ * The place at `position`, null when there is none, undefined when it is too early to tell. A first sync brings
+ * the places in several parts, so a place not found is final only once `synced`; with no places at all, keep waiting.
+ */
+export function detectPlace({ domain, synced }: Pick<StoreState, "domain" | "synced">, position: Position): Place | null | undefined {
+  return nearestPlace(domain, position) ?? (synced && domain.places.size > 0 ? null : undefined);
 }
 
 /** How long an offer of the GPS (switched or suggested) stays on screen. */
@@ -53,7 +61,7 @@ export interface ModeState {
 
 /**
  * Current mode. The position is read once at app open (no watching) and decided as soon as the store
- * has places, without waiting for the full sync. Never moves the user mid-action: see `detectionOutcome`.
+ * has a place there, without waiting for the full sync; only "no place here" waits for it. Never moves the user mid-action: see `detectionOutcome`.
  */
 export function useMode(store: Store): ModeState {
   const [mode, setModeState] = useState<Mode>("home");
@@ -80,11 +88,10 @@ export function useMode(store: Store): ModeState {
         done = true;
         return;
       }
-      const domain = store.getState().domain;
-      if (domain.places.size === 0) return; // wait for the places to arrive
+      const place = detectPlace(store.getState(), position);
+      if (place === undefined) return; // wait for more places to arrive
       done = true;
       unsubscribe();
-      const place = nearestPlace(domain, position);
       if (!place) return;
       const found = { placeId: place.id, name: place.name };
       setDetected(found);

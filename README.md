@@ -262,7 +262,7 @@ The header has no sync button or label: to ask for a sync, pull the list down (H
 
 ### GPS
 
-GPS is read only on open: find the nearest place within its radius and open Store mode. There is no background geofencing. It is simpler, costs no battery and needs no location permission beyond the foreground one.
+GPS is read only on open: find the nearest place within its radius and open Store mode. The first sync brings the places in several parts: a match is used at once, while "no place here" is decided only when the sync has ended, or a place in a later part would never be detected. There is no background geofencing. It is simpler, costs no battery and needs no location permission beyond the foreground one.
 
 1. **Each place has a radius, 100 m by default**, set per place with a four-step slider: 50, 100, 150 or 200 m. 100 m covers a supermarket and its car park, given indoor GPS errors of a few tens of metres. *Why steps:* nobody can tell 120 m from 130 m on a phone, and four steps cover a kiosk to a large store. Validation still accepts 10–5000 m, so older values stay valid; when the app loads, a place left off the steps is moved to the nearest one (halfway goes to the smaller one) with a normal edit, once the saved log and the first sync are in; nothing is written when every radius is on a step.
 2. **When several places match, the nearest centre wins.** Stores close to each other get a smaller radius; the detected store can always be changed by hand.

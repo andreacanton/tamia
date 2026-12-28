@@ -6,12 +6,12 @@ import type { UndoToast } from "../use-undo-toast.ts";
 import { ArchiveIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, GripIcon, RepeatIcon } from "./icons.tsx";
 import { Toast } from "./toast.tsx";
 
-type Accent = "needed" | "watchlist" | "reminder";
+type Accent = "needed" | "watchlist" | "reminder" | "pantry";
 
 type DragRowPropsFn = (index: number) => LiHTMLAttributes<HTMLLIElement>;
 type DragHandlePropsFn = (index: number) => ButtonHTMLAttributes<HTMLButtonElement>;
 
-function SectionHeader({
+export function SectionHeader({
   titleId,
   title,
   count,
@@ -438,8 +438,12 @@ export function ElsewhereSection({ rows }: { rows: ElsewhereRow[] }) {
   );
 }
 
-/** The "Annulla" toast of the action just made, above the bottom add bar. */
+/** The "Annulla" toast of the action just made, above the bottom bar. */
 export function FloatingUndoToast({ toast, onUndo }: { toast: UndoToast | null; onUndo: () => void }) {
   if (!toast) return null;
-  return <Toast actionLabel="Annulla" onAction={onUndo}>{toast.label}</Toast>;
+  return (
+    <Toast actionLabel="Annulla" onAction={onUndo} extra={toast.action}>
+      {toast.label}
+    </Toast>
+  );
 }

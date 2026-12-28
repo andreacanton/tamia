@@ -61,6 +61,17 @@
   --ice-bg: #eef3f8;
   --ice-text: #0f2840;
 
+  /* Pantry rows and their checkbox; the expiry tag of an expired item and of one still good. */
+  --pantry: #2e7d5b;
+  --on-pantry: #ffffff;
+  --pantry-bg: #f3f9f5;
+  --pantry-border: rgba(46, 125, 91, 0.4);
+  --pantry-selected-bg: #e4f2ea;
+  --expired-bg: #f9dedc;
+  --expired-text: #9b1c1c;
+  --fresh-bg: #ddede4;
+  --fresh-text: #1f5e43;
+
   --ok: #2e7d5b;
   --ok-soft: color-mix(in srgb, var(--ok) 12%, transparent);
   --ok-border: color-mix(in srgb, var(--ok) 30%, transparent);
@@ -136,6 +147,16 @@
     --on-navy: #0f2840;
     --ice-bg: rgba(127, 176, 224, 0.16);
     --ice-text: #a9ccee;
+
+    --pantry: #6cc29b;
+    --on-pantry: #0b1b2c;
+    --pantry-bg: #15323d;
+    --pantry-border: #6cc29b;
+    --pantry-selected-bg: #1c4146;
+    --expired-bg: #4a2229;
+    --expired-text: #ffb4ab;
+    --fresh-bg: #234b40;
+    --fresh-text: #bfe8d3;
 
     --ok: #6fbf98;
 

@@ -1,4 +1,4 @@
-import { parseEntry, thresholdFor } from "./entry.ts";
+import { parseEntry, parseMemoEntry, thresholdFor } from "./entry.ts";
 import { DomainError } from "./errors.ts";
 import {
   DEFAULT_RADIUS_M,
@@ -19,7 +19,7 @@ import {
 import { unitPrice, type QuantityUnit } from "./price.ts";
 import type { DomainState, Item, Place } from "./project.ts";
 import { normalizeQuantity } from "./quantity.ts";
-import { isCalendarDay, isNoticeDays, isRepeat, nextDue, sameRepeat, shortestInterval, type Repeat } from "./schedule.ts";
+import { addInterval, isCalendarDay, isNoticeDays, isRepeat, nextDue, sameRepeat, shortestInterval, type Repeat } from "./schedule.ts";
 import { normalizeText } from "./text.ts";
 import { fallbackPlace, homeOrderOf, homeView, storeView } from "./views.ts";
 
@@ -46,7 +46,8 @@ export interface PlaceChange {
 }
 
 export type Intent =
-  | { type: "add"; text: string }
+  /** Quick add: an item to buy by default, or a memo (`as: "reminder"`), each with its own reading of the text. */
+  | { type: "add"; text: string; as?: "needed" | "reminder" }
   | { type: "setState"; itemId: string; state: ItemState }
   | { type: "editItem"; itemId: string; fields: Partial<ItemFields> }
   /**
@@ -255,6 +256,39 @@ function add(state: DomainState, ctx: PlanContext, text: string): DomainEvent[] 
   out.set("item", id, "threshold", parsed.threshold?.cents ?? null);
   out.set("item", id, "note", "");
   out.set("item", id, "quantity", parsed.quantity);
+  return out.events;
+}
+
+/**
+ * Quick add of a memo, on the item of that name if there is one. A repetition in the text sets it and the
+ * first date, one repetition from today; without one, an item already a memo is left as it is.
+ */
+function addMemo(state: DomainState, ctx: PlanContext, text: string): DomainEvent[] {
+  const parsed = parseMemoEntry(text);
+  const name = cleanName(parsed.name, "Scrivi il nome del memo.", "Il nome del memo");
+  const { repeat } = parsed;
+  const dueOn = repeat && addInterval(ctx.today, repeat.every, repeat.unit);
+  const key = normalizeText(name);
+  const existing = [...state.items.values()].find((i) => normalizeText(i.name) === key);
+  if (existing) {
+    const memo = existing.state === "reminder";
+    if (memo && !repeat) return [];
+    const noticeDays = memo && repeat && existing.noticeDays < shortestInterval(repeat) ? existing.noticeDays : 0;
+    return editItem(state, ctx, existing.id, { state: "reminder", ...(repeat && { dueOn, repeat, noticeDays }) });
+  }
+  const id = ctx.newId();
+  const out = new Emitter(state, ctx);
+  out.set("item", id, "name", name);
+  out.set("item", id, "unit", "piece");
+  out.set("item", id, "state", "reminder");
+  out.set("item", id, "threshold", null);
+  out.set("item", id, "note", "");
+  out.set("item", id, "quantity", null);
+  out.set("item", id, "reminderSince", ctx.now);
+  if (repeat) {
+    out.set("item", id, "dueOn", dueOn);
+    out.set("item", id, "repeat", repeat);
+  }
   return out.events;
 }
 
@@ -602,7 +636,7 @@ function saveItem(state: DomainState, ctx: PlanContext, i: Extract<Intent, { typ
 export function plan(state: DomainState, intent: Intent, ctx: PlanContext): DomainEvent[] {
   switch (intent.type) {
     case "add":
-      return add(state, ctx, intent.text);
+      return intent.as === "reminder" ? addMemo(state, ctx, intent.text) : add(state, ctx, intent.text);
     case "setState": {
       const item = itemOf(state, intent.itemId);
       const out = new Emitter(state, ctx);

@@ -9,6 +9,7 @@ import {
   isCalendarDay,
   memoView,
   nextDue,
+  parseMemoEntry,
   plan,
   project,
   storeView,
@@ -472,5 +473,129 @@ describe("shared cart of a repeating memo", () => {
     check("2026-03-20");
     h.step({ type: "setState", itemId: h.id("Filtri"), state: "catalog" });
     expect(cart()).toEqual([]);
+  });
+});
+
+describe("the text of a memo", () => {
+  test("a trailing repetition is read, counted from the day it is done", () => {
+    const table: [string, string, number, Repeat["unit"]][] = [
+      ["Pulire i filtri ogni 3 mesi", "Pulire i filtri", 3, "month"],
+      ["Annaffiare ogni giorno", "Annaffiare", 1, "day"],
+      ["Spazzare ogni settimana", "Spazzare", 1, "week"],
+      ["Bollette ogni mese", "Bollette", 1, "month"],
+      ["Revisione ogni anno", "Revisione", 1, "year"],
+      ["  Filtri   OGNI  2   Settimane ", "Filtri", 2, "week"],
+      ["Filtri ogni 1 mesi", "Filtri", 1, "month"],
+      ["Filtri ogni 3 mese", "Filtri", 3, "month"],
+      ["Filtri ogni 365 giorni", "Filtri", 365, "day"],
+      ["Filtri ogni due mesi", "Filtri", 2, "month"],
+      ["Filtri ogni Dieci anni", "Filtri", 10, "year"],
+      ["Chiamare interno 3 ogni 2 anni", "Chiamare interno 3", 2, "year"],
+    ];
+    for (const [text, name, count, unit] of table) expect(parseMemoEntry(text)).toEqual({ name, repeat: every(count, unit) });
+  });
+
+  test("anything else stays in the name, numbers and max X too", () => {
+    for (const text of [
+      "Chiamare interno 3",
+      "Vite x2",
+      "Olio max 9 €/l",
+      "Filtri ogni 0 giorni",
+      "Filtri ogni 400 giorni",
+      "Filtri ogni tanto",
+      "Filtri ogni mesi",
+      "Filtri ogni 3",
+      "Filtri ogni 1,5 mesi",
+      "Filtri ogni undici mesi",
+      "Filtri ogni mese in cantina",
+      "Filtriogni mese",
+      "ogni mese",
+      "ogni 3 mesi",
+    ]) {
+      expect(parseMemoEntry(text)).toEqual({ name: text, repeat: null });
+    }
+  });
+});
+
+describe("quick add of a memo", () => {
+  const addMemo = (h: ReturnType<typeof household>, text: string, today?: string) => h.step({ type: "add", text, as: "reminder" }, today);
+  const scheduleOf = ({ state, dueOn, repeat, noticeDays }: Item) => ({ state, dueOn, repeat, noticeDays });
+  const quarterly = { state: "reminder" as const, dueOn: "2026-06-10", repeat: every(3, "month"), noticeDays: 0 };
+  const noSchedule = { state: "reminder" as const, dueOn: null, repeat: null, noticeDays: 0 };
+
+  test("a new name makes a memo, one interval away when it repeats", () => {
+    const h = household();
+    addMemo(h, "Pulire i filtri ogni 3 mesi");
+    addMemo(h, "Chiamare interno 3");
+    expect(scheduleOf(h.item("Pulire i filtri"))).toEqual(quarterly);
+    expect(h.item("Pulire i filtri")).toMatchObject({ unit: "piece", quantity: null, threshold: null, note: "", reminderSince: expect.any(Number) });
+    expect(scheduleOf(h.item("Chiamare interno 3"))).toEqual(noSchedule);
+    expect(h.item("Chiamare interno 3").quantity).toBeNull();
+    expect(memoView(h.state, "2026-03-10").upcoming.map((r) => r.item.name)).toEqual(["Pulire i filtri"]);
+  });
+
+  test("an item of that name becomes the memo, from the catalog, the list and the watchlist", () => {
+    const h = household("Filtri", "Orlo", "Bollo");
+    h.step({ type: "setState", itemId: h.id("Filtri"), state: "catalog" });
+    h.edit("Bollo", { state: "watchlist" });
+    for (const text of ["filtri ogni 3 mesi", "Orlo", "BOLLO ogni 3 mesi"]) {
+      const events = addMemo(h, text);
+      expect(new Set(events.map((e) => e.field)).size).toBe(events.length);
+    }
+    expect(h.state.items.size).toBe(3);
+    expect(scheduleOf(h.item("Filtri"))).toEqual(quarterly);
+    expect(scheduleOf(h.item("Orlo"))).toEqual(noSchedule);
+    expect(scheduleOf(h.item("Bollo"))).toEqual(quarterly);
+  });
+
+  test("a schedule left on a catalog item is dropped", () => {
+    const h = household("Filtri", "Orlo");
+    for (const name of ["Filtri", "Orlo"]) {
+      h.step({ type: "setState", itemId: h.id(name), state: "catalog" });
+      const stale = (field: "dueOn" | "noticeDays", value: unknown) => ({ id: `stale-${name}-${field}`, entity: "item" as const, entityId: h.id(name), field, value, at: h.now, clientId: "old" }) as DomainEvent;
+      h.log.push(stale("dueOn", "2020-01-01"), stale("noticeDays", 3));
+    }
+    let state = project(h.log);
+    for (const text of ["Filtri ogni 3 mesi", "Orlo"]) state = applyEvents(state, plan(state, { type: "add", text, as: "reminder" }, ctx(h.now + 1, "2026-03-10")));
+    expect([...state.items.values()].map(scheduleOf)).toEqual([quarterly, noSchedule]);
+  });
+
+  test("on a memo a repetition replaces date and repetition, keeping a notice still shorter; without one nothing changes", () => {
+    const h = household("Filtri");
+    h.memo("Filtri", { dueOn: "2026-12-01", repeat: every(1, "year", "due"), noticeDays: 30 });
+    expect(addMemo(h, "Filtri")).toEqual([]);
+    addMemo(h, "Filtri ogni 3 mesi");
+    expect(scheduleOf(h.item("Filtri"))).toEqual({ ...quarterly, noticeDays: 30 });
+    expect(addMemo(h, "Filtri ogni 3 mesi")).toEqual([]);
+    addMemo(h, "Filtri ogni 2 settimane");
+    expect(scheduleOf(h.item("Filtri"))).toEqual({ state: "reminder", dueOn: "2026-03-24", repeat: every(2, "week"), noticeDays: 0 });
+  });
+
+  test("undo of a new memo leaves it in the catalog with no schedule", () => {
+    const h = household();
+    const events = addMemo(h, "Pulire i filtri ogni 3 mesi");
+    const made = h.item("Pulire i filtri");
+    h.undo(events);
+    expect(h.item("Pulire i filtri")).toEqual({ ...made, state: "catalog", dueOn: null, repeat: null });
+    expect(memoView(h.state, "2030-01-01")).toEqual({ due: [], upcoming: [] });
+  });
+
+  test("undo of the other cases brings the item back as it was", () => {
+    const h = household("Filtri", "Orlo", "Bollo");
+    h.edit("Orlo", { quantity: "2" });
+    h.memo("Bollo", { dueOn: "2026-12-01", repeat: every(1, "year", "due"), noticeDays: 30 });
+    h.step({ type: "setState", itemId: h.id("Filtri"), state: "catalog" });
+    for (const [name, text] of [["Filtri", "Filtri ogni 3 mesi"], ["Orlo", "Orlo"], ["Bollo", "Bollo ogni mese"]] as const) {
+      const before = h.item(name);
+      h.undo(addMemo(h, text));
+      // The age written when it became a memo stays, unused outside the memos.
+      expect(h.item(name)).toEqual({ ...before, reminderSince: expect.anything() as never, ...(before.state === "reminder" && { reminderSince: before.reminderSince }) });
+    }
+  });
+
+  test("an empty or over-long name is refused", () => {
+    const h = household();
+    expect(() => addMemo(h, "   ")).toThrow(DomainError);
+    expect(() => addMemo(h, `${"a".repeat(501)} ogni mese`)).toThrow(DomainError);
   });
 });

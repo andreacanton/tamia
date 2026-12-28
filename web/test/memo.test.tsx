@@ -106,11 +106,12 @@ describe("memo rows", () => {
     expect(byClass(undated, "due-tag")).toEqual([]);
     expect(textContent(undated)).toContain("aggiunto 3 settimane fa · Sarta");
   });
-  test("a repeating row has a mark with its repetition as text", () => {
-    const tree = section([memo("Piante", { dueOn: today, repeat: { every: 2, unit: "week", from: "done" } })]);
+  test("a repeating row writes its repetition once, after a mark that is not read out", () => {
+    const tree = section([memo("Piante", { dueOn: today, note: "Balcone", repeat: { every: 2, unit: "week", from: "done" } })]);
     const mark = byClass(tree, "repeat-mark")[0]!;
-    expect(mark.props["aria-label"]).toBe("ogni 2 settimane");
-    expect(mark.props.role).toBe("img");
+    expect(mark.props["aria-hidden"]).toBe("true");
+    expect(mark.props["aria-label"]).toBeUndefined();
+    expect(byClass(tree, "item-meta").map(textContent)).toEqual(["ogni 2 settimane · Balcone"]);
   });
 });
 

@@ -2352,6 +2352,7 @@ input.qty-field-input {
 /* The place editor and the item sheet follow the boards: sentence-case labels, a 44px close button, taller fields. */
 .sheet.place-editor-sheet label.sheet-field-label,
 .sheet.place-editor-sheet .sheet-field-label,
+.item-detail-sheet label.sheet-field-label,
 .item-detail-sheet .sheet-field-label {
   font-size: 13px;
   font-weight: 600;
@@ -2373,7 +2374,7 @@ input.qty-field-input {
   color: var(--text);
 }
 .place-editor-sheet .sheet-field input,
-.item-detail-sheet .sheet-details-form :is(input, textarea) {
+.item-detail-sheet .sheet-details-form :is(input, textarea, select) {
   height: 46px;
   padding: 0 14px;
   border-radius: 12px;
@@ -2446,6 +2447,42 @@ input.qty-field-input {
   background: var(--accent);
   color: var(--on-accent);
   font-weight: 700;
+}
+/* The schedule of a memo, above the fields every item has. */
+.schedule-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.unit-segmented.unit-segmented--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.every-field {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  gap: 8px;
+}
+/* iOS gives a date input its own width and centres the value. */
+.item-detail-sheet .sheet-details-form input[type="date"] {
+  display: block;
+  min-width: 0;
+  -webkit-appearance: none;
+  appearance: none;
+}
+input[type="date"]::-webkit-date-and-time-value {
+  text-align: left;
+}
+.schedule-help,
+.schedule-done {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.schedule-done strong {
+  color: var(--text);
+  font-weight: 600;
 }
 .threshold-field {
   position: relative;

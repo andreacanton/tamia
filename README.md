@@ -131,10 +131,13 @@ A memo is the `reminder` state under its name in the app: tasks and reminders ar
 
 ### Item sheet
 
-1. **One Save for everything.** State, quantity, name, note, unit, threshold, prices, linked places and the preferred place are a draft until "Salva", which writes them as one batch with one toast, "Modificato: <name>", whose "Annulla" undoes all of it. The close button and the backdrop discard the draft. A save with no changes writes nothing.
+1. **One Save for everything.** State, quantity, name, note, unit, threshold, the schedule of a memo, prices, linked places and the preferred place are a draft until "Salva", which writes them as one batch with one toast, "Modificato: <name>", whose "Annulla" undoes all of it. The close button and the backdrop discard the draft. A save with no changes writes nothing.
 2. **Only what the user changed is written** (`saveItem` in `domain`), compared with the state when the sheet opened, so a change made meanwhile on another phone to another field is kept. The save is validated first and is all or nothing.
 3. **Changing the unit clears the prices in the old unit**, after a confirmation; prices entered in the new unit in the same draft are kept.
 4. **"Elimina" removes an item for good**, from every section, the cart and the catalog search. It takes two taps: the first turns the button into "Confermi?" for four seconds. *Why:* mistyped or one-off items otherwise stay in the search forever, and archiving does not help there. It writes one `item.deleted` event: the log keeps the history, so "Annulla" in the toast brings the item back with its prices. Changes made to it meanwhile on another phone do not revive it, and adding the same name again starts a new item. A phone still on an older version keeps showing the item until the app updates.
+5. **A memo's schedule is at the top of "Dettagli"**, shown only while the state is "Memo": "Senza data", "Una volta" (day and notice) or "Si ripete" (every N, what it restarts from, next date and notice), and the day it was last done, read only. *Why:* it is what a memo is about, while for anything else it means nothing.
+6. **The sheet proposes a date**: today for "Una volta", one repetition from today for "Si ripete", following "Ogni" until a date is written. An existing date is kept from one kind to the other, and "Senza data" gives back what was typed while the sheet is open. *Why:* most memos need no date typed, and a wrong tap costs nothing.
+7. **Only notices shorter than the repetition are offered**; one that no longer fits shows and saves the longest that does, and returns if the repetition grows again. *Why:* "Ogni" passes through short values while it is being typed.
 
 ### Places
 

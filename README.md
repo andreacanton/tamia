@@ -341,6 +341,8 @@ systemctl --user enable --now tamia-update.timer
 loginctl enable-linger "$USER"   # keeps user timers running without a login session
 ```
 
+To update right after the image is published instead of at the next run, see [Deploy from the pipeline](#deploy-from-the-pipeline).
+
 Logs: `journalctl --user -u tamia-update`. Next run: `systemctl --user list-timers tamia-update.timer`.
 
 Rollback: pin `TAMIA_IMAGE=ghcr.io/andreacanton/tamia:sha-<short>` in `.env` and run `docker compose pull && docker compose up -d`. When ready to track `latest` again, remove the `TAMIA_IMAGE` override from `.env` and run `docker compose pull && docker compose up -d` (or wait for the next timer run).
@@ -356,6 +358,57 @@ docker compose up -d
 The push tables stay, unused by the old image, so no phone has to switch the notification on again after the next update. Use this only for `003`, which adds tables and changes nothing else; for any other migration, restore a backup of the database instead.
 
 Rolling back to an image older than a new event field (for example `item.checkPlace`, from the shared cart) makes the server reject the queued batches that carry it, and the phones drop them as invalid. Release server and PWA together (they ship in one image) and never release only part of a set of changes to the event fields.
+
+### Deploy from the pipeline
+
+Optional: with the timer alone an update waits up to 10 minutes. The `deploy` job of the pipeline starts it as soon as `publish` ends: it joins the tailnet as a temporary `tag:ci` node, connects over SSH and runs `scripts/trigger-update.sh`, which starts `tamia-update.service` and waits, so a failed update shows as a failed job. The timer stays on as a fallback, for when the job fails or the host is off.
+
+*Why not something else:* a self-hosted runner on a public repository could run code from a stranger's pull request at home, and a public webhook would expose the host to the Internet. *How access is limited:* Tailscale trusts only this repository's `production` environment, which only `main` can use, through GitHub's OIDC token, so no Tailscale secret is stored; `tag:ci` reaches only the host's SSH port; and the SSH key can run only that script.
+
+The job is skipped until `DEPLOY_TRIGGER` is set, so do that last. Set it up once, with the timer above already installed:
+
+1. **Tailnet policy** (admin console, Access controls). Define the tag and give it the SSH port of the host only:
+   ```jsonc
+   "tagOwners": { "tag:ci": ["autogroup:admin"] },
+   "grants": [
+     { "src": ["autogroup:member"], "dst": ["*"], "ip": ["*"] },
+     { "src": ["tag:ci"], "dst": ["<host Tailscale IP>"], "ip": ["tcp:22"] }
+   ]
+   ```
+   The default rule has `"src": ["*"]`, which includes `tag:ci`: replace it as above, or the pipeline can reach every device. `autogroup:member` does not include tagged devices: if you have any that start connections, add a rule for them.
+2. **Tailscale identity** (admin console, Settings, Trust credentials, Credential, OpenID Connect). Issuer `https://token.actions.githubusercontent.com`, write scope `auth_keys` with tag `tag:ci`, and as subject the output of:
+   ```bash
+   echo "$(gh api repos/{owner}/{repo}/actions/oidc/customization/sub --jq .sub_claim_prefix):environment:production"
+   ```
+   Keep the client ID and the audience it shows for step 5.
+3. **SSH key**, on your computer:
+   ```bash
+   ssh-keygen -t ed25519 -N '' -C tamia-ci -f ./tamia-ci
+   ```
+   On the host, add one line to `~/.ssh/authorized_keys`, with the content of `tamia-ci.pub` at the end:
+   ```
+   restrict,from="100.64.0.0/10,fd7a:115c:a1e0::/48",command="$HOME/tamia/scripts/trigger-update.sh" ssh-ed25519 AAAA... tamia-ci
+   ```
+   This needs the regular SSH server: if Tailscale SSH is on for the host (`tailscale up --ssh`), it answers on port 22 instead and ignores this file.
+4. **Try it** from your computer, over Tailscale. It must print `update done` and close, without opening a shell:
+   ```bash
+   ssh -i ./tamia-ci -o IdentitiesOnly=yes <user>@<host Tailscale IP>
+   ```
+5. **GitHub**, from a clone of the repository:
+   ```bash
+   gh api -X PUT repos/{owner}/{repo}/environments/production --input - <<< '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}'
+   gh api -X POST repos/{owner}/{repo}/environments/production/deployment-branch-policies -f name=main
+   gh variable set TS_CLIENT_ID --env production --body '<client ID>'
+   gh variable set TS_AUDIENCE --env production --body '<audience>'
+   gh secret set DEPLOY_HOST --env production --body '<host Tailscale IP>'
+   gh secret set DEPLOY_USER --env production --body '<user on the host>'
+   gh secret set DEPLOY_SSH_KEY --env production < ./tamia-ci
+   ssh-keyscan -t ed25519 <host Tailscale IP> | gh secret set DEPLOY_KNOWN_HOSTS --env production
+   rm ./tamia-ci ./tamia-ci.pub
+   gh variable set DEPLOY_TRIGGER --body true
+   ```
+
+To turn it off: `gh variable delete DEPLOY_TRIGGER`. To revoke access, also delete the line in `authorized_keys` and the Tailscale credential.
 
 ## License
 

@@ -1,4 +1,5 @@
 import { DEFAULT_RADIUS_M, ENTITIES, currentPrice, type DomainEvent, type Entity, type ItemFields, type PlaceFields, type PriceValue } from "./model.ts";
+import { DEFAULT_EXPIRY_NOTICE_DAYS } from "./pantry.ts";
 
 export type Item = ItemFields & { id: string };
 export type Place = PlaceFields & { id: string };
@@ -87,6 +88,13 @@ export class DomainState {
             noticeDays: (f.noticeDays as number) ?? 0,
             doneOn: (f.doneOn as string | null) ?? null,
             reminderSince: (f.reminderSince as number | null) ?? (f.state === "reminder" ? stateAt.get(id)! : null),
+            track: (f.track as Item["track"]) ?? null,
+            expiresOn: (f.expiresOn as string | null) ?? null,
+            expiryNoticeDays: (f.expiryNoticeDays as number) ?? DEFAULT_EXPIRY_NOTICE_DAYS,
+            stock: (f.stock as number | null) ?? null,
+            stockMin: (f.stockMin as number | null) ?? null,
+            shelfDays: (f.shelfDays as number | null) ?? null,
+            putAwayAt: (f.putAwayAt as number | null) ?? null,
           }
         : undefined,
     );

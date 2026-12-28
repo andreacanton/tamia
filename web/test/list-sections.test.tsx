@@ -29,6 +29,13 @@ function makeItem(overrides: Partial<Item> = {}): Item {
     noticeDays: 0,
     doneOn: null,
     reminderSince: null,
+    track: null,
+    expiresOn: null,
+    expiryNoticeDays: 3,
+    stock: null,
+    stockMin: null,
+    shelfDays: null,
+    putAwayAt: null,
     ...overrides,
   };
 }

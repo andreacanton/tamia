@@ -31,8 +31,8 @@ function run(intent: Intent, now: number, clientId?: string): DomainEvent[] {
   return events;
 }
 const price = (amountCents: number, quantityUnit: "kg" | "l" | "piece" = "kg") => ({ amountCents, quantity: 1, quantityUnit, observedOn: "2026-03-01" });
-const fieldsOf = ({ name, quantity, unit, state: s, threshold, note, dueOn, repeat, noticeDays }: Item): SheetFields =>
-  ({ name, quantity, unit, state: s, threshold, note, dueOn, repeat, noticeDays });
+const fieldsOf = ({ name, quantity, unit, state: s, threshold, note, dueOn, repeat, noticeDays, track, expiresOn, expiryNoticeDays, stock, stockMin }: Item): SheetFields =>
+  ({ name, quantity, unit, state: s, threshold, note, dueOn, repeat, noticeDays, track, expiresOn, expiryNoticeDays, stock, stockMin });
 const save = (changes: Partial<SheetFields>, more: { places?: PlaceChange[]; preferredPlaceId?: string } = {}, opened = item) =>
   ({ type: "saveItem", itemId: item.id, opened: fieldsOf(opened), fields: { ...fieldsOf(opened), ...changes }, places: [], ...more }) as const;
 const now = () => state.items.get(item.id)!;

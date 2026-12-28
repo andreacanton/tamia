@@ -66,9 +66,12 @@ type ScheduleFields = Pick<SheetFields, "dueOn" | "repeat" | "noticeDays">;
 const sheetSchedule = ({ state, dueOn, repeat, noticeDays }: Item): ScheduleFields =>
   state === "reminder" ? { dueOn, repeat, noticeDays } : { dueOn: null, repeat: null, noticeDays: 0 };
 
+/** The pantry fields, which the sheet does not edit: they go back as opened, so Save writes none. */
+const sheetPantry = ({ track, expiresOn, expiryNoticeDays, stock, stockMin }: Item) => ({ track, expiresOn, expiryNoticeDays, stock, stockMin });
+
 const sheetFields = (item: Item): SheetFields => {
   const { name, quantity, unit, state, threshold, note } = item;
-  return { name, quantity, unit, state, threshold, note, ...sheetSchedule(item) };
+  return { name, quantity, unit, state, threshold, note, ...sheetSchedule(item), ...sheetPantry(item) };
 };
 
 export type ScheduleKind = "none" | "once" | "repeat";
@@ -277,6 +280,7 @@ export function saveDraft(store: Store, opened: Item, draft: ItemDraft): SaveDra
     threshold,
     note: draft.note,
     ...schedule,
+    ...sheetPantry(opened),
   };
   try {
     return { ok: true, events: store.dispatch(intentFor(store.getState().domain, opened, draft, fields)) };

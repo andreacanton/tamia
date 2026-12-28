@@ -309,6 +309,9 @@ function consume(state: DomainState, ctx: PlanContext, items: Extract<Intent, { 
   return out.events;
 }
 
+/** The last purchase is dealt with, also when the phone that bought it has its clock ahead of this one. */
+const setPutAway = (out: Emitter, item: Item): void => out.set("item", item.id, "putAwayAt", Math.max(out.ctx.now, item.boughtAt ?? 0));
+
 function putAway(state: DomainState, ctx: PlanContext, i: Extract<Intent, { type: "putAway" }>): DomainEvent[] {
   const item = itemOf(state, i.itemId);
   const { expiresOn, pieces } = i;
@@ -333,7 +336,7 @@ function putAway(state: DomainState, ctx: PlanContext, i: Extract<Intent, { type
   out.setIfChanged("item", item.id, "expiresOn", next, item.expiresOn);
   const shelfDays = expiresOn === undefined ? null : daysBetween(ctx.today, expiresOn);
   if (isShelfDays(shelfDays)) out.setIfChanged("item", item.id, "shelfDays", shelfDays, item.shelfDays);
-  out.set("item", item.id, "putAwayAt", ctx.now);
+  setPutAway(out, item);
   return out.events;
 }
 
@@ -343,7 +346,7 @@ function stopTracking(state: DomainState, ctx: PlanContext, itemId: string): Dom
   out.setIfChanged("item", itemId, "track", "none", item.track);
   out.setIfChanged("item", itemId, "expiresOn", null, item.expiresOn);
   out.setIfChanged("item", itemId, "stock", null, item.stock);
-  out.set("item", itemId, "putAwayAt", ctx.now);
+  setPutAway(out, item);
   return out.events;
 }
 
@@ -833,9 +836,8 @@ export function plan(state: DomainState, intent: Intent, ctx: PlanContext): Doma
     case "putAway":
       return putAway(state, ctx, intent);
     case "skipPutAway": {
-      itemOf(state, intent.itemId);
       const out = new Emitter(state, ctx);
-      out.set("item", intent.itemId, "putAwayAt", ctx.now);
+      setPutAway(out, itemOf(state, intent.itemId));
       return out.events;
     }
     case "stopTracking":

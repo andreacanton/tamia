@@ -1,5 +1,5 @@
 /** @jsxImportSource preact */
-import { homeView, pantryView } from "@tamia/domain";
+import { homeView, pantryView, putAwayView } from "@tamia/domain";
 import { useMemo, useState } from "preact/hooks";
 import {
   FloatingUndoToast,
@@ -10,6 +10,7 @@ import {
 } from "../components/list-sections.tsx";
 import { useListMotion } from "../components/list-motion.ts";
 import { ConsumeBar, HomePantrySection } from "../components/pantry-list.tsx";
+import { PutAwayBanner } from "../components/put-away-list.tsx";
 import { QuickAdd } from "../components/quick-add.tsx";
 import { useRowSwipe } from "../components/row-swipe.ts";
 import { pantryActions } from "../pantry-actions.ts";
@@ -27,9 +28,14 @@ export function Home({ store }: { store: Store }) {
   const { selection, toggle, setPieces, clear } = usePantrySelection(pantry.toConsume);
   const pieces = selectedPieces(selection);
 
+  // Not memoised: it depends on the time of day, and is cheap.
+  const toPutAway = putAwayView(domain, Date.now()).length;
+
   const [sheetItemId, setSheetItemId] = useState<string | null>(null);
   const ids = (rows: { item: { id: string } }[]) => rows.map((r) => r.item.id).join();
-  const motion = useListMotion([view.needed, view.watchlist, view.reminders, view.upcoming, pantry.toConsume].map(ids).join("|"));
+  const motion = useListMotion(
+    [toPutAway > 0, ...[view.needed, view.watchlist, view.reminders, view.upcoming, pantry.toConsume].map(ids)].join("|"),
+  );
   const { error, toast, offer, undo, run, check, onSwipe } = useListActions(store, motion.markChecked);
 
   // One drag per kind of row.
@@ -54,6 +60,7 @@ export function Home({ store }: { store: Store }) {
         <ListSkeleton />
       ) : (
         <div class="sections-stack" ref={motion.stackRef} {...swipe}>
+          <PutAwayBanner count={toPutAway} />
           {/* With no memo at all, it would only push the shopping list down. */}
           {view.reminders.length + view.upcoming.length > 0 ? (
             <RemindersSection

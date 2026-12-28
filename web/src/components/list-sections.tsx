@@ -316,7 +316,7 @@ export interface RemindersSectionProps<T extends ReminderListRow> {
 }
 
 /**
- * Memos (state `reminder`): ochre rows with a "repeat mark · place · age · note" meta line and, when dated, the
+ * Memos (state `reminder`): ochre rows with a "repetition · place · age · note" meta line and, when dated, the
  * due tag on the right. No drag handle in Store mode and in "In arrivo".
  */
 export function RemindersSection<T extends ReminderListRow>({
@@ -343,7 +343,7 @@ export function RemindersSection<T extends ReminderListRow>({
             const rp = dragRowProps?.(i);
             const { dueOn, repeat } = row.item;
             const age = dueOn === null ? memoAge(row.item.reminderSince, today) : null;
-            const meta = [row.place?.name, age, row.item.note].filter(Boolean).join(" · ");
+            const meta = [repeat ? repeatLabel(repeat) : null, row.place?.name, age, row.item.note].filter(Boolean).join(" · ");
             const tag = dueOn === null ? null : dueTag(dueOn, today);
             return (
               <li
@@ -366,14 +366,15 @@ export function RemindersSection<T extends ReminderListRow>({
                   <button type="button" class="item-main name" onClick={() => onOpen(row.item.id)}>
                     {row.item.name}
                   </button>
-                  {repeat || meta ? (
+                  {meta ? (
                     <div class="item-meta-line">
                       {repeat ? (
-                        <span class="repeat-mark" role="img" aria-label={repeatLabel(repeat)} title={repeatLabel(repeat)}>
+                        // The repetition is written right after it: the icon is not read out.
+                        <span class="repeat-mark" aria-hidden="true">
                           <RepeatIcon size={14} />
                         </span>
                       ) : null}
-                      {meta ? <span class="item-meta">{meta}</span> : null}
+                      <span class="item-meta">{meta}</span>
                     </div>
                   ) : null}
                 </div>

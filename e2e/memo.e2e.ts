@@ -146,7 +146,7 @@ test("a checked repeating memo moves to In arrivo with its next date, also early
   await page.getByRole("link", { name: "Tutti i memo" }).click();
   const row = (scope: Locator) => scope.getByRole("listitem").filter({ hasText: "Filtri ripetuti" });
   await expect(row(due(page))).toContainText("Oggi");
-  await expect(row(due(page)).getByRole("img", { name: "ogni mese" })).toBeVisible();
+  await expect(row(due(page))).toContainText("ogni mese");
 
   await page.getByRole("checkbox", { name: "Spunta Filtri ripetuti" }).click();
   await expect(row(due(page))).toHaveCount(0);
@@ -220,5 +220,58 @@ test("in Store mode a checked repeating memo goes into the cart and comes back w
   await expect(byName(due(page), "Lama ripetuta")).toBeVisible();
   await page.getByRole("link", { name: "Torna a Casa" }).click();
   await expect(chip).toHaveAttribute("aria-pressed", "true");
+  await waitSynced(page);
+});
+
+const addBar = (page: Page, what: "articolo" | "memo" = "articolo") => page.getByRole("textbox", { name: `Aggiungi o cerca un ${what}` });
+const choices = (page: Page) => page.getByRole("region", { name: "Suggerimenti" }).getByRole("button", { name: /^(Da comprare|Memo) · / });
+
+test("quick add from Home: a text ending in a repetition makes a memo, and Annulla takes it back", async ({ page }) => {
+  await page.goto("/");
+  await addBar(page).fill("Sfiato caldaia ogni 3 mesi");
+  await expect(choices(page)).toHaveText([/^Memo · Sfiato caldaiaogni 3 mesi, la prima volta (il|l')/, "Da comprare · Sfiato caldaia ogni 3 mesi"]);
+  await addBar(page).press("Enter");
+  await expect(toast(page)).toContainText(/Memo: Sfiato caldaia · la prima volta (il|l')/);
+  await expect(byName(needed(page), "Sfiato caldaia")).toHaveCount(0);
+  await expect(memos(page).getByRole("link", { name: /in arrivo ·/ })).toBeVisible();
+  await memos(page).getByRole("link", { name: "Tutti i memo" }).click();
+  await expect(coming(page).getByRole("listitem").filter({ hasText: "Sfiato caldaia" })).toContainText("ogni 3 mesi");
+
+  await page.getByRole("link", { name: "Torna a Casa" }).click();
+  await addBar(page).fill("Cambio spugne ogni mese");
+  await page.getByRole("button", { name: "Aggiungi", exact: true }).click();
+  await toast(page).getByRole("button", { name: "Annulla" }).click();
+  await page.goto("/#/memo");
+  await expect(byName(coming(page), "Sfiato caldaia")).toBeVisible();
+  await expect(byName(page.getByRole("main"), "Cambio spugne")).toHaveCount(0);
+  await page.getByRole("link", { name: "Torna a Casa" }).click();
+  await waitSynced(page);
+});
+
+test("the add bar of the Memo screen makes an undated memo with Enter, and a repeating one with a toast", async ({ page }) => {
+  await page.goto("/#/memo");
+  await addBar(page, "memo").fill("Chiamare interno 3");
+  await expect(choices(page)).toHaveText(["Memo · Chiamare interno 3", "Da comprare · Chiamare interno 3"]);
+  await addBar(page, "memo").press("Enter");
+  await expect(byName(due(page), "Chiamare interno 3")).toBeVisible();
+  await expect(toast(page)).toContainText("Memo: Chiamare interno 3");
+  await addBar(page, "memo").fill("Spurgo termosifoni ogni anno");
+  await addBar(page, "memo").press("Enter");
+  await expect(byName(coming(page), "Spurgo termosifoni")).toBeVisible();
+  await page.getByRole("link", { name: "Torna a Casa" }).click();
+  await waitSynced(page);
+});
+
+test("the popover adds a plain text as a memo, and keeps a repetition in the name of a thing to buy", async ({ page }) => {
+  await page.goto("/");
+  await addBar(page).fill("Orlo dei pantaloni");
+  await expect(choices(page)).toHaveText(["Da comprare · Orlo dei pantaloni", "Memo · Orlo dei pantaloni"]);
+  await choices(page).filter({ hasText: "Memo ·" }).click();
+  await expect(byName(memos(page), "Orlo dei pantaloni")).toBeVisible();
+  await expect(byName(needed(page), "Orlo dei pantaloni")).toHaveCount(0);
+
+  await addBar(page).fill("Rivista ogni mese");
+  await choices(page).filter({ hasText: "Da comprare ·" }).click();
+  await expect(byName(needed(page), "Rivista ogni mese")).toBeVisible();
   await waitSynced(page);
 });

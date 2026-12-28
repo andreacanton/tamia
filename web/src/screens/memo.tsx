@@ -4,6 +4,7 @@ import { useMemo, useState } from "preact/hooks";
 import { ChevronLeftIcon } from "../components/icons.tsx";
 import { useListMotion } from "../components/list-motion.ts";
 import { FloatingUndoToast, ListSkeleton, RemindersSection, type ReminderListRow } from "../components/list-sections.tsx";
+import { QuickAdd } from "../components/quick-add.tsx";
 import { useRowSwipe } from "../components/row-swipe.ts";
 import { useStore, type Store } from "../store/index.ts";
 import { useHomeDrag, useListActions } from "../use-list-actions.ts";
@@ -41,7 +42,7 @@ export interface MemoListProps {
 /** Presentational groups of the "Memo" screen: "Da fare", reordered by hand, and "In arrivo", by date. */
 export function MemoList({ view, today, onCheck, onOpen, drag }: MemoListProps) {
   if (view.due.length + view.upcoming.length === 0) {
-    return <p class="empty-card">Nessun memo. Per crearne uno, apri un articolo e scegli «Memo».</p>;
+    return <p class="empty-card">Nessun memo. Scrivilo nella barra in basso, per esempio «Filtri ogni 3 mesi».</p>;
   }
   return (
     <>
@@ -79,6 +80,7 @@ export function Memo({ store }: { store: Store }) {
 
   return (
     <>
+      <QuickAdd store={store} domain={domain} offer={offer} onOpen={setSheetItemId} memoScreen />
       {error ? (
         <p role="alert" class="error">
           {error}

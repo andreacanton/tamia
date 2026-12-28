@@ -241,9 +241,18 @@ button.chip {
   border: 1px solid var(--border-strong);
   border-radius: 16px;
   box-shadow: var(--shadow-lg);
-  overflow-y: auto;
-  max-height: 260px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  max-height: min(300px, 50dvh);
   animation: fadeIn 0.16s ease forwards;
+}
+.popover-matches {
+  min-height: 0;
+  overflow-y: auto;
+}
+.popover-choices {
+  flex: none;
 }
 .popover-section-label {
   padding: 8px 14px;
@@ -341,8 +350,12 @@ button.chip {
   text-align: left;
   transition: background-color 0.12s ease;
 }
-.popover-create:hover {
+.popover-create:hover,
+.popover-create--default {
   background: var(--accent-soft);
+}
+.popover-create + .popover-create {
+  border-top: 1px solid var(--line);
 }
 .popover-create-icon {
   width: 24px;
@@ -353,6 +366,19 @@ button.chip {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+}
+.popover-create--default .popover-create-icon {
+  background: var(--card);
+}
+.popover-create-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.popover-create-detail {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-secondary);
 }
 .popover-create-label {
   font-size: 12px;
@@ -866,6 +892,9 @@ h2.section-title {
 .repeat-mark {
   display: inline-flex;
   flex: none;
+  /* Beside the first line of a text that wraps. */
+  align-self: flex-start;
+  margin-top: 1px;
   color: var(--text-secondary);
 }
 /* The text wraps beside the mark, never below it. */

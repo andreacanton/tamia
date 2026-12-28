@@ -87,11 +87,10 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
 
-  # Start the update on the host as soon as the image is published. Off until the
-  # repository variable DEPLOY_TRIGGER is "true" (setup in the README, "Deploy from the
-  # pipeline"). If it fails, the timer on the host still applies the update.
+  # Start the update on the host as soon as the image is published. Nothing else does it:
+  # if this job fails, run it again (setup in the README, "Deploy from the pipeline").
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_TRIGGER == 'true'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: publish
     runs-on: ubuntu-latest
     timeout-minutes: 15

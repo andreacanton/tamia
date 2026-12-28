@@ -1,0 +1,91 @@
+/** @jsxImportSource preact */
+import { pantryView } from "@tamia/domain";
+import { useMemo, useState } from "preact/hooks";
+import { ChevronLeftIcon } from "../components/icons.tsx";
+import { useListMotion } from "../components/list-motion.ts";
+import { FloatingUndoToast, ListSkeleton } from "../components/list-sections.tsx";
+import { ConsumeBar, PantryList } from "../components/pantry-list.tsx";
+import { pantryActions } from "../pantry-actions.ts";
+import { selectedPieces, usePantrySelection } from "../pantry-selection.ts";
+import { useStore, type Store } from "../store/index.ts";
+import { useListActions } from "../use-list-actions.ts";
+import { useToday } from "../use-today.ts";
+import { ItemSheet } from "./item-sheet.tsx";
+
+/** Sticky header of the "Dispensa" screen, like the "Memo" one. */
+export function PantryHeader({ store }: { store: Store }) {
+  const { domain } = useStore(store);
+  const today = useToday();
+  const { toConsume, stock } = useMemo(() => pantryView(domain, today), [domain, today]);
+  return (
+    <header class="places-nav">
+      <a href="#/" class="places-back" aria-label="Torna a Casa">
+        <ChevronLeftIcon size={20} />
+      </a>
+      <div class="places-header-info">
+        <h2 class="places-title">Dispensa</h2>
+        <p class="places-subtitle">
+          {toConsume.length} da consumare · {stock.length} in scorta
+        </p>
+      </div>
+    </header>
+  );
+}
+
+/** "Dispensa": what is at home, to consume or buy again. The header is `PantryHeader`. */
+export function Pantry({ store }: { store: Store }) {
+  const { domain, loading } = useStore(store);
+  const today = useToday();
+  const view = useMemo(() => pantryView(domain, today), [domain, today]);
+  const rows = useMemo(() => [...view.toConsume, ...view.stock, ...view.later], [view]);
+  const { selection, toggle, setPieces, clear } = usePantrySelection(rows);
+
+  const [sheetItemId, setSheetItemId] = useState<string | null>(null);
+  const motion = useListMotion([view.toConsume, view.stock, view.later].map((g) => g.map((r) => r.item.id).join()).join("|"));
+  const { error, toast, offer, undo, run } = useListActions(store, motion.markChecked);
+  const { consume, rebuy } = pantryActions(store, run, offer);
+
+  const sheetItem = sheetItemId ? domain.items.get(sheetItemId) : undefined;
+
+  return (
+    <>
+      {error ? (
+        <p role="alert" class="error">
+          {error}
+        </p>
+      ) : null}
+
+      {loading ? (
+        <ListSkeleton />
+      ) : (
+        <div class="sections-stack" ref={motion.stackRef}>
+          <PantryList
+            view={view}
+            today={today}
+            selection={selection}
+            onToggle={toggle}
+            onPieces={setPieces}
+            onOpen={setSheetItemId}
+            onRebuy={(id) => rebuy([id])}
+          />
+          <div class="row-ghosts" ref={motion.layerRef} aria-hidden="true" />
+        </div>
+      )}
+
+      <ConsumeBar pieces={selectedPieces(selection)} onConsume={() => consume(selection, clear)} onClear={clear} />
+
+      {sheetItem ? (
+        <ItemSheet
+          key={sheetItem.id}
+          store={store}
+          item={sheetItem}
+          onClose={() => setSheetItemId(null)}
+          onSaved={(name, events) => offer(`Modificato: ${name}`, events)}
+          onDeleted={(name, events) => offer(`Eliminato: ${name}`, events)}
+        />
+      ) : null}
+
+      <FloatingUndoToast toast={toast} onUndo={undo} />
+    </>
+  );
+}

@@ -1,0 +1,134 @@
+/** @jsxImportSource preact */
+import { tracksExpiry, type PantryRow, type PantryView } from "@tamia/domain";
+import { dueTag, stockLabel } from "../format.ts";
+import { canConsume, type PantrySelection } from "../pantry-selection.ts";
+import { CloseIcon } from "./icons.tsx";
+import { SectionHeader } from "./list-sections.tsx";
+
+export interface PantryRowControls {
+  /** The local day, for the expiry tags. */
+  today: string;
+  selection: PantrySelection;
+  onToggle(itemId: string): void;
+  onPieces(itemId: string, pieces: number, stock: number): void;
+  onOpen(itemId: string): void;
+  onRebuy(itemId: string): void;
+}
+
+/**
+ * A pantry row: the checkbox only selects, the wide part opens the item. Under them, the pieces to consume of a
+ * selected row with more than one, and "Ricompra" or "In lista". No swipe and no drag: nothing is consumed by a gesture.
+ */
+function PantryItem({ row, today, selection, onToggle, onPieces, onOpen, onRebuy }: PantryRowControls & { row: PantryRow }) {
+  const { item, stock } = row;
+  const pieces = selection.get(item.id);
+  const selected = pieces !== undefined;
+  // With no piece left a date says nothing.
+  const tag = tracksExpiry(item.track) && item.expiresOn !== null && stock !== 0 ? dueTag(item.expiresOn, today) : null;
+  const stepper = selected && stock !== null && stock > 1;
+  const inList = item.state === "needed";
+  return (
+    <li
+      data-item-id={item.id}
+      data-motion={`item:${item.id}`}
+      class={["item-card pantry-card", item.track === "count" ? "pantry-card--count" : "", selected ? "is-selected" : ""].filter(Boolean).join(" ")}
+    >
+      <input
+        type="checkbox"
+        class="item-check item-check--pantry"
+        checked={selected}
+        disabled={!canConsume(row)}
+        aria-label={`Seleziona ${item.name}`}
+        onChange={() => onToggle(item.id)}
+      />
+      <div class="item-body">
+        <button type="button" class="item-main name" onClick={() => onOpen(item.id)}>
+          {item.name}
+        </button>
+        {stock !== null ? <span class="item-meta">{stockLabel(stock)}</span> : null}
+      </div>
+      {tag ? <span class={`due-tag expiry-tag--${tag.tone}`}>{tag.text}</span> : null}
+      {stepper || inList || row.offersRebuy ? (
+        <div class="pantry-actions">
+          {stepper ? (
+            <div class="pantry-stepper" role="group" aria-label={`Pezzi da consumare di ${item.name}`}>
+              <button
+                type="button"
+                class="qty-field-btn"
+                aria-label={`Un pezzo in meno di ${item.name}`}
+                disabled={pieces <= 1}
+                onClick={() => onPieces(item.id, pieces - 1, stock)}
+              >
+                −
+              </button>
+              <output class="pantry-pieces">{pieces}</output>
+              <button
+                type="button"
+                class="qty-field-btn"
+                aria-label={`Un pezzo in più di ${item.name}`}
+                disabled={pieces >= stock}
+                onClick={() => onPieces(item.id, pieces + 1, stock)}
+              >
+                +
+              </button>
+            </div>
+          ) : null}
+          {inList ? (
+            <span class="pantry-in-list">In lista</span>
+          ) : row.offersRebuy ? (
+            <button type="button" class="pantry-rebuy" aria-label={`Ricompra ${item.name}`} onClick={() => onRebuy(item.id)}>
+              Ricompra
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+/** One titled group of pantry rows; nothing when it has none. */
+export function PantrySection({ title, titleId, rows, ...controls }: PantryRowControls & { title: string; titleId: string; rows: PantryRow[] }) {
+  if (rows.length === 0) return null;
+  return (
+    <section aria-labelledby={titleId} class="list-section">
+      <SectionHeader titleId={titleId} title={title} count={rows.length} accent="pantry" />
+      <ul class="cards-list">
+        {rows.map((row) => (
+          <PantryItem key={row.item.id} row={row} {...controls} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** The groups of the "Dispensa" screen. */
+export function PantryList({ view, ...controls }: PantryRowControls & { view: PantryView }) {
+  if (view.tracked === 0) {
+    return <p class="empty-card">La dispensa è vuota. Apri un articolo e, nella scheda «Dispensa», scegli cosa seguire.</p>;
+  }
+  if (view.toConsume.length + view.stock.length + view.later.length === 0) {
+    return <p class="empty-card">Niente in casa con una scadenza o da contare.</p>;
+  }
+  return (
+    <>
+      <PantrySection title="Da consumare" titleId="section-consume" rows={view.toConsume} {...controls} />
+      <PantrySection title="Scorte" titleId="section-stock" rows={view.stock} {...controls} />
+      <PantrySection title="Più avanti" titleId="section-later" rows={view.later} {...controls} />
+    </>
+  );
+}
+
+/** The bottom bar of a selection; nothing without one. */
+export function ConsumeBar({ pieces, onConsume, onClear }: { pieces: number; onConsume(): void; onClear(): void }) {
+  if (pieces === 0) return null;
+  return (
+    <div class="consume-bar">
+      <button type="button" class="consume-clear" aria-label="Deseleziona tutto" onClick={onClear}>
+        <CloseIcon size={20} />
+      </button>
+      <button type="button" class="consume-confirm" onClick={onConsume}>
+        Consuma {pieces}
+      </button>
+    </div>
+  );
+}

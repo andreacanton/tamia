@@ -4,7 +4,16 @@ import { useStore, type Store } from "./store/index.ts";
 
 const TOAST_MS = 5000;
 
+/** A second button of the toast, before "Annulla". */
+export interface ToastAction {
+  label: string;
+  run(): void;
+}
+
+export type OfferUndo = (label: string, events: readonly DomainEvent[], action?: ToastAction) => void;
+
 export interface UndoToast {
+  action?: ToastAction;
   label: string;
   /** What "Annulla" undoes: exactly the events of the dispatch the toast describes. */
   events: readonly DomainEvent[];
@@ -28,10 +37,10 @@ export function useUndoToast(store: Store) {
   };
 
   /** Shows the toast for `events`, the result of the dispatch just made. Nothing to undo shows nothing. */
-  function offer(label: string, events: readonly DomainEvent[]) {
+  function offer(label: string, events: readonly DomainEvent[], action?: ToastAction) {
     clearTimeout(timer.current);
     if (events.length === 0) return setToast(null);
-    setToast({ label, events, at: store.getState().dispatchCount });
+    setToast({ label, events, action, at: store.getState().dispatchCount });
     timer.current = setTimeout(() => setToast(null), TOAST_MS);
   }
 

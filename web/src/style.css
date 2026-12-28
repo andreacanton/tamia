@@ -220,7 +220,8 @@ button.chip {
   font-size: 0.875rem;
 }
 
-.quick-add-wrapper {
+.quick-add-wrapper,
+.consume-bar {
   position: fixed;
   bottom: 0;
   left: 0;
@@ -391,6 +392,32 @@ button.chip {
   margin: 0 0 8px;
   font-size: 12px;
 }
+/* Stands where the add bar is. */
+.consume-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.consume-clear {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+}
+button.consume-confirm {
+  flex: 1;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 16px;
+  font-weight: 700;
+}
 .quick-add {
   display: flex;
   align-items: center;
@@ -501,6 +528,14 @@ button.quick-add-submit:active {
   align-items: center;
   gap: 10px;
   box-shadow: var(--shadow-toast);
+}
+/* With two buttons the text gets a line of its own, or a long name would wrap word by word. */
+.toast.toast--two {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.toast--two .toast-label {
+  flex-basis: 100%;
 }
 .toast-pin {
   flex: none;
@@ -714,6 +749,10 @@ h2.section-title {
   font-weight: 700;
   line-height: 1.4;
   font-variant-numeric: tabular-nums;
+}
+.section-count--pantry {
+  background: var(--pantry);
+  color: var(--on-pantry);
 }
 .section-count--needed {
   background: var(--accent);
@@ -935,6 +974,64 @@ button.push-switch[aria-checked="true"] .push-switch-knob {
   border-color: var(--memo-border);
 }
 
+/* Pantry rows. The actions take a line of their own, so long names and tags never meet them on a narrow phone. */
+.item-card.pantry-card {
+  flex-wrap: wrap;
+  padding-right: 6px;
+  background: var(--pantry-bg);
+  border-color: var(--pantry-border);
+  touch-action: manipulation;
+}
+.item-card.pantry-card--count {
+  background: var(--card);
+}
+.item-card.pantry-card.is-selected {
+  background: var(--pantry-selected-bg);
+  border-color: var(--pantry);
+}
+.pantry-actions {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 8px;
+  /* Under the name: past the checkbox and the gap. */
+  padding-left: 39px;
+}
+.pantry-stepper {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pantry-pieces {
+  min-width: 2.5ch;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+button.pantry-rebuy,
+.pantry-in-list {
+  margin-left: auto;
+  margin-right: 4px;
+}
+button.pantry-rebuy {
+  position: relative;
+  z-index: 1;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--pantry);
+  background: var(--card);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+.pantry-in-list {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
 /* The due tag of a dated memo, and the mark of a repeating one. */
 .due-tag {
   flex: none;
@@ -957,6 +1054,18 @@ button.push-switch[aria-checked="true"] .push-switch-knob {
 .due-tag--later {
   background: var(--ice-bg);
   color: var(--ice-text);
+}
+.expiry-tag--late {
+  background: var(--expired-bg);
+  color: var(--expired-text);
+}
+.expiry-tag--today {
+  background: var(--navy);
+  color: var(--on-navy);
+}
+.expiry-tag--later {
+  background: var(--fresh-bg);
+  color: var(--fresh-text);
 }
 .repeat-mark {
   display: inline-flex;
@@ -1090,6 +1199,33 @@ button.push-switch[aria-checked="true"] .push-switch-knob {
   from {
     transform: rotate(45deg) scale(0);
   }
+}
+
+.item-check--pantry {
+  border-color: var(--pantry);
+}
+.item-check--pantry:hover {
+  background: var(--ok-soft);
+}
+.item-check--pantry:checked,
+.is-checked .item-check--pantry {
+  background: var(--pantry);
+  border-color: var(--pantry);
+}
+.item-check--pantry:checked::after {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 2px;
+  width: 8px;
+  height: 14px;
+  border: solid var(--on-pantry);
+  border-width: 0 3px 3px 0;
+  transform: rotate(45deg);
+}
+.item-check--pantry:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
 .item-body {

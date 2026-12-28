@@ -21,6 +21,17 @@ export const isShelfDays = (v: unknown): v is number => Number.isInteger(v) && (
 export const tracksExpiry = (track: Track | null): boolean => track === "expiry" || track === "both";
 export const tracksCount = (track: Track | null): boolean => track === "count" || track === "both";
 
+/**
+ * Pieces at home of a counted item; null when it is not counted, or its number was lost: one phone stopped
+ * counting while another changed the item. With a date left, something is still at home and can be consumed.
+ */
+export function piecesLeft({ track, stock, expiresOn }: Pick<Item, "track" | "stock" | "expiresOn">): number | null {
+  if (!tracksCount(track)) return null;
+  return stock ?? (tracksExpiry(track) && expiresOn !== null ? null : 0);
+}
+
 /** True when buying a counted item again is offered: at its threshold or with none left, and not already to buy. */
-export const offersRebuy = (item: Item): boolean =>
-  tracksCount(item.track) && (item.stock ?? 0) <= (item.stockMin ?? 0) && (item.state === "catalog" || item.state === "watchlist");
+export function offersRebuy(item: Item): boolean {
+  const left = piecesLeft(item);
+  return left !== null && left <= (item.stockMin ?? 0) && (item.state === "catalog" || item.state === "watchlist");
+}

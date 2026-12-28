@@ -96,6 +96,41 @@ test.describe("on an iPhone, in the browser", () => {
   });
 });
 
+test.describe("first sync in several parts", () => {
+  const position = { latitude: 11.5, longitude: 21.5 };
+  test.use({ geolocation: position, permissions: ["geolocation"] });
+
+  test("a place that arrives after the others is still detected", async ({ page }) => {
+    const id = "late-e2e-place";
+    const event = (entityId: string, field: string, value: unknown) => ({
+      id: `${entityId}-${field}`, entity: "place", entityId, field, value, at: Date.now(), clientId: "e2e",
+    });
+    const post = (events: unknown[]) => page.request.post("/api/events", { data: { events } });
+    await post([event(id, "name", "Store in ritardo"), event(id, "position", { lat: position.latitude, lon: position.longitude })]);
+    try {
+      // The stream brings only another place; the rest comes with the pull, released once that place is on screen.
+      const first = [event("early-e2e-place", "name", "Store in anticipo")];
+      await page.route(/\/api\/stream/, (route) =>
+        route.fulfill({ contentType: "text/event-stream", body: `event: events\nid: 1\ndata: ${JSON.stringify(first)}\n\n` }),
+      );
+      let release = () => {};
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      await page.route(/\/api\/events\?/, async (route) => {
+        await gate;
+        await route.continue();
+      });
+      await page.goto("/");
+      await expect(page.getByRole("button", { name: "Store in anticipo" })).toBeVisible();
+      // The position is read by now: before the fix, the detection gave up here.
+      await page.evaluate(() => new Promise((resolve) => navigator.geolocation.getCurrentPosition(resolve, resolve)));
+      release();
+      await expect(page.getByTestId("gps-switch-toast").or(page.getByTestId("mode-suggestion"))).toContainText("Store in ritardo");
+    } finally {
+      await post([event(id, "deleted", true)]);
+    }
+  });
+});
+
 test.describe("opened from the notification with a place detected", () => {
   const position = { latitude: 10.5, longitude: 20.5 };
   test.use({ geolocation: position, permissions: ["geolocation"] });

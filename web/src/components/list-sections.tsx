@@ -1,9 +1,9 @@
 /** @jsxImportSource preact */
 import type { ElsewhereRow, Item, Place, PriceValue } from "@tamia/domain";
 import type { ButtonHTMLAttributes, ComponentChildren, LiHTMLAttributes } from "preact";
-import { formatMax, formatUnitPrice, quantityLabel } from "../format.ts";
+import { dueTag, formatMax, formatUnitPrice, memoAge, quantityLabel, repeatLabel } from "../format.ts";
 import type { UndoToast } from "../use-undo-toast.ts";
-import { ArchiveIcon, CheckIcon, ChevronDownIcon, GripIcon } from "./icons.tsx";
+import { ArchiveIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, GripIcon, RepeatIcon } from "./icons.tsx";
 import { Toast } from "./toast.tsx";
 
 type Accent = "needed" | "watchlist" | "reminder";
@@ -17,12 +17,15 @@ function SectionHeader({
   count,
   accent,
   hint,
+  action,
 }: {
   titleId: string;
   title: string;
-  count: number;
+  /** `null` shows no badge. */
+  count: number | null;
   accent: Accent;
   hint?: string;
+  action?: ComponentChildren;
 }) {
   return (
     <div class="section-header" data-motion={titleId}>
@@ -30,9 +33,10 @@ function SectionHeader({
         <h2 id={titleId} class="section-title">
           {title}
         </h2>
-        <span class={`section-count section-count--${accent}`}>{count}</span>
+        {count === null ? null : <span class={`section-count section-count--${accent}`}>{count}</span>}
       </div>
       {hint ? <span class="section-hint">{hint}</span> : null}
+      {action}
     </div>
   );
 }
@@ -293,36 +297,54 @@ export interface ReminderListRow {
 }
 
 export interface RemindersSectionProps<T extends ReminderListRow> {
-  /** "Da ricordare" on Home, "Memo" in Store mode. */
+  /** "Da ricordare" on Home, "Memo" in Store mode, "Da fare" and "In arrivo" on the Memo screen. */
   title: string;
+  /** Id of the heading, when a screen has more than one section of memos. */
+  titleId?: string;
   rows: T[];
+  /** The local day, for the due tags and the age. */
+  today: string;
   emptyMessage?: string;
   onCheck(row: T): void;
   onOpen(itemId: string): void;
   dragRowProps?: DragRowPropsFn;
   dragHandleProps?: DragHandlePropsFn;
+  /** Home only: the link on the title row. With it, an empty section shows no count. */
+  action?: ComponentChildren;
+  /** Shown at the end of the section, under the list (the upcoming memos on Home). */
+  children?: ComponentChildren;
 }
 
-/** Memos (state `reminder`): ochre rows with a "place · note" meta line. Drag handles on Home only. */
+/**
+ * Memos (state `reminder`): ochre rows with a "repeat mark · place · age · note" meta line and, when dated, the
+ * due tag on the right. No drag handle in Store mode and in "In arrivo".
+ */
 export function RemindersSection<T extends ReminderListRow>({
   title,
+  titleId = "section-reminders",
   rows,
+  today,
   emptyMessage,
   onCheck,
   onOpen,
   dragRowProps,
   dragHandleProps,
+  action,
+  children,
 }: RemindersSectionProps<T>) {
   return (
-    <section aria-labelledby="section-reminders" class="list-section">
-      <SectionHeader titleId="section-reminders" title={title} count={rows.length} accent="reminder" />
+    <section aria-labelledby={titleId} class="list-section">
+      <SectionHeader titleId={titleId} title={title} count={action && rows.length === 0 ? null : rows.length} accent="reminder" action={action} />
       {rows.length === 0 ? (
-        emptyMessage ? <div class="empty-card" data-motion="empty-reminders">{emptyMessage}</div> : null
+        emptyMessage ? <div class="empty-card" data-motion={`empty-${titleId}`}>{emptyMessage}</div> : null
       ) : (
         <ul class="cards-list">
           {rows.map((row, i) => {
             const rp = dragRowProps?.(i);
-            const meta = [row.place?.name, row.item.note].filter(Boolean).join(" · ");
+            const { dueOn, repeat } = row.item;
+            const age = dueOn === null ? memoAge(row.item.reminderSince, today) : null;
+            const meta = [row.place?.name, age, row.item.note].filter(Boolean).join(" · ");
+            const tag = dueOn === null ? null : dueTag(dueOn, today);
             return (
               <li
                 key={row.item.id}
@@ -344,15 +366,40 @@ export function RemindersSection<T extends ReminderListRow>({
                   <button type="button" class="item-main name" onClick={() => onOpen(row.item.id)}>
                     {row.item.name}
                   </button>
-                  {meta ? <div class="item-meta-line"><span class="item-meta">{meta}</span></div> : null}
+                  {repeat || meta ? (
+                    <div class="item-meta-line">
+                      {repeat ? (
+                        <span class="repeat-mark" role="img" aria-label={repeatLabel(repeat)} title={repeatLabel(repeat)}>
+                          <RepeatIcon size={14} />
+                        </span>
+                      ) : null}
+                      {meta ? <span class="item-meta">{meta}</span> : null}
+                    </div>
+                  ) : null}
                 </div>
+                {tag ? <span class={`due-tag due-tag--${tag.tone}`}>{tag.text}</span> : null}
                 {dragHandleProps ? <DragHandle name={row.item.name} props={dragHandleProps(i)} /> : null}
               </li>
             );
           })}
         </ul>
       )}
+      {children}
     </section>
+  );
+}
+
+/** The one row on Home for the memos not yet due: how many, and the next one. Opens the Memo screen. */
+export function UpcomingMemos({ rows, today }: { rows: ReminderListRow[]; today: string }) {
+  const next = rows[0]?.item;
+  if (!next?.dueOn) return null;
+  return (
+    <a href="#/memo" class="upcoming-row" data-motion="upcoming-memos">
+      <span class="upcoming-count">{`${rows.length} in arrivo · `}</span>
+      <span class="upcoming-name">{next.name}</span>
+      <span class="upcoming-day">{`, ${dueTag(next.dueOn, today).text.toLowerCase()}`}</span>
+      <ChevronRightIcon size={16} class="upcoming-chevron" />
+    </a>
   );
 }
 

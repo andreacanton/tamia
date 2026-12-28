@@ -57,6 +57,9 @@
   --memo-border: rgba(224, 168, 59, 0.6);
   --navy: #0f2840;
   --on-navy: #ffffff;
+  /* Due tag of a date still to come; late is gold and today navy. */
+  --ice-bg: #eef3f8;
+  --ice-text: #0f2840;
 
   --ok: #2e7d5b;
   --ok-soft: color-mix(in srgb, var(--ok) 12%, transparent);
@@ -131,6 +134,8 @@
     --memo-border: rgba(224, 168, 59, 0.45);
     --navy: #eef2f6;
     --on-navy: #0f2840;
+    --ice-bg: rgba(127, 176, 224, 0.16);
+    --ice-text: #a9ccee;
 
     --ok: #6fbf98;
 

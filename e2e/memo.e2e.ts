@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { addInterval } from "../domain/src/schedule.ts";
 import { waitSynced } from "./helpers.ts";
 
@@ -11,6 +11,10 @@ function day(offset = 0): string {
 
 const region = (page: Page, name: RegExp) => page.getByRole("region", { name });
 const needed = (page: Page) => region(page, /Da comprare/);
+const due = (page: Page) => region(page, /Da fare/);
+const coming = (page: Page) => region(page, /In arrivo/);
+const byName = (scope: Locator, name: string) => scope.getByRole("button", { name, exact: true });
+const toast = (page: Page) => page.getByRole("status");
 const memos = (page: Page) => region(page, /Da ricordare/);
 
 /** Adds an item and opens its sheet with the state drafted as Memo. */
@@ -96,5 +100,125 @@ test("checking a repeating memo due today takes it off Home; Annulla brings it b
   await expect(sheet.getByLabel("Prossima volta")).toHaveValue(day());
   await expect(sheet.getByText(/Fatto l'ultima volta/)).toHaveCount(0);
   await sheet.getByRole("button", { name: "Chiudi", exact: true }).click();
+  await waitSynced(page);
+});
+
+/** A memo to do once or repeating on `dueOn`, saved from its sheet. */
+async function newDatedMemo(page: Page, name: string, kind: "Una volta" | "Si ripete", dueOn: string, notice?: string) {
+  const sheet = await newMemo(page, name);
+  await sheet.getByRole("group", { name: "Quando" }).getByRole("button", { name: kind }).click();
+  await sheet.getByLabel(kind === "Una volta" ? "Giorno" : "Prossima volta", { exact: true }).fill(dueOn);
+  if (notice) await sheet.getByLabel("Avvisa").selectOption({ label: notice });
+  await save(page);
+  await expect(sheet).toBeHidden();
+}
+
+test("an upcoming memo is counted on Home and listed on the Memo screen, where it can be edited", async ({ page }) => {
+  await newDatedMemo(page, "Bollo in arrivo", "Una volta", day(1));
+  // Not due: no row on Home, only the count and the next one.
+  await expect(byName(memos(page), "Bollo in arrivo")).toHaveCount(0);
+  const upcoming = memos(page).getByRole("link", { name: /in arrivo ·/ });
+  await expect(upcoming).toContainText("domani");
+
+  await upcoming.click();
+  await expect(page).toHaveURL(/#\/memo$/);
+  await expect(page.getByRole("heading", { name: "Memo", exact: true })).toBeVisible();
+  const row = coming(page).getByRole("listitem").filter({ hasText: "Bollo in arrivo" });
+  await expect(row).toContainText("Domani");
+  await expect(row.getByRole("button", { name: /^Trascina / })).toHaveCount(0);
+  await expect(byName(due(page), "Bollo in arrivo")).toHaveCount(0);
+
+  await byName(coming(page), "Bollo in arrivo").click();
+  const sheet = page.getByRole("dialog", { name: "Articolo Bollo in arrivo" });
+  await sheet.getByLabel("Giorno", { exact: true }).fill(day(-2));
+  await save(page);
+  await expect(due(page).getByRole("listitem").filter({ hasText: "Bollo in arrivo" })).toContainText("Da 2 giorni");
+  await expect(byName(coming(page), "Bollo in arrivo")).toHaveCount(0);
+
+  await page.getByRole("link", { name: "Torna a Casa" }).click();
+  await expect(byName(memos(page), "Bollo in arrivo")).toBeVisible();
+  await memos(page).getByRole("link", { name: "Tutti i memo" }).click();
+  await expect(byName(due(page), "Bollo in arrivo")).toBeVisible();
+});
+
+test("a checked repeating memo moves to In arrivo with its next date, also early, and Annulla puts it back", async ({ page }) => {
+  await newDatedMemo(page, "Filtri ripetuti", "Si ripete", day());
+  await page.getByRole("link", { name: "Tutti i memo" }).click();
+  const row = (scope: Locator) => scope.getByRole("listitem").filter({ hasText: "Filtri ripetuti" });
+  await expect(row(due(page))).toContainText("Oggi");
+  await expect(row(due(page)).getByRole("img", { name: "ogni mese" })).toBeVisible();
+
+  await page.getByRole("checkbox", { name: "Spunta Filtri ripetuti" }).click();
+  await expect(row(due(page))).toHaveCount(0);
+  await expect(row(coming(page))).toBeVisible();
+  await expect(toast(page)).toContainText(/Fatto: Filtri ripetuti · torna (il|l')/);
+  await toast(page).getByRole("button", { name: "Annulla" }).click();
+  await expect(row(coming(page))).toHaveCount(0);
+  await expect(row(due(page))).toContainText("Oggi");
+
+  // Early, from "In arrivo": the next time counts from the day of this check.
+  await byName(due(page), "Filtri ripetuti").click();
+  const sheet = page.getByRole("dialog", { name: "Articolo Filtri ripetuti" });
+  await sheet.getByLabel("Prossima volta").fill(day(3));
+  await save(page);
+  await page.getByRole("checkbox", { name: "Spunta Filtri ripetuti" }).click();
+  await byName(coming(page), "Filtri ripetuti").click();
+  await expect(sheet.getByLabel("Prossima volta")).toHaveValue(addInterval(day(), 1, "month"));
+  await sheet.getByRole("button", { name: "Chiudi", exact: true }).click();
+  await page.getByRole("link", { name: "Torna a Casa" }).click();
+  await waitSynced(page);
+});
+
+test("a memo with a notice is to do before its day", async ({ page }) => {
+  await newDatedMemo(page, "Revisione con preavviso", "Una volta", day(5), "1 settimana prima");
+  await expect(byName(memos(page), "Revisione con preavviso")).toBeVisible();
+  await waitSynced(page);
+});
+
+test("an open Home moves an upcoming memo to Da ricordare when its day comes", async ({ page }) => {
+  await page.clock.install();
+  await newDatedMemo(page, "Memo di domani", "Una volta", day(1));
+  await waitSynced(page);
+  await expect(byName(memos(page), "Memo di domani")).toHaveCount(0);
+  // Past the next midnight: the timer of the day runs.
+  await page.clock.fastForward("25:00:00");
+  await expect(byName(memos(page), "Memo di domani")).toBeVisible();
+});
+
+test("in Store mode a checked repeating memo goes into the cart and comes back with its date", async ({ page }) => {
+  await page.goto("/");
+  const placeId = crypto.randomUUID();
+  const field = (f: string, value: unknown) => ({ id: crypto.randomUUID(), entity: "place", entityId: placeId, field: f, value, at: Date.now(), clientId: "e2e-seed" });
+  const seeded = await page.request.post("/api/events", {
+    data: { events: [field("name", "Store A dei memo"), field("position", null), field("radius", 100), field("favorite", false)] },
+  });
+  expect(seeded.ok()).toBe(true);
+
+  const sheet = await newMemo(page, "Lama ripetuta");
+  await sheet.getByRole("group", { name: "Quando" }).getByRole("button", { name: "Si ripete" }).click();
+  await sheet.getByLabel("Prossima volta").fill(day(-1));
+  await sheet.getByRole("tab", { name: /Luoghi/ }).click();
+  await sheet.getByRole("button", { name: "Collega un luogo" }).click();
+  const add = sheet.getByRole("group", { name: "Collega un luogo" });
+  await add.locator('select[name="new-place"]').selectOption({ label: "Store A dei memo" });
+  await add.getByRole("button", { name: "Collega", exact: true }).click();
+  await save(page);
+
+  const chip = page.getByRole("group", { name: "Modalità e luoghi" }).getByRole("button", { name: "Store A dei memo" });
+  await chip.click();
+  const here = region(page, /^Memo/);
+  const row = here.getByRole("listitem").filter({ hasText: "Lama ripetuta" });
+  await expect(row).toContainText("Da 1 giorno");
+
+  await page.getByRole("checkbox", { name: "Spunta Lama ripetuta" }).click();
+  await expect(row).toHaveCount(0);
+  await page.getByRole("button", { name: "Rimetti in lista Lama ripetuta" }).click();
+  await expect(row).toContainText("Da 1 giorno");
+
+  // The Store mode survives a visit to the Memo screen, reached from Home's link or its address.
+  await page.evaluate(() => (location.hash = "#/memo"));
+  await expect(byName(due(page), "Lama ripetuta")).toBeVisible();
+  await page.getByRole("link", { name: "Torna a Casa" }).click();
+  await expect(chip).toHaveAttribute("aria-pressed", "true");
   await waitSynced(page);
 });

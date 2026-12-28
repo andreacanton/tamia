@@ -1081,7 +1081,8 @@ button.pantry-rebuy {
   min-width: 0;
 }
 /* Without a drag handle after it, the tag keeps the same air from the edge as the text on the other side. */
-.due-tag:last-child {
+.due-tag:last-child,
+.pantry-card .due-tag {
   margin-right: 8px;
 }
 

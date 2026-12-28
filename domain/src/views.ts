@@ -1,5 +1,5 @@
 import { brandKey, priceKey, routeKey, type DomainEvent, type PriceValue } from "./model.ts";
-import { PUT_AWAY_MS, offersRebuy, tracksCount, tracksExpiry } from "./pantry.ts";
+import { PUT_AWAY_MS, offersRebuy, piecesLeft, tracksCount, tracksExpiry } from "./pantry.ts";
 import type { DomainState, Item, Place } from "./project.ts";
 import { isDue, noticeStart } from "./schedule.ts";
 import { compareByName, normalizeText } from "./text.ts";
@@ -144,7 +144,7 @@ export function homeView(state: DomainState, today: string): HomeView {
 
 export interface PantryRow {
   item: Item;
-  /** Pieces at home; null when not counted. */
+  /** See `piecesLeft`. */
   stock: number | null;
   offersRebuy: boolean;
 }
@@ -166,9 +166,9 @@ export function pantryView(state: DomainState, today: string): PantryView {
   const tracked = [...state.items.values()]
     .filter((i) => i.state !== "reminder" && (tracksExpiry(i.track) || tracksCount(i.track)))
     .sort(compareByName);
-  const row = (item: Item): PantryRow => ({ item, stock: tracksCount(item.track) ? (item.stock ?? 0) : null, offersRebuy: offersRebuy(item) });
+  const row = (item: Item): PantryRow => ({ item, stock: piecesLeft(item), offersRebuy: offersRebuy(item) });
   // A date left on an item with no piece at home (two phones at once) says nothing.
-  const dated = tracked.filter((i) => tracksExpiry(i.track) && i.expiresOn !== null && !(tracksCount(i.track) && i.stock === 0)).sort(byExpiry);
+  const dated = tracked.filter((i) => tracksExpiry(i.track) && i.expiresOn !== null && piecesLeft(i) !== 0).sort(byExpiry);
   const toConsume = dated.filter((i) => today >= noticeStart(i.expiresOn!, i.expiryNoticeDays));
   const soon = new Set(toConsume);
   return {

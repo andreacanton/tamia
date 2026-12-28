@@ -1,5 +1,5 @@
 /** @jsxImportSource preact */
-import { tracksCount, type ElsewhereRow, type Item, type Place, type PriceValue } from "@tamia/domain";
+import { piecesLeft, type ElsewhereRow, type Item, type Place, type PriceValue } from "@tamia/domain";
 import type { ButtonHTMLAttributes, ComponentChildren, LiHTMLAttributes } from "preact";
 import { brandsLabel, dueTag, formatMax, formatUnitPrice, memoAge, quantityLabel, repeatLabel, stockLabel } from "../format.ts";
 import type { UndoToast } from "../use-undo-toast.ts";
@@ -64,7 +64,10 @@ function DragHandle({ name, props }: { name: string; props: ButtonHTMLAttributes
 }
 
 /** What is left at home of a counted item, on the rows to buy of Home. */
-const leftAtHome = (item: Item): string | null => (tracksCount(item.track) ? stockLabel(item.stock ?? 0) : null);
+const leftAtHome = (item: Item): string | null => {
+  const left = piecesLeft(item);
+  return left === null ? null : stockLabel(left);
+};
 
 /** Missing price in Store mode: the dashed ochre "+ prezzo" button. */
 function MissingPriceButton({ item, onClick }: { item: Item; onClick(item: Item): void }) {

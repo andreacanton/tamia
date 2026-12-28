@@ -479,6 +479,21 @@ describe("pantryView", () => {
   });
 });
 
+test("two phones, one stopping to count: a date left with no number can still be consumed", () => {
+  const h = household("Yogurt");
+  h.putAway("Yogurt", { expiresOn: TODAY, pieces: 2 });
+  const itemId = h.id("Yogurt");
+  const stop = plan(h.state, { type: "stopTracking", itemId }, ctx(h.now + 1, "phone-b"));
+  // The other phone starts from "none" for the choice and the date only.
+  const edited = plan(h.state, { type: "editItem", itemId, fields: { expiresOn: "2026-03-11" } }, ctx(h.now + 2));
+  const track: DomainEvent = { id: "late-track", entity: "item", entityId: itemId, field: "track", value: "both", at: h.now + 3, clientId: "phone-a" };
+  const state = applyEvents(h.state, [...stop, ...edited, track]);
+  expect(state.items.get(itemId)).toMatchObject({ track: "both", stock: null, expiresOn: "2026-03-11" });
+  expect(pantryView(state, TODAY)).toMatchObject({ toConsume: [{ stock: null, offersRebuy: false }], stock: [], later: [] });
+  const done = applyEvents(state, plan(state, { type: "consume", items: [{ itemId, pieces: 1 }] }, ctx(h.now + 4)));
+  expect(pantryView(done, TODAY)).toMatchObject({ toConsume: [], stock: [{ stock: 0, offersRebuy: false }] });
+});
+
 test("two phones consuming offline: the later number wins, in any order of arrival", () => {
   const h = household("Yogurt");
   h.putAway("Yogurt", { pieces: 3 });

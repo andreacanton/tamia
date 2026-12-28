@@ -155,7 +155,8 @@ export function pantryView(state: DomainState, today: string): PantryView {
     .filter((i) => i.state !== "reminder" && (tracksExpiry(i.track) || tracksCount(i.track)))
     .sort(compareByName);
   const row = (item: Item): PantryRow => ({ item, stock: tracksCount(item.track) ? (item.stock ?? 0) : null, offersRebuy: offersRebuy(item) });
-  const dated = tracked.filter((i) => tracksExpiry(i.track) && i.expiresOn !== null).sort(byExpiry);
+  // A date left on an item with no piece at home (two phones at once) says nothing.
+  const dated = tracked.filter((i) => tracksExpiry(i.track) && i.expiresOn !== null && !(tracksCount(i.track) && i.stock === 0)).sort(byExpiry);
   const toConsume = dated.filter((i) => today >= noticeStart(i.expiresOn!, i.expiryNoticeDays));
   const soon = new Set(toConsume);
   return {

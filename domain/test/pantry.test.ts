@@ -365,6 +365,18 @@ describe("editItem", () => {
   });
 });
 
+test("no piece left, nothing to expire: the date goes with an edit to 0, and a leftover one is not shown", () => {
+  const h = household("Yogurt");
+  h.putAway("Yogurt", { expiresOn: TODAY, pieces: 2 });
+  const emptied = h.edit("Yogurt", { stock: 0 });
+  expect(h.item("Yogurt")).toMatchObject({ track: "both", stock: 0, expiresOn: null });
+  h.undo(emptied);
+  expect(h.item("Yogurt")).toMatchObject({ stock: 2, expiresOn: TODAY });
+  h.edit("Yogurt", { stock: 0 });
+  h.edit("Yogurt", { expiresOn: TODAY });
+  expect(pantryView(h.state, TODAY)).toMatchObject({ toConsume: [], stock: [{ stock: 0 }], later: [] });
+});
+
 describe("saveItem", () => {
   /** What the sheet saves: `opened` as it was when opened, plus the user's changes. */
   const save = (opened: Item, changes: Partial<SheetFields>): Intent => ({

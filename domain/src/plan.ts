@@ -271,7 +271,7 @@ function pantryValue(field: keyof Pantry, raw: unknown, item: Item): unknown {
 
 /**
  * What an edit of the pantry writes. What the item no longer follows is cleared with it, so that following
- * it again later does not bring back old data.
+ * it again later does not bring back old data. With no piece left there is nothing to expire.
  */
 function editedPantry(item: Item, edit: Partial<Pantry>): Partial<Pantry> {
   const track = edit.track !== undefined ? edit.track : item.track;
@@ -282,8 +282,9 @@ function editedPantry(item: Item, edit: Partial<Pantry>): Partial<Pantry> {
   if ((edit.track !== undefined || edit.stock !== undefined) && tracksCount(track) && (edit.stock !== undefined ? edit.stock : item.stock) === null) {
     throw new DomainError("Scrivi quanti pezzi ci sono in casa.");
   }
-  if (edit.track === undefined) return edit;
-  return { ...edit, ...(!tracksExpiry(track) && { expiresOn: null }), ...(!tracksCount(track) && { stock: null }) };
+  const gone = tracksCount(track) && edit.stock === 0;
+  if (edit.track === undefined) return gone ? { ...edit, expiresOn: null } : edit;
+  return { ...edit, ...((gone || !tracksExpiry(track)) && { expiresOn: null }), ...(!tracksCount(track) && { stock: null }) };
 }
 
 function consume(state: DomainState, ctx: PlanContext, items: Extract<Intent, { type: "consume" }>["items"]): DomainEvent[] {

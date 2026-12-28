@@ -572,10 +572,11 @@ describe("quick add of a memo", () => {
     h.memo("Filtri", { dueOn: "2026-12-01", repeat: every(1, "year", "due"), noticeDays: 30 });
     expect(addMemo(h, "Filtri")).toEqual([]);
     addMemo(h, "Filtri ogni 3 mesi");
-    expect(scheduleOf(h.item("Filtri"))).toEqual({ ...quarterly, noticeDays: 30 });
+    const repeat = { ...every(3, "month", "due"), anchor: quarterly.dueOn };
+    expect(scheduleOf(h.item("Filtri"))).toEqual({ ...quarterly, repeat, noticeDays: 30 });
     expect(addMemo(h, "Filtri ogni 3 mesi")).toEqual([]);
     addMemo(h, "Filtri ogni 2 settimane");
-    expect(scheduleOf(h.item("Filtri"))).toEqual({ state: "reminder", dueOn: "2026-03-24", repeat: every(2, "week"), noticeDays: 0 });
+    expect(scheduleOf(h.item("Filtri"))).toEqual({ state: "reminder", dueOn: "2026-03-24", repeat: { ...every(2, "week", "due"), anchor: "2026-03-24" }, noticeDays: 0 });
   });
 
   test("undo of a new memo leaves it in the catalog with no schedule", () => {

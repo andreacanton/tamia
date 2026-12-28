@@ -1,4 +1,5 @@
 import { applyEvents, DomainState, plan, type DomainEvent, type Intent } from "@tamia/domain";
+import { localDay } from "../format.ts";
 import { createMemoryPersistence } from "./persistence.ts";
 import { TransportError } from "./transport.ts";
 import type { Persistence, StoreState, SyncStatus, Transport } from "./types.ts";
@@ -134,7 +135,7 @@ export function createStore(options: StoreOptions): Store {
   };
 
   function apply(intent: Intent): DomainEvent[] {
-    const events = plan(domain, intent, { now: tick(), clientId, newId });
+    const events = plan(domain, intent, { now: tick(), clientId, newId, today: localDay(new Date(now())) });
     ingest(events, true);
     pending = [...pending, ...events];
     if (events.length > 0) {

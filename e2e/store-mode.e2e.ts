@@ -107,7 +107,7 @@ test.describe("inside the radius", () => {
     await sheet.getByRole("button", { name: "Al litro" }).click();
     await sheet.getByLabel("Soglia della watchlist").fill("8,00");
     await sheet.getByRole("button", { name: "Salva", exact: true }).click();
-    await page.getByRole("region", { name: /Da tenere d'occhio/ }).getByRole("button", { name: "Olio di prova", exact: true }).click();
+    await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name: "Olio di prova", exact: true }).click();
     await sheet.getByRole("tab", { name: /Luoghi/ }).click();
     await sheet.getByRole("button", { name: "Collega un luogo" }).click();
     const form = sheet.getByRole("group", { name: "Collega un luogo" });
@@ -126,7 +126,7 @@ test.describe("inside the radius", () => {
       await addItem(page, name);
       await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name, exact: true }).click();
       sheet = page.getByRole("dialog", { name: new RegExp(`Articolo ${name}`) });
-      await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Promemoria" }).click();
+      await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Memo", exact: true }).click();
       await sheet.getByRole("tab", { name: /Luoghi/ }).click();
       await sheet.getByRole("button", { name: "Collega un luogo" }).click();
       const add = sheet.getByRole("group", { name: "Collega un luogo" });
@@ -155,7 +155,7 @@ test.describe("inside the radius", () => {
     await expect(watch).not.toContainText("Sotto soglia");
     await expect(watch.locator("li .item-main").filter({ hasText: /^(Aceto|Olio) di prova$/ })).toHaveText(["Aceto di prova", "Olio di prova"]);
     await expect(watch.getByRole("listitem").filter({ hasText: "Aceto di prova" })).toContainText("+ prezzo");
-    const reminders = page.getByRole("region", { name: /Promemoria/ });
+    const reminders = page.getByRole("region", { name: /Memo/ });
     await expect(reminders.getByText("Ricordo G di prova")).toBeVisible();
     await expect(reminders.getByText("Ricordo H di prova")).toBeHidden();
 
@@ -243,7 +243,7 @@ test.describe("inside the radius", () => {
     await expect(page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" })).toBeVisible();
 
     // On Home a check still shows its toast.
-    await watch.getByRole("checkbox", { name: "Spunta Olio di prova" }).click();
+    await page.getByRole("region", { name: /Da comprare/ }).getByRole("checkbox", { name: "Spunta Olio di prova" }).click();
     await expect(undoToast(page)).toContainText("Spuntato: Olio di prova");
   });
 

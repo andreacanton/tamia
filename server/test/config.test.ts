@@ -5,7 +5,7 @@ const base = { DATABASE_PATH: "tamia.db" };
 
 describe("loadConfig", () => {
   test("PORT defaults to 3200", () => {
-    expect(loadConfig(base)).toEqual({ databasePath: "tamia.db", port: 3200, devUser: undefined });
+    expect(loadConfig(base)).toEqual({ databasePath: "tamia.db", port: 3200, devUser: undefined, timeZone: "Europe/Rome" });
   });
 
   test("PORT is read from the environment", () => {
@@ -20,6 +20,14 @@ describe("loadConfig", () => {
 
   test("DATABASE_PATH is required", () => {
     expect(() => loadConfig({})).toThrow(/DATABASE_PATH/);
+  });
+
+  test("TZ sets the zone of the notification, and an unknown one is refused", () => {
+    expect(loadConfig({ ...base, TZ: "America/New_York" }).timeZone).toBe("America/New_York");
+    expect(loadConfig({ ...base, TZ: " " }).timeZone).toBe("Europe/Rome");
+    for (const zone of ["Europe/Roma", "Rome", "CEST-2"]) {
+      expect(() => loadConfig({ ...base, TZ: zone })).toThrow(/TZ/);
+    }
   });
 
   test("DEV_USER is accepted in development", () => {

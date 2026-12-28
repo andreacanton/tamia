@@ -1,5 +1,6 @@
 import { priceKey, routeKey, type DomainEvent, type PriceValue } from "./model.ts";
 import type { DomainState, Item, Place } from "./project.ts";
+import { isDue } from "./schedule.ts";
 import { compareByName, normalizeText } from "./text.ts";
 
 /**
@@ -76,21 +77,55 @@ export interface HomeRow {
   price: PriceValue | null;
 }
 
+/** Earlier day first, no date last, ties by name. */
+const byDueOn = (a: Item, b: Item) => {
+  if (a.dueOn === b.dueOn) return compareByName(a, b);
+  if (a.dueOn === null || b.dueOn === null) return a.dueOn === null ? 1 : -1;
+  return a.dueOn < b.dueOn ? -1 : 1;
+};
+
+/** The memos in their order: the ones ordered by hand, then the never ordered ones by date, the undated last. */
+const memoOrdered = (state: DomainState) => {
+  const all = homeOrdered(state, "reminder");
+  const ordered = all.filter((i) => homeOrderOf(i) !== null);
+  return [...ordered, ...all.slice(ordered.length).sort(byDueOn)];
+};
+
+const homeRow = (state: DomainState) => (item: Item): HomeRow => {
+  const place = suggestedPlace(state, item.id);
+  return { item, place, price: place ? priceAt(state, item.id, place.id) : null };
+};
+
+export interface MemoView {
+  /** To do on the day: undated memos and dated ones from their notice day, in their order. */
+  due: HomeRow[];
+  /** The others, by date. */
+  upcoming: HomeRow[];
+}
+
+export function memoView(state: DomainState, today: string): MemoView {
+  const memos = memoOrdered(state);
+  return {
+    due: memos.filter((i) => isDue(i, today)).map(homeRow(state)),
+    upcoming: memos.filter((i) => !isDue(i, today)).sort(byDueOn).map(homeRow(state)),
+  };
+}
+
 export interface HomeView {
   needed: HomeRow[];
   watchlist: HomeRow[];
+  /** The memos to do (`memoView().due`). */
   reminders: HomeRow[];
+  upcoming: HomeRow[];
 }
 
-export function homeView(state: DomainState): HomeView {
-  const row = (item: Item): HomeRow => {
-    const place = suggestedPlace(state, item.id);
-    return { item, place, price: place ? priceAt(state, item.id, place.id) : null };
-  };
+export function homeView(state: DomainState, today: string): HomeView {
+  const { due, upcoming } = memoView(state, today);
   return {
-    needed: homeOrdered(state, "needed").map(row),
-    watchlist: homeOrdered(state, "watchlist").map(row),
-    reminders: homeOrdered(state, "reminder").map(row),
+    needed: homeOrdered(state, "needed").map(homeRow(state)),
+    watchlist: homeOrdered(state, "watchlist").map(homeRow(state)),
+    reminders: due,
+    upcoming,
   };
 }
 
@@ -113,7 +148,7 @@ export interface StoreView {
   reminders: { item: Item }[];
 }
 
-export function storeView(state: DomainState, placeId: string): StoreView {
+export function storeView(state: DomainState, placeId: string, today: string): StoreView {
   const priced = (item: Item): StoreRow => {
     const price = priceAt(state, item.id, placeId);
     return { item, price, missingPrice: price === null };
@@ -133,8 +168,9 @@ export function storeView(state: DomainState, placeId: string): StoreView {
       .filter((i) => !isHere(i))
       .map((item) => ({ item, place: suggestedPlace(state, item.id) })),
     watchlist: itemsIn(state, "watchlist").filter(isHere).map(priced),
-    reminders: homeOrdered(state, "reminder")
-      .filter((i) => i.placeId === placeId)
+    // A repeating memo shows only when due; the others whenever one is at the place.
+    reminders: memoOrdered(state)
+      .filter((i) => i.placeId === placeId && (i.repeat === null || isDue(i, today)))
       .map((item) => ({ item })),
   };
 }
@@ -151,14 +187,18 @@ export interface CartRow {
   price: PriceValue | null;
   /** Time of the check that put the item in the cart. */
   checkedAt: number;
-  /** The events of that check (state and quantity or `boughtAt`, route weight, `checkPlace`): putting the item back undoes exactly these. */
+  /**
+   * The events of that check (state and quantity, `boughtAt`, or a repeating memo's `doneOn`, next date and
+   * Home order; route weight, `checkPlace`): putting the item back undoes exactly these.
+   */
   events: DomainEvent[];
 }
 
 /**
  * The shared cart of a place, newest check first: the items whose winning check was a Store mode check
  * (`checkAt`) at this place, still checked (the winning `item.state` event is that check's or, for a
- * watchlist item, which a check leaves on the watchlist, the winning `item.boughtAt` event is), and checked
+ * watchlist item and a repeating memo, which a check leaves where they are, the winning `item.boughtAt` or
+ * `item.doneOn` event is), and checked
  * during the current visit. A visit is the run of Store mode checks at this place (put back ones included)
  * with no gap over `VISIT_GAP_MS`, ending less than `VISIT_GAP_MS` before `now`; a longer gap starts a new one. Checks by every device count, so
  * everyone at the place sees the same cart. Its size is the route index of the next check there.
@@ -167,11 +207,17 @@ export function cartView(state: DomainState, log: readonly DomainEvent[], placeI
   // The events of one intent share its time and device, so they identify the check's batch.
   const batchKey = (e: DomainEvent, itemId = e.entityId) => `${e.at}\u0000${e.clientId}\u0000${itemId}`;
   const winners = new Map<string, DomainEvent>();
-  // Undoing a check can write back an older `boughtAt` together with `checkPlace`: only a purchase recorded at its own time is a check.
-  const isCheck = (e: DomainEvent) => (e.field === "state" ? e.value === "catalog" : e.field === "boughtAt" && e.value === e.at);
+  // Undoing a check can write back an older `boughtAt` or `doneOn` together with `checkPlace`: only a purchase recorded at its
+  // own time is a check, and only a day that does not go back.
+  const isCheck = (e: DomainEvent) => {
+    if (e.entity !== "item") return false;
+    if (e.field === "state") return e.value === "catalog";
+    if (e.field === "boughtAt") return e.value === e.at;
+    return e.field === "doneOn" && typeof e.value === "string" && (e.prev == null || e.prev <= e.value);
+  };
   const checkBatches = new Set<string>();
   for (const e of log) {
-    if (e.entity !== "item" || (e.field !== "state" && e.field !== "boughtAt" && e.field !== "checkPlace")) continue;
+    if (e.entity !== "item" || (e.field !== "state" && e.field !== "boughtAt" && e.field !== "doneOn" && e.field !== "checkPlace")) continue;
     if (isCheck(e)) checkBatches.add(batchKey(e));
     const key = `${e.entityId}\u0000${e.field}`;
     const current = winners.get(key);
@@ -193,8 +239,9 @@ export function cartView(state: DomainState, log: readonly DomainEvent[], placeI
   for (const check of winners.values()) {
     if (check.field !== "checkPlace" || check.value !== placeId || check.at < start) continue;
     const item = state.items.get(check.entityId);
-    if (item?.state !== "catalog" && item?.state !== "watchlist") continue;
-    const checked = winners.get(`${check.entityId}\u0000${item.state === "catalog" ? "state" : "boughtAt"}`);
+    if (!item || item.state === "needed") continue;
+    const field = item.state === "catalog" ? "state" : item.state === "watchlist" ? "boughtAt" : "doneOn";
+    const checked = winners.get(`${check.entityId}\u0000${field}`);
     if (!checked || !isCheck(checked) || batchKey(checked) !== batchKey(check)) continue;
     candidates.push({ item, check });
   }

@@ -1,14 +1,16 @@
 /** @jsxImportSource preact */
 import { comparePlaces } from "@tamia/domain";
 import { render } from "preact";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { AppHeader } from "./components/app-header.tsx";
 import { Toast } from "./components/toast.tsx";
 import { useMode } from "./mode.ts";
 import { useLogoSync } from "./use-logo-sync.ts";
 import { usePullRefresh } from "./use-pull-refresh.ts";
-import { checkForUpdate, registerServiceWorker } from "./pwa.ts";
+import { checkForUpdate, listenForOpenMemo, registerServiceWorker } from "./pwa.ts";
+import { push } from "./push.ts";
 import { Home } from "./screens/home.tsx";
+import { Memo, MemoHeader } from "./screens/memo.tsx";
 import { Places, PlacesHeader, alphabeticalPlaces, normalizeRadii, type PlaceEditing } from "./screens/places.tsx";
 import { StoreMode } from "./screens/store-mode.tsx";
 import {
@@ -79,9 +81,19 @@ function App() {
   const { domain, status, pending } = useStore(store);
   const { mode, setMode, detected, suggestion, openSuggestion, autoSwitched, undoAutoSwitch } = useMode(store);
   const logo = useLogoSync(status === "syncing");
-  const onPlaces = useHash() === "#/luoghi";
+  const hash = useHash();
+  const onPlaces = hash === "#/luoghi";
+  const onMemo = hash === "#/memo";
+  /** Home or Store mode, the screens that the mode and its offers belong to. */
+  const onList = !onPlaces && !onMemo;
   const shell = useRef<HTMLDivElement>(null);
-  usePullRefresh(shell, !onPlaces, () => {
+  const main = useRef<HTMLElement>(null);
+  // A screen opened from far down the list starts at its top.
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+    main.current?.scrollTo(0, 0);
+  }, [onPlaces, onMemo]);
+  usePullRefresh(shell, onList, () => {
     logo.startFromPull();
     void store.sync();
     checkForUpdate();
@@ -110,6 +122,8 @@ function App() {
     <div class="app-shell" ref={shell}>
       {onPlaces ? (
         <PlacesHeader places={placesByName} onAdd={() => setPlaceEditing("new")} />
+      ) : onMemo ? (
+        <MemoHeader store={store} />
       ) : (
         <AppHeader
           mode={mode}
@@ -125,22 +139,22 @@ function App() {
       )}
 
       {/* Before <main>: an undo toast of the same spot is later in the DOM and covers it. */}
-      {!onPlaces && autoSwitched ? (
+      {onList && autoSwitched ? (
         <Toast pin actionLabel="Annulla" onAction={undoAutoSwitch} testId="gps-switch-toast">
           Sei al <strong>{autoSwitched.name}</strong>: Modalità Negozio attivata dal GPS
         </Toast>
       ) : null}
-      {!onPlaces && suggestion && !(mode !== "home" && mode.placeId === suggestion.placeId) ? (
+      {onList && suggestion && !(mode !== "home" && mode.placeId === suggestion.placeId) ? (
         <Toast pin actionLabel="Apri" onAction={openSuggestion} testId="mode-suggestion">
           Sei al <strong>{suggestion.name}</strong>?
         </Toast>
       ) : null}
 
-      <main class="app-main thin-scroll">
+      <main class="app-main thin-scroll" ref={main}>
         <UpdateBanner apply={update} />
         <SyncAlerts store={store} />
         {/* Shown by a pull, in the space the list leaves. */}
-        {onPlaces ? null : (
+        {!onList ? null : (
           <p class="pull-hint" aria-hidden="true">
             <span class="pull-hint-idle">Tira per aggiornare</span>
             <span class="pull-hint-armed">Rilascia per aggiornare</span>
@@ -148,6 +162,8 @@ function App() {
         )}
         {onPlaces ? (
           <Places store={store} editing={placeEditing} onEditing={setPlaceEditing} />
+        ) : onMemo ? (
+          <Memo store={store} />
         ) : mode === "home" ? <Home store={store} /> : <StoreMode key={mode.placeId} store={store} placeId={mode.placeId} />}
       </main>
     </div>
@@ -167,6 +183,8 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
   window.addEventListener("online", resync);
   // Fails at once and turns on the offline icon, also when nothing is waiting to be sent.
   window.addEventListener("offline", resync);
+  if ("serviceWorker" in navigator) listenForOpenMemo(navigator.serviceWorker, location);
+  void push.resync();
 
   const root = document.getElementById("app");
   if (root) render(<App />, root);

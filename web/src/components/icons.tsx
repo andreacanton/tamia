@@ -48,6 +48,27 @@ export function BrandMark({ size = 24 }: { size?: number }) {
   );
 }
 
+/** Two arrows in a loop: a memo that repeats. */
+export function RepeatIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <path d="m17 2 4 4-4 4" />
+      <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
+      <path d="m7 22-4-4 4-4" />
+      <path d="M21 13v1a4 4 0 0 1-4 4H3" />
+    </StrokeIcon>
+  );
+}
+
+/** Chevron pointing right: a row that opens another screen. */
+export function ChevronRightIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <path d="m9 18 6-6-6-6" />
+    </StrokeIcon>
+  );
+}
+
 /** Place / map pin icon. */
 export function PinIcon(props: IconProps) {
   return (

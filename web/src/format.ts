@@ -1,4 +1,4 @@
-import { quantityCount, type QuantityUnit, type Unit } from "@tamia/domain";
+import { quantityCount, type QuantityUnit, type Repeat, type RepeatUnit, type Unit } from "@tamia/domain";
 
 /** Row label of a quantity: "× 2" from 2 up, free text as is, nothing for 1 (or no quantity). */
 export function quantityLabel(quantity: string | null): string | null {
@@ -75,6 +75,63 @@ export function formatAgo(isoDay: string, today: string = localDay()): string {
   if (days < 60) return `${Math.floor(days / 7)} settimane fa`;
   if (days < 365) return `${Math.floor(days / 30)} mesi fa`;
   return "più di un anno fa";
+}
+
+const DAY_MS = 86_400_000;
+const WEEKDAYS = ["Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"];
+const MONTHS = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
+
+/** Calendar days from `from` to `to`: both are day strings, read as UTC midnights, so no clock change counts. */
+const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
+
+/** "18 gen", or "18 gen 2028" when the year is not today's. */
+export function formatShortDay(isoDay: string, today: string): string {
+  const [y, m, d] = isoDay.split("-").map(Number) as [number, number, number];
+  const year = isoDay.slice(0, 4) === today.slice(0, 4) ? "" : ` ${y}`;
+  return `${d} ${MONTHS[m - 1]}${year}`;
+}
+
+export interface DueTag {
+  text: string;
+  tone: "late" | "today" | "later";
+}
+
+/** The tag of a dated memo: "Da 2 giorni", "Oggi", "Domani", within a week "Gio 31", then "18 gen". */
+export function dueTag(dueOn: string, today: string): DueTag {
+  const days = daysBetween(today, dueOn);
+  if (days < 0) return { text: days === -1 ? "Da 1 giorno" : `Da ${-days} giorni`, tone: "late" };
+  if (days === 0) return { text: "Oggi", tone: "today" };
+  if (days === 1) return { text: "Domani", tone: "later" };
+  const text = days <= 7 ? `${WEEKDAYS[new Date(dueOn).getUTCDay()]} ${Number(dueOn.slice(8))}` : formatShortDay(dueOn, today);
+  return { text, tone: "later" };
+}
+
+/** "il 28 mar", with the Italian article of the day number: "l'8 mar", "l'11 mar", "il 1° mar". */
+export function onDay(isoDay: string, today: string): string {
+  const day = Number(isoDay.slice(8));
+  const short = formatShortDay(isoDay, today);
+  if (day === 1) return `il 1°${short.slice(1)}`;
+  return day === 8 || day === 11 ? `l'${short}` : `il ${short}`;
+}
+
+/** The meta text of a memo with no date, once it is more than two weeks old: "aggiunto 3 settimane fa". */
+export function memoAge(since: number | null, today: string): string | null {
+  if (since === null) return null;
+  const day = localDay(new Date(since));
+  return daysBetween(day, today) > 14 ? `aggiunto ${formatAgo(day, today)}` : null;
+}
+
+/** Singular and plural. */
+export const REPEAT_UNIT_NAMES: Record<RepeatUnit, [string, string]> = {
+  day: ["giorno", "giorni"],
+  week: ["settimana", "settimane"],
+  month: ["mese", "mesi"],
+  year: ["anno", "anni"],
+};
+
+/** "ogni mese", "ogni 3 mesi". */
+export function repeatLabel({ every, unit }: Pick<Repeat, "every" | "unit">): string {
+  return every === 1 ? `ogni ${REPEAT_UNIT_NAMES[unit][0]}` : `ogni ${every} ${REPEAT_UNIT_NAMES[unit][1]}`;
 }
 
 /** Local calendar day of `date` as `YYYY-MM-DD`. */

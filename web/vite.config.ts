@@ -24,6 +24,8 @@ function precacheManifest(): Plugin {
     generateBundle(_options, bundle) {
       const worker = Object.values(bundle).find((f) => f.type === "chunk" && f.fileName === "sw.js");
       if (worker?.type !== "chunk") throw new Error("sw.js is missing from the bundle");
+      // Registered as a classic script: a module shared with the page would leave an import in it.
+      if (worker.imports.length > 0) throw new Error("sw.js must not import other chunks");
       const built = Object.keys(bundle).filter((name) => name !== "sw.js" && name !== "index.html");
       const publics = publicFiles(resolve(root, "public"));
       const files = [...new Set(["/", ...built.map((name) => `/${name}`), ...publics])].sort();

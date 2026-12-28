@@ -1,6 +1,20 @@
 /** Message the page sends so the waiting worker takes over (see sw.ts). */
 export const SKIP_WAITING = "SKIP_WAITING";
 
+/** Message the service worker sends when a notification is tapped (see sw-push.ts). */
+const OPEN_MEMO = "OPEN_MEMO";
+
+/** Shows the "Memo" screen when the worker asks for it. */
+export function listenForOpenMemo(
+  container: Pick<ServiceWorkerContainer, "addEventListener" | "startMessages">,
+  page: { hash: string },
+): void {
+  container.addEventListener("message", (event) => {
+    if ((event as MessageEvent<{ type?: string }>).data?.type === OPEN_MEMO) page.hash = "#/memo";
+  });
+  container.startMessages();
+}
+
 let check = () => {};
 
 /** Looks for a new version of the app; if there is one, `onUpdate` offers it as usual. */

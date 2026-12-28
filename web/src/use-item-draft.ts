@@ -1,10 +1,13 @@
 import {
   DomainError,
+  MAX_EVERY,
+  addInterval,
   applyEvents,
   linkedPlaces,
   plan,
   priceKey,
   quantityUnitsFor,
+  shortestInterval,
   suggestedPlace,
   type DomainEvent,
   type DomainState,
@@ -14,11 +17,13 @@ import {
   type Place,
   type PlaceChange,
   type PriceValue,
+  type RepeatFrom,
+  type RepeatUnit,
   type SheetFields,
   type Unit,
 } from "@tamia/domain";
 import { useMemo, useState } from "preact/hooks";
-import { centsToInput, inputToCents } from "./format.ts";
+import { centsToInput, inputToCents, localDay } from "./format.ts";
 import { useStore, type Store } from "./store/index.ts";
 
 /** What the item sheet shows and edits before Save: the text fields as typed, and the changes to the places. */
@@ -29,13 +34,15 @@ export interface ItemDraft {
   state: ItemState;
   threshold: string;
   note: string;
+  /** Saved only while the state is "reminder". */
+  schedule: ScheduleDraft;
   /** One entry per place touched, in the order they were first touched. */
   places: readonly PlaceChange[];
   /** The place given the star by hand; undefined when the preferred place just follows the other changes. */
   preferredPlaceId?: string;
 }
 
-export type DraftField = "name" | "quantity" | "unit" | "state" | "threshold" | "note";
+export type DraftField = "name" | "quantity" | "unit" | "state" | "threshold" | "note" | "schedule";
 type SaveIntent = Extract<Intent, { type: "saveItem" }>;
 
 export const openDraft = (item: Item): ItemDraft => ({
@@ -45,10 +52,116 @@ export const openDraft = (item: Item): ItemDraft => ({
   state: item.state,
   threshold: centsToInput(item.threshold),
   note: item.note,
+  schedule: openSchedule(item),
   places: [],
 });
 
-const sheetFields = ({ name, quantity, unit, state, threshold, note }: Item): SheetFields => ({ name, quantity, unit, state, threshold, note });
+type ScheduleFields = Pick<SheetFields, "dueOn" | "repeat" | "noticeDays">;
+
+/** The schedule of a memo; anything else has none, whatever an older app left on it. */
+const sheetSchedule = ({ state, dueOn, repeat, noticeDays }: Item): ScheduleFields =>
+  state === "reminder" ? { dueOn, repeat, noticeDays } : { dueOn: null, repeat: null, noticeDays: 0 };
+
+const sheetFields = (item: Item): SheetFields => {
+  const { name, quantity, unit, state, threshold, note } = item;
+  return { name, quantity, unit, state, threshold, note, ...sheetSchedule(item) };
+};
+
+export type ScheduleKind = "none" | "once" | "repeat";
+
+/** The schedule of a memo as the sheet edits it. What a kind does not use is kept, to come back with it. */
+export interface ScheduleDraft {
+  kind: ScheduleKind;
+  /** Value of the date input, "" when empty: the day of a memo done once, the next one of a repeating memo. */
+  dueOn: string;
+  /** As typed. */
+  every: string;
+  unit: RepeatUnit;
+  from: RepeatFrom;
+  /** As chosen; a repetition too short for it saves `effectiveNotice`. */
+  noticeDays: number;
+  /** True while the date is the one proposed for a new repetition: it follows "Ogni". */
+  followsEvery: boolean;
+}
+
+export function openSchedule(item: Item): ScheduleDraft {
+  const { dueOn, repeat, noticeDays } = sheetSchedule(item);
+  return {
+    kind: repeat ? "repeat" : dueOn ? "once" : "none",
+    dueOn: dueOn ?? "",
+    every: String(repeat?.every ?? 1),
+    unit: repeat?.unit ?? "month",
+    from: repeat?.from ?? "done",
+    noticeDays,
+    followsEvery: false,
+  };
+}
+
+/** "3" -> 3; anything but a whole number from 1 to 365 -> undefined. */
+export function parseEvery(text: string): number | undefined {
+  const t = text.trim();
+  const n = Number(t);
+  return /^\d+$/.test(t) && n >= 1 && n <= MAX_EVERY ? n : undefined;
+}
+
+/** One repetition after `today`, or the current date while "Ogni" is not a number. */
+function proposedDay({ every, unit, dueOn }: ScheduleDraft, today: string): string {
+  const n = parseEvery(every);
+  return n === undefined ? dueOn : addInterval(today, n, unit);
+}
+
+/** Switches the kind, proposing a date when there is none; an existing one is kept. */
+export function chooseKind(schedule: ScheduleDraft, kind: ScheduleKind, today: string): ScheduleDraft {
+  const next = { ...schedule, kind };
+  if (kind === schedule.kind || kind === "none" || schedule.dueOn !== "") return next;
+  return kind === "once" ? { ...next, dueOn: today, followsEvery: false } : { ...next, dueOn: proposedDay(next, today), followsEvery: true };
+}
+
+export function changeSchedule(
+  schedule: ScheduleDraft,
+  patch: Partial<Pick<ScheduleDraft, "dueOn" | "every" | "unit" | "from" | "noticeDays">>,
+  today: string,
+): ScheduleDraft {
+  const next = { ...schedule, ...patch };
+  if (patch.dueOn !== undefined) return { ...next, followsEvery: false };
+  const newInterval = patch.every !== undefined || patch.unit !== undefined;
+  return newInterval && next.followsEvery && next.kind === "repeat" ? { ...next, dueOn: proposedDay(next, today) } : next;
+}
+
+const NOTICE_CHOICES = [0, 1, 2, 3, 7, 14, 30];
+
+/**
+ * The notices offered: the usual ones, plus the stored one and the chosen one so they are never lost.
+ * A repeating memo only gets those shorter than its repetition.
+ */
+export function noticeChoices({ kind, every, unit, from, noticeDays }: ScheduleDraft, stored: number): number[] {
+  const all = [...new Set([...NOTICE_CHOICES, stored, noticeDays])].sort((a, b) => a - b);
+  const n = kind === "repeat" ? parseEvery(every) : undefined;
+  return n === undefined ? all : all.filter((days) => days < shortestInterval({ every: n, unit, from }));
+}
+
+/** The chosen notice, else the longest one the repetition allows. The choice itself stays in the draft. */
+export function effectiveNotice(schedule: ScheduleDraft, stored: number): number {
+  const choices = noticeChoices(schedule, stored);
+  return choices.includes(schedule.noticeDays) ? schedule.noticeDays : choices.at(-1)!;
+}
+
+const sameSchedule = (a: ScheduleDraft, b: ScheduleDraft): boolean =>
+  a.kind === b.kind &&
+  (a.kind === "none" ||
+    (a.dueOn === b.dueOn &&
+      a.noticeDays === b.noticeDays &&
+      (a.kind === "once" || (a.every === b.every && a.unit === b.unit && a.from === b.from))));
+
+/** The fields an edited schedule saves, or why it cannot be saved. The anchor is the domain's own. */
+export function scheduleFields(schedule: ScheduleDraft, stored: number): ScheduleFields | string {
+  const { kind, dueOn, unit, from } = schedule;
+  if (kind === "none") return { dueOn: null, repeat: null, noticeDays: 0 };
+  const every = parseEvery(schedule.every);
+  if (kind === "repeat" && every === undefined) return `Scrivi ogni quanto si ripete: un numero intero da 1 a ${MAX_EVERY}.`;
+  if (dueOn === "") return kind === "once" ? "Scrivi il giorno del memo." : "Scrivi la data della prossima volta.";
+  return { dueOn, repeat: kind === "repeat" ? { every: every!, unit, from } : null, noticeDays: effectiveNotice(schedule, stored) };
+}
 
 /** The unit the item will have after Save: the one chosen here, else the current one (another phone may have changed it). */
 export const draftUnit = (domain: DomainState, opened: Item, draft: ItemDraft): Unit =>
@@ -77,7 +190,8 @@ const intentFor = (domain: DomainState, opened: Item, draft: ItemDraft, fields: 
 export function previewPlaces(domain: DomainState, opened: Item, draft: ItemDraft): DomainState {
   let n = 0;
   const intent = intentFor(domain, opened, draft, { ...sheetFields(opened), unit: draft.unit });
-  return applyEvents(domain, plan(domain, intent, { now: Number.MAX_SAFE_INTEGER, clientId: "draft", newId: () => `draft-${++n}` }));
+  const ctx = { now: Number.MAX_SAFE_INTEGER, clientId: "draft", newId: () => `draft-${++n}`, today: localDay() };
+  return applyEvents(domain, plan(domain, intent, ctx));
 }
 
 const withChange = (draft: ItemDraft, placeId: string, next: PlaceChange | null): ItemDraft => {
@@ -125,6 +239,13 @@ export type SaveDraftResult = { ok: true; events: DomainEvent[] } | { ok: false;
 export function saveDraft(store: Store, opened: Item, draft: ItemDraft): SaveDraftResult {
   const threshold = draft.threshold === centsToInput(opened.threshold) ? opened.threshold : inputToCents(draft.threshold);
   if (threshold === undefined) return { ok: false, error: "La soglia deve essere un importo, ad esempio 9,00." };
+  // An untouched schedule goes back as opened, so that one changed meanwhile elsewhere is not written over.
+  let schedule = sheetSchedule(opened);
+  if (draft.state === "reminder" && !sameSchedule(draft.schedule, openSchedule(opened))) {
+    const edited = scheduleFields(draft.schedule, schedule.noticeDays);
+    if (typeof edited === "string") return { ok: false, error: edited };
+    schedule = edited;
+  }
   const fields: SheetFields = {
     name: draft.name,
     quantity: draft.quantity === "" ? null : draft.quantity,
@@ -132,6 +253,7 @@ export function saveDraft(store: Store, opened: Item, draft: ItemDraft): SaveDra
     state: draft.state,
     threshold,
     note: draft.note,
+    ...schedule,
   };
   try {
     return { ok: true, events: store.dispatch(intentFor(store.getState().domain, opened, draft, fields)) };

@@ -38,6 +38,7 @@ Tamia runs in Docker and delegates authentication to [Tailscale](https://tailsca
 
 - Docker with Compose
 - Tailscale installed on the host, with HTTPS enabled on your tailnet
+- For [notifications](#notifications), outgoing HTTPS from the host to the browser vendors' push services
 
 `docker-compose.yml` uses `image: ${TAMIA_IMAGE:-ghcr.io/andreacanton/tamia:latest}`. The pre-built image published to GHCR is public and built for `linux/arm64` (e.g. Raspberry Pi or ARM servers). On `amd64` hosts, build the image locally from the included `Dockerfile` (`docker build -t tamia .` and set `TAMIA_IMAGE=tamia` in `.env`).
 
@@ -51,6 +52,7 @@ Tamia runs in Docker and delegates authentication to [Tailscale](https://tailsca
 2. Create `.env` from `.env.example`:
    - Set `PORT=3200` (or another free localhost port).
    - Remove or comment out `DEV_USER` (the container runs with `NODE_ENV=production` and refuses to start if `DEV_USER` is set).
+   - Optionally set `TZ`, the time zone of the 9:00 notification (default `Europe/Rome`).
    - Optionally set `DATA_DIR` for the host folder of the SQLite database (default `./data`). It must be writable by uid `1000` (the container's `bun` user).
 3. Pull and start:
    ```bash
@@ -96,10 +98,21 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 |---|---|---|
 | Needed | To buy | At the top, in route order |
 | Watchlist | Buy only below a threshold (e.g. oil, max 9 €/l) | Separate section, with the threshold shown as "max X €" |
-| Reminder | Not a purchase: something to do or remember | Only at its associated place |
+| Memo (stored as `reminder`) | Not a purchase: something to do or remember | Only at its associated place |
 | Catalog | Not needed now, can be reactivated | Hidden; recoverable via search (quick add reactivates it) |
 
 *Why four states:* a two-state list cannot distinguish "buy it" from "buy it only if cheap". The watchlist is the missing state, and it is what prevents wrong purchases.
+
+A memo is the `reminder` state under its name in the app: tasks and reminders are one thing, and only the words changed. *Why:* the value in the log stays, so old events and phones on an older version keep working.
+
+### Memos
+
+1. **Three kinds**: with no date, once (a day, `dueOn`), or repeating (every N days, weeks, months or years, `repeat`). *Why:* this covers both a single thing to remember and a recurring chore, without putting either in a calendar.
+2. **A repetition restarts from the day the memo is checked** (the default) **or from the day it was due**, chosen per memo. *Why:* filters are cleaned every three months from the last cleaning, a bill falls due on its own day however late it was paid. From the due day, the next date is the first of the series after both the check and the current date. The series is counted from an anchor day, set by the domain when the date or the repetition changes. *Why the anchor:* every month from 31 January falls on 28 February and then on 31 March, not on the 28th for ever.
+3. **Notice**: a memo is to do from `dueOn` minus its notice days, and a memo with no date is always to do. The notice is shorter than the repetition, otherwise the memo would never leave the list.
+4. **Leaving memo clears the schedule** (date, repetition, notice), whether by a check, archiving, the item sheet or quick add; the day it was last done stays. A schedule found on an item that becomes a memo (left by an older app) is dropped. *Why:* an item that comes back as a memo must not bring an old date with it.
+5. **Quick add makes a memo in one line** (see "Quick add" in User flow). On an item that is already a memo, a typed repetition replaces its repetition and date, keeping what it restarts from, and the notice if it is still shorter; with none, nothing changes. A memo added in Store mode gets no place. *Why:* the same name is the same thing, and a place is never guessed.
+6. **A memo reminds only in the app and by push** (see [Notifications](#notifications)): there is no calendar integration. *Why:* the aim is to take recurring chores out of people's calendars, and a calendar would need another account and service.
 
 ### Thresholds
 
@@ -114,28 +127,40 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 
 1. **Checking a needed item** moves it to catalog and clears its quantity.
 2. **Checking a watchlist item** leaves it in watchlist, keeps its quantity and records the purchase as an event. To stop watching it, move it to catalog by hand (which clears its quantity). *Why:* a bought watchlist item is usually bought again when cheap, so it should keep being watched.
-3. **Checking a done reminder** moves it to catalog and clears its quantity.
-4. **Moving any item to catalog clears its quantity.** The reset is recorded as an event carrying the previous value, so the quantity does not carry over to future trips while remaining recoverable.
-5. **Undo** is a new event that restores the previous value of each changed field, timestamped now — so undoing a check or catalog move restores the quantity along with the state, and undoing adding a new item returns it to catalog and clears its quantity. It syncs like any edit and never rewrites history.
-6. **Each person undoes their own last action** with a short-lived "Undo" toast. A check in Store mode shows no toast: the item goes into the cart, and a tap there puts it back (see "Shared cart"). There is no "recently checked" list: an older action is put right from the item sheet or by quick add, which reactivates a catalog item.
+3. **Checking a done memo** moves it to catalog and clears its quantity, date and notice. **A repeating memo** instead stays a memo: the check records the day (`doneOn`), moves the date to the next one and keeps the quantity.
+4. **A repeating memo comes back on top** of the memos, until someone reorders it. *Why:* it was away, and its old position says nothing about how urgent it is now.
+5. **Moving any item to catalog clears its quantity.** The reset is recorded as an event carrying the previous value, so the quantity does not carry over to future trips while remaining recoverable.
+6. **Undo** is a new event that restores the previous value of each changed field, timestamped now — so undoing a check or catalog move restores the quantity along with the state (and a memo's date, repetition and age), and undoing adding a new item returns it to catalog and clears its quantity. It syncs like any edit and never rewrites history.
+7. **Each person undoes their own last action** with a short-lived "Undo" toast. A check in Store mode shows no toast: the item goes into the cart, and a tap there puts it back (see "Shared cart"). There is no "recently checked" list: an older action is put right from the item sheet or by quick add, which reactivates a catalog item.
 
 ### Item sheet
 
-1. **One Save for everything.** State, quantity, name, note, unit, threshold, prices, linked places and the preferred place are a draft until "Salva", which writes them as one batch with one toast, "Modificato: <name>", whose "Annulla" undoes all of it. The close button and the backdrop discard the draft. A save with no changes writes nothing.
+1. **One Save for everything.** State, quantity, name, note, unit, threshold, the schedule of a memo, prices, linked places and the preferred place are a draft until "Salva", which writes them as one batch with one toast, "Modificato: <name>", whose "Annulla" undoes all of it. The close button and the backdrop discard the draft. A save with no changes writes nothing.
 2. **Only what the user changed is written** (`saveItem` in `domain`), compared with the state when the sheet opened, so a change made meanwhile on another phone to another field is kept. The save is validated first and is all or nothing.
 3. **Changing the unit clears the prices in the old unit**, after a confirmation; prices entered in the new unit in the same draft are kept.
 4. **"Elimina" removes an item for good**, from every section, the cart and the catalog search. It takes two taps: the first turns the button into "Confermi?" for four seconds. *Why:* mistyped or one-off items otherwise stay in the search forever, and archiving does not help there. It writes one `item.deleted` event: the log keeps the history, so "Annulla" in the toast brings the item back with its prices. Changes made to it meanwhile on another phone do not revive it, and adding the same name again starts a new item. A phone still on an older version keeps showing the item until the app updates.
+5. **A memo's schedule is at the top of "Dettagli"**, shown only while the state is "Memo": "Senza data", "Una volta" (day and notice) or "Si ripete" (every N, what it restarts from, next date and notice), and the day it was last done, read only. *Why:* it is what a memo is about, while for anything else it means nothing.
+6. **The sheet proposes a date**: today for "Una volta", one repetition from today for "Si ripete", following "Ogni" until a date is written. An existing date is kept from one kind to the other, and "Senza data" gives back what was typed while the sheet is open. *Why:* most memos need no date typed, and a wrong tap costs nothing.
+7. **Only notices shorter than the repetition are offered**; one that no longer fits shows and saves the longest that does, and returns if the repetition grows again. *Why:* "Ogni" passes through short values while it is being typed.
+
+### Notifications
+
+1. **One a day at 9:00, only when a dated memo is to do** (from its notice day, late ones too). Undated memos never appear in it nor cause it. It is titled "Da ricordare" and names up to three memos, late ones first, then by date: "Pulire i filtri, Annaffiare le piante, Cambiare gomme e altri 2". *Why:* a nudge worth reading; an undated memo would notify every day for ever.
+2. **Switched on separately on each phone**, with "Notifica alle 9:00" at the bottom of the Memo screen; it is never synced. Permission is asked only by that tap. **iPhone and iPad** need iOS 16.4 or later and Tamia added to the Home Screen (from Safari: Share, "Add to Home Screen"). If the permission was refused, it is given back in the phone's settings.
+3. **9:00 is the time of one zone for everyone**, `Europe/Rome` unless `TZ` is set in `.env`, whatever the zone of the server or the phone. A server that was off at 9:00 catches up when it starts, until 21:00. A phone switched on after 9:00 starts the next day, and a memo added after 9:00 does not notify that day. An undelivered notification expires after 12 hours. *Why:* a fixed time needs no setting, and yesterday's list is noise.
+4. **At most one a day**: the day is written down before sending, so a crash or restart cannot send twice; a failed send is retried a few times, then given up for the day. An expired subscription is deleted. *Why:* a missed notification costs less than a repeated one, and the list is in the app anyway.
+5. **What leaves the server**: the message goes through the push service of the browser's vendor (Apple, Google, Mozilla or Microsoft). Its content is encrypted for the phone ([RFC 8291](https://datatracker.ietf.org/doc/html/rfc8291)), so the service cannot read it, but it learns that a notification was sent to that phone and when, the server's IP address and its public key ([VAPID](https://datatracker.ietf.org/doc/html/rfc8292), with this repository as contact). The server calls only the hosts of these services, so a subscription cannot make it reach another address. *Why no library:* WebCrypto, built into Bun, does the encryption.
 
 ### Places
 
-"Place" is broader than a supermarket: any place tied to a purchase or a reminder (a tailor, a pharmacy). An item is tied to places in three ways: a preferred place, a price recorded there, or an explicit "available here" mark, which links it to a place without needing a price.
+"Place" is broader than a supermarket: any place tied to a purchase or a memo (a tailor, a pharmacy). An item is tied to places in three ways: a preferred place, a price recorded there, or an explicit "available here" mark, which links it to a place without needing a price.
 
 - A needed item shows at every linked place; an item with no linked place is needed everywhere. The watchlist in Store mode follows the same rule.
-- **Places have no kind.** Every place works the same way in Store mode: Needed, then watchlist, then the reminders of that place. *Why:* the store/other split only changed the order of the sections, and the watchlist listed every watched item at every store; the link rule above already keeps a pharmacy's list short. Old `place.kind` events stay in the log and still pass validation, like `item.brand`, but the projection ignores them and nothing writes them any more (place editor, `addPlace`, Keep import).
+- **Places have no kind.** Every place works the same way in Store mode: Needed, then watchlist, then the memos of that place. *Why:* the store/other split only changed the order of the sections, and the watchlist listed every watched item at every store; the link rule above already keeps a pharmacy's list short. Old `place.kind` events stay in the log and still pass validation, like `item.brand`, but the projection ignores them and nothing writes them any more (place editor, `addPlace`, Keep import).
 - An item tied to at least one place always has exactly one preferred place, so there is no "no preferred place" case to understand: the first place an item is tied to (a price or "available here") becomes its preferred one, and the preferred place can be moved but not cleared while the item is tied to places.
 - Unlinking the preferred place hands it over to the cheapest remaining place, else to the first available one by name, else to none. Once set, the preferred place does not follow later price changes: only a person moves it.
 - A place where an item is only linked (not preferred) shows it as an alternative.
-- A reminder shows only at its preferred place.
+- A memo shows only at its preferred place; a repeating one only when it is to do. *Why:* a one-off thing can be done early while there, but a chore done every few months must not be in the way the rest of the time.
 - A place can be marked as favorite: favorites keep their chips in the Home header before the others, in alphabetical order within favorites and within the others, with Home ("Casa") still first; no other list changes order.
 - **"Elimina" in the place editor removes a place**, with the same two taps and the same "Annulla" toast as an item (see "Item sheet"). It disappears from the chips, the GPS detection and every item, together with its prices, links and route. An item that preferred it moves to the place that unlinking would give it; an item with no other place can then be bought anywhere, and none is deleted. If its Store mode is open, also on another phone, the app goes back to Home. Adding the same name again starts a new place without the old prices. *Why no list of what is lost:* the undo brings everything back.
 - There are no product categories: the route and the place already organise the list, and categories would be one more thing to maintain.
@@ -151,29 +176,37 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 
 1. **GPS picks the mode on open**: Home or Store. Both modes write to the same catalog, synced across devices. When the GPS switches by itself, a toast says "Sei al <luogo>: Modalità Negozio attivata dal GPS" with "Annulla", which goes back to Home and does not switch again in that session; the "Casa" chip does the same. A slow answer, or one that arrives after the user already touched something, never moves the screen: the toast then offers it ("Sei al <luogo>?", "Apri"). The detected place keeps an ochre dot on its chip. In Store mode the header is blue and the active chip gold; there is no banner.
 2. **In Store mode the detected store can always be changed by hand.** GPS is a hint, not an authority.
-3. **Reminders appear only in their place's view**, so a tailor reminder never clutters a grocery trip.
-4. **Quick add**: a single field with autocomplete from the catalog. Picking an existing item reactivates it with its prices and stores. Quick add also recognises an optional trailing positive integer (`N` or `xN`, case-insensitive `x`, placed before any `max X` suffix, e.g. `Item A 3` or `Item A x2 max 9 €/l`) and stores it as the item's quantity (`"3"`, `"2"`); zero, leading zeroes, decimals or standalone numbers stay part of the name. Providing a quantity sets it for both new and existing items, while omitting it leaves an existing item's quantity unchanged (`null` for new items).
+3. **In Store mode, memos appear only in their place's view**, so a tailor memo never clutters a grocery trip.
+4. **Quick add**: a single field with autocomplete from the catalog. Picking an existing item reactivates it with its prices and stores. Quick add also recognises an optional trailing positive integer (`N` or `xN`, case-insensitive `x`, placed before any `max X` suffix, e.g. `Item A 3` or `Item A x2 max 9 €/l`) and stores it as the item's quantity (`"3"`, `"2"`); zero, leading zeroes, decimals or standalone numbers stay part of the name. Providing a quantity sets it for both new and existing items, while omitting it leaves an existing item's quantity unchanged (`null` for new items). While typing, two choices create what is written: "Da comprare" and "Memo". A trailing "ogni 3 mesi" (or "ogni mese", "ogni due settimane", at most 365) is a memo repetition, counted from the day it is done, with the first date one repetition from today. Enter and "+" take "Da comprare", except when the text ends with a repetition and on the Memo screen, which has the same bar; a catalog match goes where Enter would. A memo has no quantity and no "max X": "Chiamare interno 3" is a name. Making one offers "Annulla", and so does turning a memo into an item to buy, which drops its schedule. *Why:* a memo is typed in one line like an item, while "Da comprare" keeps the text as it always did; a repeating memo lands in "In arrivo", so without the toast it would seem to vanish.
 5. **Editing quantity**: an item's quantity can be edited directly as free text (for example `"3"` or `"2 packs"`; trimmed, with blank text clearing it to `null`, and a typed `"x2"` saved as `"2"`: `normalizeQuantity` in `domain`), and is cleared automatically whenever the item moves to catalog. If a single edit both changes quantity and moves the item to catalog, the catalog move clears it.
 6. **Quantity stays free text, with a stepper for counts only in the item sheet**: there, − and + step the quantity by 1 when the text is a count (`"2"`, `"x2"`, or empty for 1; 1 is stored as `null`); on any other text (`"500 g"`) they are disabled and a tap edits the text. Rows have no stepper, on Home or in Store mode: they show `× 2` from 2 up and free text as is (a badge under the price on Home, the start of the meta line in Store mode). The rule is `quantityCount` in `domain`. *Why:* a quantity can be a weight or a pack size, which a number field would lose.
-7. **Home order**: the three Home sections (needed, watchlist, reminders) are ordered by hand, by dragging a row by its handle (or the arrow keys on the handle). A `moveHome` intent writes the item's `homeOrder`: one order for the whole household (last write wins), independent from the route of a place (`route.weight`). Never ordered items come after the ordered ones, by name; an item entering a section from another state goes there too, while an undone check returns to its place. `reminderOrder`, the old order of the reminders, is a legacy field read for reminders until `homeOrder` is set. *Why:* the order at home is the household's own (what matters first), not the walk through a store.
+7. **Home order**: the three kinds of Home row (needed, watchlist, memos) are each ordered by hand among themselves, by dragging a row by its handle (or the arrow keys on the handle). A `moveHome` intent writes the item's `homeOrder`: one order for the whole household (last write wins), independent from the route of a place (`route.weight`). "Da fare" on the Memo screen is the same list of memos and reorders the same way. Never ordered items come after the ordered ones, by name (memos by date, the undated last); an item entering from another state goes there too, while an undone check returns to its place. `reminderOrder`, the old order of the memos, is a legacy field read for memos until `homeOrder` is set. *Why:* the order at home is the household's own (what matters first), not the walk through a store.
 8. **No price, no dash**: a row with no price shows nothing in its place. A watchlist row shows its price and its threshold as "max X €", with no badge.
-9. **Swipe a row**: right checks it, left archives it (state `catalog`), with the tick or the archive box shown in the space it leaves; both have "Annulla" on Home. On Home, for needed items and reminders, the two write the same change; they differ on the watchlist (a check keeps the row) and in Store mode (only a check goes into the cart and teaches the route). Checkbox and item sheet do the same without a gesture. *Why:* it is the quickest action with one hand, and leaves the vertical move to the scroll and the handle to the reorder. The drag handle never starts a swipe.
+9. **Swipe a row**: right checks it, left archives it (state `catalog`), with the tick or the archive box shown in the space it leaves; both have "Annulla" on Home and on the Memo screen. On Home, for needed items and memos that do not repeat, the two write the same change; they differ on the watchlist (a check keeps the row), for a repeating memo (a check moves it to its next date, archiving drops its schedule) and in Store mode (only a check goes into the cart and teaches the route). Checkbox and item sheet do the same without a gesture. *Why:* it is the quickest action with one hand, and leaves the vertical move to the scroll and the handle to the reorder. The drag handle never starts a swipe.
 10. **List animations follow the change, never delay it**: the change is written at once, then the rows slide, a new row glows ochre and a removed one leaves as a copy, ticked if it was checked. More than six rows at once, or `prefers-reduced-motion`, change without animation.
+11. **Home has two sections: "Da ricordare" (memos), above "Da comprare".** "Da ricordare" lists the memos to do; under them one quiet row counts the others and names the next ("3 in arrivo · Pulire i filtri, gio 31"), and opens the Memo screen, as "Tutti" on the title row does. The section is hidden only while there are no memos at all: with none to do it keeps its title, the link and that row. *Why:* what there is to do at home comes before the shopping, but what is not due yet must not fill the screen.
+12. **Watchlist rows are in "Da comprare" on Home**, after the needed rows, and are not counted in its number. *Why:* one list to read, where the number still says how much there is to buy.
+13. **In Store mode the watchlist stays a separate section**, "Da tenere d'occhio", after "Da comprare" and the cart, followed by the memos ("Memo"). *Why:* in front of the shelf, what to buy must not be mixed with what to buy only if cheap.
+14. **Checkboxes are all square**, never round in one section and square in another; the look of the row tells its kind: plain to buy, dashed and quieter for the watchlist, ochre for a memo. *Why:* one shape reads as one gesture, and ochre marks what to remember.
+15. **The Memo screen (`#/memo`) has two groups**: "Da fare", with the memos with no date inside, and "In arrivo", the others by date. Rows work as on Home (check, swipe, sheet, "Annulla"); only "Da fare" is reordered by hand. *Why:* every memo can be seen and changed before its day, or done early.
+16. **A dated memo has a tag on the right**: "Da 2 giorni" when late, "Oggi", "Domani", "Gio 31" within a week, then "18 gen", with the year when it is not the current one. A repeating one has a small mark followed by its repetition, "ogni 3 mesi". A memo with no date shows "aggiunto 3 settimane fa" once it is more than two weeks old. *Why:* lateness and forgotten things must stand out without opening them.
+17. **Checking a repeating memo says when it comes back** ("Fatto: Pulire i filtri · torna il 28 mar"). *Why:* it only moves to "In arrivo", so on Home the check would look like a removal.
+18. **The day changes while the app is open**: Home, Store mode and the Memo screen look at the date again at midnight and when the app comes back to the foreground. *Why:* a phone keeps the app open for days, and yesterday's list would hide what is due today.
 
 ## Non-goals
 
 - Price history and charts
 - Product categories
 - Receipt, flyer or barcode scanning
-- Background geofencing and push notifications
+- Background geofencing
 
 ## Data model
 
-**The event log is the only stored state.** SQLite holds two tables, `user` and `event`. Each event sets one field of one entity. The domain module derives the five entities from the log, the same way on the server and on the phones:
+**The event log is the only stored household state.** SQLite holds `user` and `event`, plus two tables of device data for [Notifications](#notifications): `push_device` (one row per subscribed phone, with its user and the last day it was dealt with) and `push_key` (the server's VAPID key pair, made on first use). *Why not in the log:* subscriptions belong to one phone and are never shared, undone or merged. *Why the key in the database:* a file or `.env` would be one more thing to set up and to lose, and keys and subscriptions, useless apart, are backed up together. Each event sets one field of one entity. The domain module derives the five entities from the log, the same way on the server and on the phones:
 
 | Entity | Fields | Key |
 |---|---|---|
-| `item` | Name, unit, state, threshold, preferred place, note, quantity (optional free text), last bought (watchlist), Home order (manual position on Home, shared by its three sections), reminder order (legacy, read for reminders until the Home order is set), check place (where the last Store mode check happened) | Item id |
+| `item` | Name, unit, state, threshold, preferred place, note, quantity (optional free text), last bought (watchlist), Home order (manual position on Home, shared by all its kinds of row), reminder order (legacy, read for memos until the Home order is set), check place (where the last Store mode check happened), and for memos: date (`dueOn`), repetition, notice days, last done (`doneOn`), memo since (the time it became a memo; for older events, that of its state) | Item id |
 | `place` | Name, position (optional), radius and favorite flag | Place id |
 | `price` | The latest unit price of an item at a place, with observation day | Item × place |
 | `availability` | Whether an item is available at a place, independent of any price (a boolean, true or false) | Item × place |
@@ -198,14 +231,14 @@ Stack: Bun, Hono, SQLite (`bun:sqlite`), Preact + Vite PWA, accessed over Tailsc
 1. **Client**: a PWA that works without network, applying checks, prices and reorders locally.
 2. **Server**: serves the PWA, stores the data and is the authority when devices disagree. It reapplies the same events.
 3. **Identity**: delegated to Tailscale — no passwords, users created on first request, server bound to `127.0.0.1` only, cross-site writes refused.
-4. **Privacy**: no telemetry and no external calls, with one exception: while the map in the place editor is open (it opens closed, with "Mostra mappa"), it loads OpenStreetMap tiles from `tile.openstreetmap.org`, only for the visible area. The tile requests reveal the approximate area being looked at and the browser's IP address; nothing else leaves the device, and no coordinates are sent anywhere else.
+4. **Privacy**: no telemetry and no external calls, with two exceptions. The daily notification, only for phones that switched it on, goes through the browser vendor's push service with an encrypted payload (see [Notifications](#notifications)). And while the map in the place editor is open (it opens closed, with "Mostra mappa"), it loads OpenStreetMap tiles from `tile.openstreetmap.org`, only for the visible area. The tile requests reveal the approximate area being looked at and the browser's IP address; nothing else leaves the device, and no coordinates are sent anywhere else.
 
 ### Domain module
 
 Offline-first means the client applies checks and reorders without network. The repository has a pure `domain/` module (no I/O) at the root, next to `server/` and `web/`, imported by both. *Why:* one implementation means client and server cannot disagree about what an event does.
 
 1. **It contains**: event validation, projecting the log into entities, turning user intents into events (add, edit, check, undo, save the item sheet, set a price, move in route, move on Home), unit price normalisation and suggested store, route ordering (EMA), nearest place, and parsing of trailing quantity and "max X" on quick add.
-2. **Its interface is small**: `project(events)` builds the state from any set of events, in any order, with the same result; `plan(state, intent, context)` returns the events for a user action; views (`homeView`, `storeView`, `cartView`, `search`) answer what a screen shows. The rules stay behind these functions, so server, client and import cannot each reinvent them.
+2. **Its interface is small**: `project(events)` builds the state from any set of events, in any order, with the same result; `plan(state, intent, context)` returns the events for a user action; views (`homeView`, `memoView`, `storeView`, `cartView`, `search`) answer what a screen shows. The domain never reads a clock: the author's local day is given to `plan` and to the views that depend on it. The rules stay behind these functions, so server, client and import cannot each reinvent them.
 3. **The server is the authority**: it validates every event, assigns its author from the Tailscale identity and its position in the log, and reapplies the same events.
 4. **The Keep parser stays in the server**, because it is only used by the import. It reuses the domain's "max X" parsing and emits events through `plan`, like a phone.
 5. **The service worker stays self-contained** and does not import `domain/`.
@@ -229,11 +262,11 @@ The header has no sync button or label: to ask for a sync, pull the list down (H
 
 ### GPS
 
-GPS is read only on open: find the nearest place within its radius and open Store mode. There is no background geofencing and no notifications. It is simpler, costs no battery and needs no permission beyond the foreground one.
+GPS is read only on open: find the nearest place within its radius and open Store mode. There is no background geofencing. It is simpler, costs no battery and needs no location permission beyond the foreground one.
 
 1. **Each place has a radius, 100 m by default**, set per place with a four-step slider: 50, 100, 150 or 200 m. 100 m covers a supermarket and its car park, given indoor GPS errors of a few tens of metres. *Why steps:* nobody can tell 120 m from 130 m on a phone, and four steps cover a kiosk to a large store. Validation still accepts 10–5000 m, so older values stay valid; when the app loads, a place left off the steps is moved to the nearest one (halfway goes to the smaller one) with a normal edit, once the saved log and the first sync are in; nothing is written when every radius is on a step.
 2. **When several places match, the nearest centre wins.** Stores close to each other get a smaller radius; the detected store can always be changed by hand.
-3. **Coordinates are optional for every place.** A place without them (a tailor, a pharmacy that is only visited occasionally) is never detected, only chosen by hand; it still shows its reminders when chosen. The position is part of the editor's draft and is saved only with "Salva". It is set by moving the map (the point under the crosshair) or with "Usa la mia posizione", and cleared with "Rimuovi posizione"; there are no latitude and longitude fields. The map is closed when the editor opens and requests no tiles; "Mostra mappa" opens it (centred on the phone's position when the place has none) and "Nascondi mappa" closes it, and opening or closing it never changes the position. The phone's position is asked only by "Mostra mappa" on a place without a position and by "Usa la mia posizione", never when the editor opens. No geocoding or address search service is used.
+3. **Coordinates are optional for every place.** A place without them (a tailor, a pharmacy that is only visited occasionally) is never detected, only chosen by hand; it still shows its memos when chosen. The position is part of the editor's draft and is saved only with "Salva". It is set by moving the map (the point under the crosshair) or with "Usa la mia posizione", and cleared with "Rimuovi posizione"; there are no latitude and longitude fields. The map is closed when the editor opens and requests no tiles; "Mostra mappa" opens it (centred on the phone's position when the place has none) and "Nascondi mappa" closes it, and opening or closing it never changes the position. The phone's position is asked only by "Mostra mappa" on a place without a position and by "Usa la mia posizione", never when the editor opens. No geocoding or address search service is used.
 4. **If GPS is denied or unavailable**, the PWA opens in Home mode.
 
 ### Route learning
@@ -241,16 +274,16 @@ GPS is read only on open: find the nearest place within its radius and open Stor
 1. Each check in Store mode records its index in the visit: the size of the place's cart (see "Shared cart") before the check. Checks by every person at the place count, and putting an item back takes its check out.
 2. The item's weight at that place is updated with an exponential moving average, so recent trips count more than old ones.
 3. Manual reorder in Store mode is a drag of the row by its handle (or the arrow keys on the handle) and is one `move` intent that takes the target position in the list: it overrides the learned weight by setting it strictly between its new neighbours, and gives weights to a few neighbours too only when they are tied or unweighted.
-4. Every Store mode check teaches the route, also of a watchlist item or a reminder: if the item is needed later, it is already in its place on the route.
+4. Every Store mode check teaches the route, also of a watchlist item or a memo: if the item is needed later, it is already in its place on the route.
 
 *Why learn it:* nobody wants to maintain the route by hand, and stores get rearranged.
 
 ### Shared cart
 
-1. **A Store mode check records its place**: `checkAt` writes the item's `checkPlace` together with the state (the purchase, for a watchlist item) and the route weight, in one batch, for needed items, watchlist items and reminders alike. A check made on Home writes no place.
-2. **"In cart" at a place** ("Nel carrello", under "Da comprare") lists the items whose winning check is a Store mode check at that place, still checked, made during the current visit. A watchlist item is still watched after a check, but Store mode at that place shows it only in the cart until the visit ends. A visit is the run of Store mode checks made there, put back ones included, with no gap over two hours; it ends two hours after its last check. Putting back a check in the middle of a visit therefore does not split it.
+1. **A Store mode check records its place**: `checkAt` writes the item's `checkPlace` together with the state (the purchase, for a watchlist item) and the route weight, in one batch, for needed items, watchlist items and memos alike (for a repeating memo, with the day it was done). A check made on Home writes no place.
+2. **"In cart" at a place** ("Nel carrello", under "Da comprare") lists the items whose winning check is a Store mode check at that place, still checked, made during the current visit. A watchlist item is still watched after a check, and a repeating memo is still a memo, but Store mode at that place shows them only in the cart until the visit ends. A visit is the run of Store mode checks made there, put back ones included, with no gap over two hours; it ends two hours after its last check. Putting back a check in the middle of a visit therefore does not split it.
 3. **Everyone at the place sees the same cart**, because it is a view of the shared log (`cartView`), not a counter on one phone.
-4. **Tap to put back** undoes that check: state, quantity, last bought, route weight and `checkPlace` return to their previous values, so the item is back in its own section (needed, watchlist or reminders) and no longer teaches the route.
+4. **Tap to put back** undoes that check: state, quantity, last bought, a memo's date, last done and position, route weight and `checkPlace` return to their previous values, so the item is back in its own section (needed, watchlist or memos) and no longer teaches the route.
 5. **Clocks**: visits are measured on the checks' device times against this phone's clock, so a device whose clock runs more than two hours ahead can hide the other phones' checks until the clocks agree again.
 6. **Known limitation**: undoing ("Annulla") an accidental re-add of an item that was in the cart checks it again, but by the undo, not by a Store mode check, so it does not come back into the cart; it just shows in its section again.
 
@@ -266,7 +299,7 @@ A one-off two-step CLI script to migrate an existing Google Keep note export (JS
 What the parser does:
 
 1. Crossed-out items become catalog items with per-store prices.
-2. Active items become needed, watchlist or reminder.
+2. Active items become needed, watchlist or memo (`reminder`).
 3. "max X" becomes a threshold, following the [threshold rules](#thresholds).
 4. Text that cannot be parsed goes into the item's note, after the `[brand]` if the line has one.
 
@@ -311,6 +344,16 @@ loginctl enable-linger "$USER"   # keeps user timers running without a login ses
 Logs: `journalctl --user -u tamia-update`. Next run: `systemctl --user list-timers tamia-update.timer`.
 
 Rollback: pin `TAMIA_IMAGE=ghcr.io/andreacanton/tamia:sha-<short>` in `.env` and run `docker compose pull && docker compose up -d`. When ready to track `latest` again, remove the `TAMIA_IMAGE` override from `.env` and run `docker compose pull && docker compose up -d` (or wait for the next timer run).
+
+An image older than a database migration refuses to start on a newer database ("database is at version 3, newer than the 2 known migrations"). To go back to an image from before the notifications (migration `003`), pin it and pull as above, then set the version back before starting it:
+
+```bash
+docker compose stop tamia
+docker compose run --rm tamia bun -e 'const { Database } = require("bun:sqlite"); new Database("/data/tamia.db").run("PRAGMA user_version = 2")'
+docker compose up -d
+```
+
+The push tables stay, unused by the old image, so no phone has to switch the notification on again after the next update. Use this only for `003`, which adds tables and changes nothing else; for any other migration, restore a backup of the database instead.
 
 Rolling back to an image older than a new event field (for example `item.checkPlace`, from the shared cart) makes the server reject the queued batches that carry it, and the phones drop them as invalid. Release server and PWA together (they ship in one image) and never release only part of a set of changes to the event fields.
 

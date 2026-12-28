@@ -15,6 +15,7 @@ import { QuickPriceSheet } from "../components/quick-price-sheet.tsx";
 import { useRowDrag } from "../components/row-drag.ts";
 import { useRowSwipe } from "../components/row-swipe.ts";
 import { useStore, type Store } from "../store/index.ts";
+import { useToday } from "../use-today.ts";
 import { useUndoToast } from "../use-undo-toast.ts";
 import { ItemSheet } from "./item-sheet.tsx";
 
@@ -24,13 +25,15 @@ const message = (err: unknown) => (err instanceof DomainError ? err.message : "O
 export function StoreMode({ store, placeId }: { store: Store; placeId: string }) {
   const { domain, log } = useStore(store);
   const place = domain.places.get(placeId);
-  const view = useMemo(() => storeView(domain, placeId), [domain, placeId]);
+  const today = useToday();
+  const view = useMemo(() => storeView(domain, placeId, today), [domain, placeId, today]);
   // Read at render: the visit is over for good once its last check is 2 h old, and any change renders again.
   const cart = useMemo(() => cartView(domain, log, placeId, Date.now()), [domain, log, placeId]);
-  // A checked watchlist item stays on the watchlist, but here it shows in the cart until the visit ends.
-  const watchlist = useMemo(() => {
+  // A checked watchlist item or repeating memo stays in its section, but here it shows in the cart until the visit ends.
+  const { watchlist, memos } = useMemo(() => {
     const inCart = new Set(cart.map((r) => r.item.id));
-    return view.watchlist.filter((r) => !inCart.has(r.item.id));
+    const out = ({ item }: { item: Item }) => !inCart.has(item.id);
+    return { watchlist: view.watchlist.filter(out), memos: view.reminders.filter(out) };
   }, [view, cart]);
 
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +52,7 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
   }
 
   const ids = (rows: { item: Item }[]) => rows.map((r) => r.item.id).join();
-  const motion = useListMotion([view.needed, cart, watchlist, view.reminders].map(ids).join("|"));
+  const motion = useListMotion([view.needed, cart, watchlist, memos].map(ids).join("|"));
 
   // No toast: the cart shows the check and puts it back. The route learns the order of a visit: the index of a check is the size of the cart before it.
   const checkHere = (item: Item) => {
@@ -111,7 +114,9 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
   );
   const remindersEl = (
     <RemindersSection
-      rows={view.reminders}
+      title="Memo"
+      rows={memos}
+      today={today}
       onCheck={(r) => checkHere(r.item)}
       onOpen={openItem}
     />

@@ -241,9 +241,18 @@ button.chip {
   border: 1px solid var(--border-strong);
   border-radius: 16px;
   box-shadow: var(--shadow-lg);
-  overflow-y: auto;
-  max-height: 260px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  max-height: min(300px, 50dvh);
   animation: fadeIn 0.16s ease forwards;
+}
+.popover-matches {
+  min-height: 0;
+  overflow-y: auto;
+}
+.popover-choices {
+  flex: none;
 }
 .popover-section-label {
   padding: 8px 14px;
@@ -341,8 +350,12 @@ button.chip {
   text-align: left;
   transition: background-color 0.12s ease;
 }
-.popover-create:hover {
+.popover-create:hover,
+.popover-create--default {
   background: var(--accent-soft);
+}
+.popover-create + .popover-create {
+  border-top: 1px solid var(--line);
 }
 .popover-create-icon {
   width: 24px;
@@ -353,6 +366,19 @@ button.chip {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+}
+.popover-create--default .popover-create-icon {
+  background: var(--card);
+}
+.popover-create-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.popover-create-detail {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-secondary);
 }
 .popover-create-label {
   font-size: 12px;
@@ -694,17 +720,86 @@ h2.section-title {
   color: var(--on-accent);
 }
 .section-count--watchlist {
-  background: var(--gold);
-  color: var(--on-gold);
+  background: var(--slate);
+  color: var(--on-slate);
 }
 .section-count--reminder {
-  background: var(--reminder);
-  color: var(--bg);
+  background: var(--gold);
+  color: var(--on-gold);
 }
 .section-hint {
   font-size: 13px;
   color: var(--muted);
   white-space: nowrap;
+}
+
+/* The switch of the daily notification, at the bottom of the Memo screen. */
+.push-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  margin-top: 22px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+.push-row-text {
+  flex: 1;
+  min-width: 0;
+}
+.push-row-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+}
+.push-row-sub,
+.push-row-note {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.push-row-note {
+  flex-basis: 100%;
+  margin-top: 8px;
+}
+.push-row-note:empty {
+  margin: 0;
+}
+button.push-switch {
+  position: relative;
+  flex: none;
+  width: 52px;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 9999px;
+  background: var(--muted-subtle);
+  transition: background-color 0.15s ease;
+}
+/* 32 px drawn, 44 px to hit. */
+button.push-switch::before {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+/* The brighter blue of the theme: in dark, on must stand out more than off. */
+button.push-switch[aria-checked="true"] {
+  background: var(--accent-text);
+}
+.push-switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+  background: var(--card);
+  transition: transform 0.15s ease;
+}
+button.push-switch[aria-checked="true"] .push-switch-knob {
+  transform: translateX(20px);
 }
 
 .empty-card {
@@ -820,12 +915,159 @@ h2.section-title {
   position: absolute;
   margin: 0;
 }
-/* A row just checked: the box fills and the tick pops in. */
+/* Watchlist: transparent and dashed. Memo: tinted, with a solid ochre edge. */
+.item-card--watchlist {
+  background: transparent;
+  border: 1px dashed var(--watch-border);
+  box-shadow: none;
+}
+/* Moving over the other rows, or out of the list, it must hide what is under it. */
+.item-card--watchlist.is-swiping,
+.row-ghost.item-card--watchlist {
+  background: var(--bg);
+}
+.item-card--watchlist button.item-main,
+.item-card--watchlist .item-price {
+  color: var(--text-secondary);
+}
+.item-card--reminder {
+  background: var(--memo-bg);
+  border-color: var(--memo-border);
+}
+
+/* The due tag of a dated memo, and the mark of a repeating one. */
+.due-tag {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.due-tag--late {
+  background: var(--gold);
+  color: var(--on-gold);
+}
+.due-tag--today {
+  background: var(--navy);
+  color: var(--on-navy);
+}
+.due-tag--later {
+  background: var(--ice-bg);
+  color: var(--ice-text);
+}
+.repeat-mark {
+  display: inline-flex;
+  flex: none;
+  /* Beside the first line of a text that wraps. */
+  align-self: flex-start;
+  margin-top: 1px;
+  color: var(--text-secondary);
+}
+/* The text wraps beside the mark, never below it. */
+.repeat-mark + .item-meta {
+  flex: 1;
+  min-width: 0;
+}
+/* Without a drag handle after it, the tag keeps the same air from the edge as the text on the other side. */
+.due-tag:last-child {
+  margin-right: 8px;
+}
+
+/* Home: the link on the title row of the memos, and the one row for the upcoming ones. */
+.section-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 4px 0 12px;
+  color: var(--accent-text);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.upcoming-row {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 0 10px 0 14px;
+  border-radius: 14px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-decoration: none;
+  white-space: pre;
+}
+.upcoming-row:hover {
+  background: var(--line);
+}
+.list-section > .section-header + .upcoming-row {
+  margin-top: 0;
+}
+.upcoming-count,
+.upcoming-day {
+  flex: none;
+}
+.upcoming-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.upcoming-chevron {
+  flex: none;
+  margin-left: auto;
+}
+
+/* A 26 px box with a hit area 52 px wide, which ends where the name starts. */
+.item-check {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  min-height: 0;
+  margin: 0 3px 0 0;
+  padding: 0;
+  border-radius: 8px;
+  border: 2px solid var(--accent-text);
+  background: var(--card);
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.item-check::before {
+  content: "";
+  position: absolute;
+  inset: -11px -15px;
+}
+.item-check:hover {
+  background: var(--accent-soft);
+}
+.item-check--watchlist {
+  border: 2px dashed var(--muted-subtle);
+  background: transparent;
+}
+.item-check--watchlist:hover {
+  background: var(--line);
+}
+.item-check--reminder {
+  border-color: var(--amber-line);
+}
+.item-check--reminder:hover {
+  background: var(--amber-soft);
+}
+/* A row just checked: the box fills and the tick pops in. After the hover rules, which it must beat. */
 .is-checked .item-check {
   background: var(--accent);
   border-color: var(--accent);
 }
 .is-checked .item-check--watchlist {
+  background: var(--slate);
+  border: 2px solid var(--slate);
+}
+.is-checked .item-check--reminder {
   background: var(--amber-line);
   border-color: var(--amber-line);
 }
@@ -841,53 +1083,13 @@ h2.section-title {
   transform: rotate(45deg);
   animation: tickIn 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
+.is-checked .item-check--reminder::after {
+  border-color: var(--on-amber-line);
+}
 @keyframes tickIn {
   from {
     transform: rotate(45deg) scale(0);
   }
-}
-.item-card--reminder {
-  border: 1px dashed var(--reminder-border);
-  box-shadow: none;
-}
-
-/* A 26 px box with a 44 px hit area. */
-.item-check {
-  appearance: none;
-  -webkit-appearance: none;
-  position: relative;
-  flex: none;
-  width: 26px;
-  height: 26px;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  border-radius: 8px;
-  border: 2px solid var(--accent-text);
-  background: var(--card);
-  cursor: pointer;
-  transition: background-color 0.15s ease;
-}
-.item-check::before {
-  content: "";
-  position: absolute;
-  inset: -9px;
-}
-.item-check:hover {
-  background: var(--accent-soft);
-}
-.item-check--watchlist {
-  border-color: var(--amber-line);
-}
-.item-check--watchlist:hover {
-  background: var(--amber-soft);
-}
-.item-check--reminder {
-  border-radius: 9999px;
-  border-color: var(--reminder);
-}
-.item-check--reminder:hover {
-  background: var(--reminder-soft);
 }
 
 .item-body {
@@ -1561,16 +1763,16 @@ main.app-main {
   color: var(--on-accent);
 }
 .state-seg-btn.is-active[data-state="watchlist"] {
+  background: var(--slate);
+  color: var(--on-slate);
+}
+.state-seg-btn.is-active[data-state="reminder"] {
   background: var(--gold);
   color: var(--on-gold);
 }
-.state-seg-btn.is-active[data-state="reminder"] {
-  background: var(--reminder);
-  color: var(--bg);
-}
 .state-seg-btn.is-active[data-state="catalog"] {
-  background: var(--card);
-  color: var(--text);
+  background: var(--navy);
+  color: var(--on-navy);
 }
 .sheet-tabs {
   display: flex;
@@ -2330,6 +2532,7 @@ input.qty-field-input {
 /* The place editor and the item sheet follow the boards: sentence-case labels, a 44px close button, taller fields. */
 .sheet.place-editor-sheet label.sheet-field-label,
 .sheet.place-editor-sheet .sheet-field-label,
+.item-detail-sheet label.sheet-field-label,
 .item-detail-sheet .sheet-field-label {
   font-size: 13px;
   font-weight: 600;
@@ -2351,7 +2554,7 @@ input.qty-field-input {
   color: var(--text);
 }
 .place-editor-sheet .sheet-field input,
-.item-detail-sheet .sheet-details-form :is(input, textarea) {
+.item-detail-sheet .sheet-details-form :is(input, textarea, select) {
   height: 46px;
   padding: 0 14px;
   border-radius: 12px;
@@ -2424,6 +2627,42 @@ input.qty-field-input {
   background: var(--accent);
   color: var(--on-accent);
   font-weight: 700;
+}
+/* The schedule of a memo, above the fields every item has. */
+.schedule-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.unit-segmented.unit-segmented--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.every-field {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  gap: 8px;
+}
+/* iOS gives a date input its own width and centres the value. */
+.item-detail-sheet .sheet-details-form input[type="date"] {
+  display: block;
+  min-width: 0;
+  -webkit-appearance: none;
+  appearance: none;
+}
+input[type="date"]::-webkit-date-and-time-value {
+  text-align: left;
+}
+.schedule-help,
+.schedule-done {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.schedule-done strong {
+  color: var(--text);
+  font-weight: 600;
 }
 .threshold-field {
   position: relative;

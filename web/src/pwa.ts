@@ -1,18 +1,36 @@
 /** Message the page sends so the waiting worker takes over (see sw.ts). */
 export const SKIP_WAITING = "SKIP_WAITING";
 
-/** Message the service worker sends when a notification is tapped (see sw-push.ts). */
+/** Messages the service worker sends when a notification is tapped (see sw-push.ts). */
 const OPEN_MEMO = "OPEN_MEMO";
+const OPEN_SCREEN = "OPEN_SCREEN";
 
-/** Shows the "Memo" screen when the worker asks for it. */
-export function listenForOpenMemo(
+const SCREENS = new Map<unknown, string>([
+  ["pantry", "#/dispensa"],
+  ["home", "#/"],
+]);
+
+/** Shows the screen the worker asks for: the memos when it names none that is known. */
+export function listenForNotificationTap(
   container: Pick<ServiceWorkerContainer, "addEventListener" | "startMessages">,
   page: { hash: string },
 ): void {
   container.addEventListener("message", (event) => {
-    if ((event as MessageEvent<{ type?: string }>).data?.type === OPEN_MEMO) page.hash = "#/memo";
+    const { data } = event as MessageEvent<{ type?: string; screen?: unknown }>;
+    if (data?.type === OPEN_MEMO) page.hash = "#/memo";
+    else if (data?.type === OPEN_SCREEN) page.hash = SCREENS.get(data.screen) ?? "#/memo";
   });
   container.startMessages();
+}
+
+/** Calls `home` when a tapped notification asks for Home, whose address is also that of Store mode. Returns a function that stops it. */
+export function onHomeAsked(container: Pick<ServiceWorkerContainer, "addEventListener" | "removeEventListener">, home: () => void): () => void {
+  const listener = (event: Event) => {
+    const { data } = event as MessageEvent<{ type?: string; screen?: unknown }>;
+    if (data?.type === OPEN_SCREEN && data.screen === "home") home();
+  };
+  container.addEventListener("message", listener);
+  return () => container.removeEventListener("message", listener);
 }
 
 let check = () => {};

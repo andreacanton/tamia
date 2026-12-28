@@ -7,6 +7,7 @@
 
 import { TRACKS, isShelfDays, isStock, type Track } from "./pantry.ts";
 import { isCalendarDay, isNoticeDays, isRepeat, type Repeat } from "./schedule.ts";
+import { normalizeText } from "./text.ts";
 
 export const ITEM_STATES = ["needed", "watchlist", "reminder", "catalog"] as const;
 export type ItemState = (typeof ITEM_STATES)[number];
@@ -20,17 +21,19 @@ export interface Position {
   lon: number;
 }
 
-/** Latest price of an item at a place: one per item × place, no history. */
+/** Latest price of an item at a place: one per item × place × brand, no history. */
 export interface PriceValue {
   /** Unit price in euro cents per unit of the item (per kg, per l or per piece). */
   cents: number;
   /** Day the price was observed, `YYYY-MM-DD`. */
   observedOn: string;
+  /** The brand as written; missing when the price is not of a given brand. */
+  brand?: string;
 }
 
 /** A price as it is today: drops what older events carry (`offer`, the removed special offer flag). */
 export const currentPrice = (price: PriceValue | null): PriceValue | null =>
-  price && { cents: price.cents, observedOn: price.observedOn };
+  price && { cents: price.cents, observedOn: price.observedOn, ...(price.brand && { brand: price.brand }) };
 
 /** Field values per entity. A field missing from an entity has never been set. */
 export interface ItemFields {
@@ -101,7 +104,7 @@ export interface PlaceLogFields extends PlaceFields {
   deleted: boolean;
 }
 
-/** Keyed by `priceKey(itemId, placeId)`. Null clears the price. */
+/** Keyed by `priceKey(itemId, placeId, brand)`. Null clears the price. */
 export interface PriceFields {
   price: PriceValue | null;
 }
@@ -138,8 +141,18 @@ export function nearestRadiusStep(radius: number): number {
   return best;
 }
 
-export const priceKey = (itemId: string, placeId: string) => `${itemId}|${placeId}`;
-export const routeKey = priceKey;
+/** What tells two brands of an item apart: case, accents and spacing do not count. "" is no brand. */
+export const brandKey = (brand: string | undefined): string => normalizeText(brand ?? "");
+
+/**
+ * Key of a price. Without a brand it is item × place, as before brands existed, so older prices are the
+ * ones with no brand. The brand is part of the key, so two phones that add the same one offline write one price.
+ */
+export const priceKey = (itemId: string, placeId: string, brand?: string) => {
+  const key = brandKey(brand);
+  return key === "" ? `${itemId}|${placeId}` : `${itemId}|${placeId}|${key}`;
+};
+export const routeKey = (itemId: string, placeId: string) => `${itemId}|${placeId}`;
 
 type EventOf<E extends Entity> = {
   [F in keyof EntityFields[E]]: {
@@ -171,6 +184,9 @@ export type DomainEvent = {
 
 export const MAX_TEXT = 500;
 export const MAX_CENTS = 100_000_000;
+export const MAX_BRAND = 60;
+/** Two ids and a brand (its normalized form can be longer than what was typed). */
+const MAX_PRICE_KEY = 400;
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isText = (v: unknown, min = 0): v is string => typeof v === "string" && v.length >= min && v.length <= MAX_TEXT;
 const isId = (v: unknown): v is string => typeof v === "string" && v.length >= 1 && v.length <= 100;
@@ -185,7 +201,11 @@ const isPosition = (v: unknown): v is Position =>
 
 /** `offer` is a legacy flag: old events and phones running an older version still send it, the projection ignores it. */
 const isPrice = (v: unknown): v is PriceValue =>
-  isObj(v) && isCents(v.cents) && isDay(v.observedOn) && (v.offer === undefined || typeof v.offer === "boolean");
+  isObj(v) &&
+  isCents(v.cents) &&
+  isDay(v.observedOn) &&
+  (v.brand === undefined || (isText(v.brand, 1) && v.brand.length <= MAX_BRAND)) &&
+  (v.offer === undefined || typeof v.offer === "boolean");
 
 const FIELD_CHECKS: { [E in Entity]: { [F in keyof EntityFields[E]]: (v: unknown) => boolean } } = {
   item: {
@@ -247,7 +267,8 @@ export function validateEvent(input: unknown): { event: DomainEvent } | { error:
   if (!isObj(input)) return { error: "event must be an object" };
   const { id, entity, entityId, field, value, prev, at, clientId } = input;
   if (!isId(id)) return { error: "invalid id" };
-  if (!isId(entityId)) return { error: "invalid entityId" };
+  const isEntityId = entity === "price" ? isText(entityId, 1) && entityId.length <= MAX_PRICE_KEY : isId(entityId);
+  if (!isEntityId) return { error: "invalid entityId" };
   if (!isId(clientId)) return { error: "invalid clientId" };
   if (!Number.isInteger(at) || (at as number) <= 0) return { error: "invalid at" };
   if (!oneOf(ENTITIES)(entity)) return { error: "unknown entity" };

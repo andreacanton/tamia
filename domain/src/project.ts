@@ -30,8 +30,10 @@ export class DomainState {
   readonly #slots: ReadonlyMap<string, Slot>;
   readonly items: ReadonlyMap<string, Item>;
   readonly places: ReadonlyMap<string, Place>;
-  /** Latest unit price by `priceKey(itemId, placeId)`. */
+  /** Lowest of the latest unit prices, whatever the brand, by `priceKey(itemId, placeId)`. */
   readonly prices: ReadonlyMap<string, PriceValue>;
+  /** Latest unit price of every brand, lowest first, by `priceKey(itemId, placeId)`. */
+  readonly brandPrices: ReadonlyMap<string, readonly PriceValue[]>;
   /** Learned weight by `routeKey(itemId, placeId)`. */
   readonly routes: ReadonlyMap<string, number>;
   /** `priceKey(itemId, placeId)` of every item currently marked as available at a place. */
@@ -107,7 +109,19 @@ export class DomainState {
           }
         : undefined,
     );
-    this.prices = build(groups.price, (_, f) => (f.price as PriceValue | null | undefined) ?? undefined);
+    const brandPrices = new Map<string, PriceValue[]>();
+    for (const [key, { cents, observedOn, brand }] of build(groups.price, (_, f) => (f.price as PriceValue | null | undefined) ?? undefined)) {
+      const [itemId, placeId, ...rest] = key.split("|");
+      // The key says whether there is a brand; an older app that undoes a change writes the price without its name.
+      const suffix = rest.join("|");
+      const price: PriceValue = suffix === "" ? { cents, observedOn } : { cents, observedOn, brand: brand ?? suffix };
+      const at = `${itemId}|${placeId}`;
+      brandPrices.set(at, [...(brandPrices.get(at) ?? []), price]);
+    }
+    // Keys are sorted, so equal prices stay in the order of their brands, none first.
+    for (const prices of brandPrices.values()) prices.sort((a, b) => a.cents - b.cents);
+    this.brandPrices = brandPrices;
+    this.prices = new Map([...brandPrices].map(([key, prices]) => [key, prices[0]!]));
     this.routes = build(groups.route, (_, f) => (typeof f.weight === "number" ? f.weight : undefined));
     this.available = new Set(build(groups.availability, (_, f) => (f.available === true ? true : undefined)).keys());
   }

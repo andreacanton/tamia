@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
 import { tracksCount, type ElsewhereRow, type Item, type Place, type PriceValue } from "@tamia/domain";
 import type { ButtonHTMLAttributes, ComponentChildren, LiHTMLAttributes } from "preact";
-import { dueTag, formatMax, formatUnitPrice, memoAge, quantityLabel, repeatLabel, stockLabel } from "../format.ts";
+import { brandsLabel, dueTag, formatMax, formatUnitPrice, memoAge, quantityLabel, repeatLabel, stockLabel } from "../format.ts";
 import type { UndoToast } from "../use-undo-toast.ts";
 import { ArchiveIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, GripIcon, RepeatIcon } from "./icons.tsx";
 import { Toast } from "./toast.tsx";
@@ -88,9 +88,15 @@ function StorePriceButton({ item, price, onClick }: { item: Item; price: PriceVa
   );
 }
 
+/** On Home the brand of the price shown, in Store mode every brand at the place. */
+const rowBrands = ({ price, prices }: { price: PriceValue | null; prices?: readonly PriceValue[] }) =>
+  brandsLabel(prices ?? (price ? [price] : []));
+
 export interface NeededListRow {
   item: Item;
   price: PriceValue | null;
+  /** Store mode: the price of every brand at the place. */
+  prices?: readonly PriceValue[];
   place?: Place | null;
 }
 
@@ -143,7 +149,7 @@ export function NeededSection<T extends NeededListRow, W extends WatchlistListRo
             const rp = dragRowProps?.(i);
             const qty = quantityLabel(row.item.quantity);
             const storePrice = storeMode && onPriceClick !== undefined;
-            const meta = [storeMode ? null : leftAtHome(row.item), storePrice ? qty : null, row.item.note].filter(Boolean).join(" · ");
+            const meta = [storeMode ? null : leftAtHome(row.item), storePrice ? qty : null, rowBrands(row), row.item.note].filter(Boolean).join(" · ");
             const showPlace = !storePrice && row.place;
             return (
               <li
@@ -199,6 +205,8 @@ export function NeededSection<T extends NeededListRow, W extends WatchlistListRo
 export interface WatchlistListRow {
   item: Item;
   price: PriceValue | null;
+  /** Store mode: the price of every brand at the place. */
+  prices?: readonly PriceValue[];
   place?: Place | null;
 }
 
@@ -226,7 +234,7 @@ function watchlistItems<T extends WatchlistListRow>(
     const max = row.item.threshold === null ? null : formatMax(row.item.threshold);
     const storePrice = storeMode && onPriceClick !== undefined;
     const showPlace = !storePrice && row.place;
-    const meta = storeMode ? (storePrice ? max : null) : leftAtHome(row.item);
+    const meta = [storeMode ? null : leftAtHome(row.item), storePrice ? max : null, rowBrands(row)].filter(Boolean).join(" · ");
     return (
       <li
         key={row.item.id}

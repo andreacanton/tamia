@@ -2176,6 +2176,83 @@ input.qty-field-input {
   font-weight: 700;
   color: var(--text);
 }
+.brand-prices {
+  border-top: 1px solid var(--line);
+}
+.brand-price {
+  display: flex;
+  align-items: center;
+}
+.brand-price + .brand-price {
+  border-top: 1px solid var(--line);
+}
+.brand-price-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 14px;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.brand-price-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.brand-price-remove {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+}
+.brand-add-btn {
+  min-height: 44px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--accent-text);
+  font-size: 14px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.brand-choice--new {
+  border-style: dashed;
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.brand-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.brand-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.brand-choice {
+  max-width: 100%;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 18px;
+  border: 1px solid var(--border-strong);
+  background: var(--card);
+  color: var(--text);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
 .price-editor {
   padding: 12px 14px 14px;
   border-top: 1px solid var(--line);

@@ -1,9 +1,9 @@
 /** @jsxImportSource preact */
-import type { DomainEvent, Item, Place } from "@tamia/domain";
+import { brandsOf, pricesAt, type DomainEvent, type Item, type Place } from "@tamia/domain";
 import { formatThreshold, formatUnitPrice } from "../format.ts";
 import type { Store } from "../store/index.ts";
 import { CloseIcon } from "./icons.tsx";
-import { PriceFields, PriceFormError, submitPriceEntry, usePriceForm } from "./price-form.tsx";
+import { BrandField, PriceFields, PriceFormError, submitPriceEntry, usePriceForm } from "./price-form.tsx";
 
 interface QuickPriceSheetProps {
   store: Store;
@@ -15,7 +15,9 @@ interface QuickPriceSheetProps {
 
 /** Store mode micro-sheet for entering an item's shelf price with live unit-price preview. */
 export function QuickPriceSheet({ store, item, place, onClose, onSaved }: QuickPriceSheetProps) {
-  const form = usePriceForm(item.unit);
+  const { domain } = store.getState();
+  // The brand of the price on the row, so that a new price updates the one just tapped.
+  const form = usePriceForm(item.unit, pricesAt(domain, item.id, place.id)[0]?.brand);
 
   function handleSubmit(e: Event) {
     e.preventDefault();
@@ -25,6 +27,7 @@ export function QuickPriceSheet({ store, item, place, onClose, onSaved }: QuickP
       amount: form.amount,
       quantity: form.quantity,
       quantityUnit: form.quantityUnit,
+      brand: form.brand,
     });
     if (!res.ok) {
       form.setError(res.error);
@@ -61,6 +64,7 @@ export function QuickPriceSheet({ store, item, place, onClose, onSaved }: QuickP
         </div>
 
         <form class="qp-body" onSubmit={handleSubmit}>
+          <BrandField value={form.brand} brands={brandsOf(domain, item.id)} namePrefix="qp" offerNew onInput={form.setBrand} />
           <PriceFields
             itemUnit={item.unit}
             amount={form.amount}

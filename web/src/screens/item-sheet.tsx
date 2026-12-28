@@ -3,6 +3,7 @@ import {
   DomainError,
   ITEM_STATES,
   MAX_TEXT,
+  brandKey,
   compareByName,
   type DomainEvent,
   type Item,
@@ -11,13 +12,13 @@ import {
   type Unit,
 } from "@tamia/domain";
 import type { ComponentChildren } from "preact";
-import { useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { DeleteButton } from "../components/delete-button.tsx";
 import { ChevronLeftIcon, CloseIcon, PlusIcon, StarIcon } from "../components/icons.tsx";
 import { PantryFields } from "../components/pantry-fields.tsx";
-import { PriceFields, PriceFormError, usePriceForm, type PriceFormState } from "../components/price-form.tsx";
+import { BrandField, PriceFields, PriceFormError, usePriceForm, type PriceFormState } from "../components/price-form.tsx";
 import { ScheduleFields } from "../components/schedule-fields.tsx";
-import { formatAgo, formatDay, formatUnitPrice, inputToCents, localDay, stepQuantity, unitLabel } from "../format.ts";
+import { NO_BRAND, formatAgo, formatDay, formatUnitPrice, inputToCents, localDay, stepQuantity, unitLabel } from "../format.ts";
 import { useStore, type Store } from "../store/index.ts";
 import {
   linkInDraft,
@@ -60,13 +61,19 @@ const NEW_PLACE = "+new";
 export function ItemSheet({ store, item, onClose, onSaved, onDeleted }: ItemSheetProps) {
   const { domain } = useStore(store);
   const places = useMemo(() => [...domain.places.values()].sort(compareByName), [domain]);
-  const { draft, opened, unit, rows, set, link, price, unlink, star } = useItemDraft(store, item);
+  const { draft, opened, unit, rows, brands, set, link, price, clearPrice, unlink, star } = useItemDraft(store, item);
 
   const [tab, setTab] = useState<"details" | "places" | "pantry">("details");
   const [error, setError] = useState<string | null>(null);
 
   const form = usePriceForm(unit);
   const [open, setOpen] = useState<string | null>(null);
+  /** True while the open editor is adding a price to its place, instead of updating one. */
+  const [adding, setAdding] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (adding) formRef.current?.querySelector<HTMLInputElement>('input[name="price-brand"]')?.focus();
+  }, [adding, open]);
   const [newPlaceId, setNewPlaceId] = useState("");
   const unlinked = places.filter((p) => !rows.some((r) => r.place.id === p.id));
   const chosenNew = unlinked.some((p) => p.id === newPlaceId) ? newPlaceId : (unlinked[0]?.id ?? "");
@@ -83,11 +90,18 @@ export function ItemSheet({ store, item, onClose, onSaved, onDeleted }: ItemShee
     setTab(next);
   }
 
-  function openEditor(id: string | null) {
+  /** Opens the editor on the price of `brand`, by default the one shown on the row. */
+  function openEditor(id: string | null, brand = rows.find((r) => r.place.id === id)?.price?.brand) {
     setOpen(id);
+    setAdding(false);
     setNewPlaceId("");
-    form.reset();
+    form.reset(brand);
     setError(null);
+  }
+
+  function addPrice(id: string) {
+    openEditor(id, "");
+    setAdding(true);
   }
 
   function changeUnit(next: Unit) {
@@ -99,9 +113,18 @@ export function ItemSheet({ store, item, onClose, onSaved, onDeleted }: ItemShee
 
   /** The price typed in the open editor, null when none, or why it cannot be used. */
   function typedPrice() {
-    const { preview, quantityUnit } = form;
-    if (preview.kind === "none") return null;
-    if (preview.kind === "ok") return { amountCents: preview.amountCents, quantity: preview.quantity, quantityUnit, observedOn: localDay() };
+    const { preview, quantityUnit, brand } = form;
+    if (preview.kind === "none") {
+      const known = rows.find((r) => r.place.id === open)?.prices ?? [];
+      // A brand exists only through its price: without one, what was typed would be lost.
+      const lost = brandKey(brand) !== "" && !known.some((p) => brandKey(p.brand) === brandKey(brand));
+      return lost ? "Scrivi il prezzo di questa marca." : null;
+    }
+    // Adding must not replace: a second price at a place needs a brand to tell it from the one without.
+    if (adding && brandKey(brand) === "" && rows.find((r) => r.place.id === open)?.prices.some((p) => !p.brand)) {
+      return "Scrivi la marca: c'è già un prezzo senza marca.";
+    }
+    if (preview.kind === "ok") return { brand, amountCents: preview.amountCents, quantity: preview.quantity, quantityUnit, observedOn: localDay() };
     return preview.kind === "error" ? preview.message : "Scrivi prezzo e quantità.";
   }
 
@@ -161,7 +184,7 @@ export function ItemSheet({ store, item, onClose, onSaved, onDeleted }: ItemShee
       >
         {/* A form cannot take the dialog role; display: contents keeps the sheet's flex layout. */}
         {/* noValidate: a half typed date gets the sheet's own message, not the browser's bubble. */}
-        <form class="item-sheet-form" noValidate onSubmit={handleSave}>
+        <form ref={formRef} class="item-sheet-form" noValidate onSubmit={handleSave}>
           <div class="sheet-handle-bar" aria-hidden="true">
             <div class="sheet-handle" />
           </div>
@@ -248,11 +271,19 @@ export function ItemSheet({ store, item, onClose, onSaved, onDeleted }: ItemShee
                 unit={unit}
                 threshold={thresholdCents ?? null}
                 form={form}
+                brands={brands}
                 open={open}
+                adding={adding}
+                onAddPrice={addPrice}
                 chosenNew={chosenNew}
                 onOpen={openEditor}
                 onChooseNew={setNewPlaceId}
                 onApply={applyEditor}
+                onClearPrice={(id, brand) => {
+                  const refused = clearPrice(id, brand);
+                  form.reset();
+                  setError(refused);
+                }}
                 onStar={(id) => setError(star(id))}
                 onUnlink={(id) => {
                   const refused = unlink(id);
@@ -357,7 +388,7 @@ export function ItemDetails({ draft, unit, doneOn, storedNotice, onEdit, onUnitC
           name="note"
           rows={1}
           maxLength={MAX_TEXT}
-          placeholder="Marca, formato, altri dettagli"
+          placeholder="Formato, altri dettagli"
           value={draft.note}
           onInput={(e) => onEdit("note", e.currentTarget.value)}
         />
@@ -402,6 +433,8 @@ interface PriceEditorProps {
   label: string;
   itemUnit: Unit;
   form: PriceFormState;
+  brands: readonly string[];
+  brandPlaceholder?: string;
   namePrefix: string;
   amountPlaceholder: string;
   hint?: string;
@@ -432,6 +465,7 @@ function PriceEditor(p: PriceEditorProps) {
       }}
     >
       {p.children}
+      <BrandField value={form.brand} brands={p.brands} placeholder={p.brandPlaceholder} namePrefix={p.namePrefix} onInput={form.setBrand} />
       <PriceFields
         itemUnit={p.itemUnit}
         amount={form.amount}
@@ -482,11 +516,15 @@ interface ItemPlacesProps {
   unit: Unit;
   threshold: number | null;
   form: PriceFormState;
+  brands: readonly string[];
   open: string | null;
+  adding: boolean;
+  onAddPrice(placeId: string): void;
   chosenNew: string;
-  onOpen(id: string | null): void;
+  onOpen(id: string | null, brand?: string): void;
   onChooseNew(placeId: string): void;
   onApply(placeId: string): void;
+  onClearPrice(placeId: string, brand: string): void;
   onStar(placeId: string): void;
   onUnlink(placeId: string): void;
 }
@@ -511,7 +549,7 @@ export function ItemPlaces(p: ItemPlacesProps) {
         <p class="sheet-prices-empty">Nessun luogo collegato. Il primo che aggiungi diventa il preferito.</p>
       ) : (
         <ul class="price-places-list">
-          {rows.map(({ place, price, starred }) => {
+          {rows.map(({ place, price, prices, starred }) => {
             const isOpen = open === place.id;
             const amount = price ? formatUnitPrice(price.cents, unit) : null;
             return (
@@ -545,18 +583,53 @@ export function ItemPlaces(p: ItemPlacesProps) {
                     <ChevronLeftIcon size={16} class="price-place-chevron" />
                   </button>
                 </div>
+                {prices.some((x) => x.brand) ? (
+                  <div class="brand-prices" role="group" aria-label={`Marche ${place.name}`}>
+                    {prices.map(({ brand = "", cents }) => (
+                      <div key={brand} class="brand-price">
+                        <button
+                          type="button"
+                          class="brand-price-main"
+                          aria-label={`Aggiorna ${brand || NO_BRAND}, ${formatUnitPrice(cents, unit)}`}
+                          onClick={() => p.onOpen(place.id, brand)}
+                        >
+                          <span class="brand-price-name">{brand || NO_BRAND}</span>
+                          <span>{formatUnitPrice(cents, unit)}</span>
+                        </button>
+                        {isOpen ? (
+                          <button
+                            type="button"
+                            class="brand-price-remove"
+                            aria-label={`Togli il prezzo ${brand || NO_BRAND}`}
+                            onClick={() => p.onClearPrice(place.id, brand)}
+                          >
+                            <CloseIcon size={16} />
+                          </button>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+                {!(isOpen && p.adding) && (isOpen ? price : price?.brand) ? (
+                  <button type="button" class="brand-add-btn" aria-label={`Aggiungi un prezzo ${place.name}`} onClick={() => p.onAddPrice(place.id)}>
+                    <PlusIcon size={16} />
+                    Aggiungi un prezzo
+                  </button>
+                ) : null}
                 {isOpen ? (
                   <PriceEditor
-                    label={`Prezzo ${place.name}`}
+                    label={`${p.adding ? "Nuovo prezzo" : "Prezzo"} ${place.name}`}
                     itemUnit={unit}
                     form={form}
+                    brands={p.brands}
+                    brandPlaceholder={p.adding && prices.some((x) => !x.brand) ? "Nome della marca" : undefined}
                     namePrefix="price"
                     amountPlaceholder="es. 4,45"
-                    applyLabel="Usa questo prezzo"
+                    applyLabel={p.adding ? "Aggiungi prezzo" : "Usa questo prezzo"}
                     onApply={() => p.onApply(place.id)}
-                    secondaryLabel="Scollega"
-                    secondaryDanger
-                    onSecondary={() => p.onUnlink(place.id)}
+                    secondaryLabel={p.adding ? "Annulla" : "Scollega"}
+                    secondaryDanger={!p.adding}
+                    onSecondary={() => (p.adding ? p.onOpen(null) : p.onUnlink(place.id))}
                   />
                 ) : null}
               </li>
@@ -573,6 +646,7 @@ export function ItemPlaces(p: ItemPlacesProps) {
             label="Collega un luogo"
             itemUnit={unit}
             form={form}
+            brands={p.brands}
             namePrefix="new"
             amountPlaceholder="Facoltativo"
             hint="Senza prezzo il luogo viene segnato come disponibile."

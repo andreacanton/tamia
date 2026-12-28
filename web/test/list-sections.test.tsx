@@ -100,6 +100,7 @@ describe("NeededSection", () => {
       {
         item: makeItem({ id: "i2", name: "Riso Arborio", note: undefined }),
         price: null,
+        prices: [],
         missingPrice: true,
       },
     ];
@@ -207,6 +208,11 @@ describe("what is left at home on the rows to buy", () => {
     expect(metas(NeededSection({ ...base, rows, watchlist: { rows: watched, onCheck: () => {} } }))).toEqual(["Ne resta 1 · Nota", "Ne restano 3", "Finito · Nota", "Nota", "Ne restano 2"]);
   });
 
+  test("stands next to the brand of the price shown", () => {
+    const priced = { ...counted("a", 1), price: { cents: 250, observedOn: "2026-03-01", brand: "Marca A" } };
+    expect(metas(NeededSection({ ...base, rows: [priced] }))).toEqual(["Ne resta 1 · Marca A · Nota"]);
+  });
+
   test("is not in Store mode", () => {
     const store = { storeMode: true, onPriceClick: () => {} };
     const shown = metas(NeededSection({ ...base, ...store, rows }), WatchlistSection({ ...base, ...store, rows: watched }));
@@ -221,11 +227,13 @@ describe("WatchlistSection", () => {
       {
         item: makeItem({ id: "w1", name: "Olio extra", state: "watchlist", unit: "l", threshold: 800 }),
         price: { cents: 690, observedOn: "2026-11-29" },
+        prices: [{ cents: 690, observedOn: "2026-11-29" }],
         missingPrice: false,
       },
       {
         item: makeItem({ id: "w2", name: "Caffè macinato", state: "watchlist", unit: "kg", threshold: 1200 }),
         price: null,
+        prices: [],
         missingPrice: true,
       },
     ];

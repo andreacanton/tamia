@@ -11,6 +11,7 @@ import { checkForUpdate, listenForOpenMemo, registerServiceWorker } from "./pwa.
 import { push } from "./push.ts";
 import { Home } from "./screens/home.tsx";
 import { Memo, MemoHeader } from "./screens/memo.tsx";
+import { Pantry, PantryHeader } from "./screens/pantry.tsx";
 import { Places, PlacesHeader, alphabeticalPlaces, normalizeRadii, type PlaceEditing } from "./screens/places.tsx";
 import { StoreMode } from "./screens/store-mode.tsx";
 import {
@@ -84,15 +85,16 @@ function App() {
   const hash = useHash();
   const onPlaces = hash === "#/luoghi";
   const onMemo = hash === "#/memo";
+  const onPantry = hash === "#/dispensa";
   /** Home or Store mode, the screens that the mode and its offers belong to. */
-  const onList = !onPlaces && !onMemo;
+  const onList = !onPlaces && !onMemo && !onPantry;
   const shell = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLElement>(null);
   // A screen opened from far down the list starts at its top.
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
     main.current?.scrollTo(0, 0);
-  }, [onPlaces, onMemo]);
+  }, [onPlaces, onMemo, onPantry]);
   usePullRefresh(shell, onList, () => {
     logo.startFromPull();
     void store.sync();
@@ -124,6 +126,8 @@ function App() {
         <PlacesHeader places={placesByName} onAdd={() => setPlaceEditing("new")} />
       ) : onMemo ? (
         <MemoHeader store={store} />
+      ) : onPantry ? (
+        <PantryHeader store={store} />
       ) : (
         <AppHeader
           mode={mode}
@@ -164,6 +168,8 @@ function App() {
           <Places store={store} editing={placeEditing} onEditing={setPlaceEditing} />
         ) : onMemo ? (
           <Memo store={store} />
+        ) : onPantry ? (
+          <Pantry store={store} />
         ) : mode === "home" ? <Home store={store} /> : <StoreMode key={mode.placeId} store={store} placeId={mode.placeId} />}
       </main>
     </div>

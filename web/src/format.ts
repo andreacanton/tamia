@@ -118,6 +118,12 @@ export function dueTag(dueOn: string, today: string): DueTag {
   return { text, tone: "later" };
 }
 
+/** What is left at home of a counted item. */
+export function stockLabel(stock: number): string {
+  if (stock === 0) return "Finito";
+  return stock === 1 ? "Ne resta 1" : `Ne restano ${stock}`;
+}
+
 /** "il 28 mar", with the Italian article of the day number: "l'8 mar", "l'11 mar", "il 1° mar". */
 export function onDay(isoDay: string, today: string): string {
   const day = Number(isoDay.slice(8));

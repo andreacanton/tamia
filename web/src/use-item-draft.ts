@@ -1,14 +1,19 @@
 import {
   DomainError,
   MAX_EVERY,
+  MAX_STOCK,
   addInterval,
   applyEvents,
+  isCalendarDay,
+  isStock,
   linkedPlaces,
   plan,
   priceKey,
   quantityUnitsFor,
   shortestInterval,
   suggestedPlace,
+  tracksCount,
+  tracksExpiry,
   type DomainEvent,
   type DomainState,
   type Intent,
@@ -20,6 +25,7 @@ import {
   type RepeatFrom,
   type RepeatUnit,
   type SheetFields,
+  type Track,
   type Unit,
 } from "@tamia/domain";
 import { useMemo, useState } from "preact/hooks";
@@ -36,13 +42,15 @@ export interface ItemDraft {
   note: string;
   /** Saved only while the state is "reminder". */
   schedule: ScheduleDraft;
+  /** Saved only while the state is not "reminder". */
+  pantry: PantryDraft;
   /** One entry per place touched, in the order they were first touched. */
   places: readonly PlaceChange[];
   /** The place given the star by hand; undefined when the preferred place just follows the other changes. */
   preferredPlaceId?: string;
 }
 
-export type DraftField = "name" | "quantity" | "unit" | "state" | "threshold" | "note" | "schedule";
+export type DraftField = "name" | "quantity" | "unit" | "state" | "threshold" | "note" | "schedule" | "pantry";
 type SaveIntent = Extract<Intent, { type: "saveItem" }>;
 
 export const openDraft = (item: Item): ItemDraft => ({
@@ -53,6 +61,7 @@ export const openDraft = (item: Item): ItemDraft => ({
   threshold: centsToInput(item.threshold),
   note: item.note,
   schedule: openSchedule(item),
+  pantry: openPantry(item),
   places: [],
 });
 
@@ -62,8 +71,9 @@ type ScheduleFields = Pick<SheetFields, "dueOn" | "repeat" | "noticeDays">;
 const sheetSchedule = ({ state, dueOn, repeat, noticeDays }: Item): ScheduleFields =>
   state === "reminder" ? { dueOn, repeat, noticeDays } : { dueOn: null, repeat: null, noticeDays: 0 };
 
-/** The pantry fields, which the sheet does not edit: they go back as opened, so Save writes none. */
-const sheetPantry = ({ track, expiresOn, expiryNoticeDays, stock, stockMin }: Item) => ({ track, expiresOn, expiryNoticeDays, stock, stockMin });
+type PantryFields = Pick<SheetFields, "track" | "expiresOn" | "expiryNoticeDays" | "stock" | "stockMin">;
+
+const sheetPantry = ({ track, expiresOn, expiryNoticeDays, stock, stockMin }: Item): PantryFields => ({ track, expiresOn, expiryNoticeDays, stock, stockMin });
 
 const sheetFields = (item: Item): SheetFields => {
   const { name, quantity, unit, state, threshold, note } = item;
@@ -132,13 +142,15 @@ export function changeSchedule(
 }
 
 const NOTICE_CHOICES = [0, 1, 2, 3, 7, 14, 30];
+/** The usual notices and `others`, so that a stored or chosen value outside them is never lost. */
+export const withUsualNotices = (...others: number[]): number[] => [...new Set([...NOTICE_CHOICES, ...others])].sort((a, b) => a - b);
 
 /**
  * The notices offered: the usual ones, plus the stored one and the chosen one so they are never lost.
  * A repeating memo only gets those shorter than its repetition.
  */
 export function noticeChoices({ kind, every, unit, from, noticeDays }: ScheduleDraft, stored: number): number[] {
-  const all = [...new Set([...NOTICE_CHOICES, stored, noticeDays])].sort((a, b) => a - b);
+  const all = withUsualNotices(stored, noticeDays);
   const n = kind === "repeat" ? parseEvery(every) : undefined;
   return n === undefined ? all : all.filter((days) => days < shortestInterval({ every: n, unit, from }));
 }
@@ -164,6 +176,84 @@ export function scheduleFields(schedule: ScheduleDraft, stored: number): Schedul
   if (kind === "repeat" && every === undefined) return `Scrivi ogni quanto si ripete: un numero intero da 1 a ${MAX_EVERY}.`;
   if (dueOn === "") return kind === "once" ? "Scrivi il giorno del memo." : "Scrivi la data della prossima volta.";
   return { dueOn, repeat: kind === "repeat" ? { every: every!, unit, from } : null, noticeDays: effectiveNotice(schedule, stored) };
+}
+
+/** The pantry of an item as the sheet edits it. What a choice does not use is kept, to come back with it. */
+export interface PantryDraft {
+  /** Null until something is chosen. */
+  track: Track | null;
+  /** Value of the date input, "" when empty. */
+  expiresOn: string;
+  /** True while the date input holds part of a date, which its value does not show. */
+  halfDate: boolean;
+  noticeDays: number;
+  /** Pieces at home, as typed. */
+  stock: string;
+  /** As typed, "" for none. */
+  stockMin: string;
+}
+
+export const openPantry = (item: Item): PantryDraft => ({
+  track: item.track,
+  expiresOn: item.expiresOn ?? "",
+  halfDate: false,
+  noticeDays: item.expiryNoticeDays,
+  stock: String(item.stock ?? ""),
+  stockMin: String(item.stockMin ?? ""),
+});
+
+/** Switches what to follow, proposing one piece at home when counting is turned on with no number. */
+export function chooseTrack(pantry: PantryDraft, track: Track): PantryDraft {
+  const stock = tracksCount(track) && !tracksCount(pantry.track) && pantry.stock === "" ? "1" : pantry.stock;
+  // A date input that comes back comes back empty of what was half typed.
+  return { ...pantry, track, stock, halfDate: tracksExpiry(pantry.track) && pantry.halfDate };
+}
+
+/** "3" -> 3; anything but a whole number of pieces -> undefined. */
+export function parseStock(text: string): number | undefined {
+  const t = text.trim();
+  return /^\d+$/.test(t) && isStock(Number(t)) ? Number(t) : undefined;
+}
+
+/** One piece more or less, from 1 when there is no number; undefined when there is no such step. */
+export function stepStock(text: string, delta: 1 | -1): string | undefined {
+  const n = text.trim() === "" ? 0 : parseStock(text);
+  return n !== undefined && isStock(n + delta) ? String(n + delta) : undefined;
+}
+
+/** True when both follow and count with no piece left: there is nothing to expire. */
+export const nothingToExpire = ({ track, stock }: PantryDraft): boolean => tracksCount(track) && parseStock(stock) === 0;
+
+const samePantry = (a: PantryDraft, b: PantryDraft): boolean =>
+  (Object.keys(a) as (keyof PantryDraft)[]).every((key) => a[key] === b[key]);
+
+/** The fields an edited pantry saves, or why it cannot be saved. What the choice does not use stays as stored. */
+export function pantryFields(pantry: PantryDraft, opened: Item): PantryFields | string {
+  const stored = sheetPantry(opened);
+  // Untouched goes back as opened, so that a change made meanwhile elsewhere is not written over.
+  if (samePantry(pantry, openPantry(opened))) return stored;
+  const fields: PantryFields = { ...stored, track: pantry.track };
+  if (tracksCount(pantry.track)) {
+    const stock = parseStock(pantry.stock);
+    if (pantry.stock.trim() === "") return "Scrivi quanti pezzi ci sono in casa.";
+    if (stock === undefined) return `I pezzi in casa devono essere un numero intero da 0 a ${MAX_STOCK}.`;
+    const min = pantry.stockMin.trim() === "" ? null : parseStock(pantry.stockMin);
+    if (min === undefined) return `La soglia dei pezzi deve essere un numero intero da 0 a ${MAX_STOCK}, o vuota.`;
+    Object.assign(fields, { stock, stockMin: min });
+  }
+  if (tracksExpiry(pantry.track)) {
+    fields.expiryNoticeDays = pantry.noticeDays;
+    if (nothingToExpire(pantry)) fields.expiresOn = null;
+    else {
+      if (pantry.halfDate) return "La data di scadenza è incompleta: riscrivila o lasciala vuota.";
+      const day = pantry.expiresOn || null;
+      if (day !== null && day !== opened.expiresOn && !(isCalendarDay(day) && day >= "2000-01-01" && day <= "2100-12-31")) {
+        return "La data di scadenza deve essere tra il 2000 e il 2100.";
+      }
+      fields.expiresOn = day;
+    }
+  }
+  return fields;
 }
 
 /** The unit the item will have after Save: the one chosen here, else the current one (another phone may have changed it). */
@@ -236,19 +326,23 @@ export function losesPrices(domain: DomainState, opened: Item, draft: ItemDraft)
   return [...domain.places.keys()].some((id) => domain.prices.has(priceKey(opened.id, id)) && !replaced.has(id));
 }
 
-export type SaveDraftResult = { ok: true; events: DomainEvent[] } | { ok: false; error: string };
+/** `tab` is the one of the sheet that holds what was refused. */
+export type SaveDraftResult = { ok: true; events: DomainEvent[] } | { ok: false; error: string; tab: "details" | "pantry" };
 
 /** Saves the whole draft with one `saveItem` intent. No change dispatches no event. */
 export function saveDraft(store: Store, opened: Item, draft: ItemDraft): SaveDraftResult {
   const threshold = draft.threshold === centsToInput(opened.threshold) ? opened.threshold : inputToCents(draft.threshold);
-  if (threshold === undefined) return { ok: false, error: "La soglia deve essere un importo, ad esempio 9,00." };
+  if (threshold === undefined) return { ok: false, error: "La soglia deve essere un importo, ad esempio 9,00.", tab: "details" };
   // An untouched schedule goes back as opened, so that one changed meanwhile elsewhere is not written over.
   let schedule = sheetSchedule(opened);
   if (draft.state === "reminder" && !sameSchedule(draft.schedule, openSchedule(opened))) {
     const edited = scheduleFields(draft.schedule, schedule.noticeDays);
-    if (typeof edited === "string") return { ok: false, error: edited };
+    if (typeof edited === "string") return { ok: false, error: edited, tab: "details" };
     schedule = edited;
   }
+  // A memo has no pantry: what was typed there before choosing it is dropped.
+  const pantry = draft.state === "reminder" ? sheetPantry(opened) : pantryFields(draft.pantry, opened);
+  if (typeof pantry === "string") return { ok: false, error: pantry, tab: "pantry" };
   const fields: SheetFields = {
     name: draft.name,
     quantity: draft.quantity === "" ? null : draft.quantity,
@@ -257,12 +351,12 @@ export function saveDraft(store: Store, opened: Item, draft: ItemDraft): SaveDra
     threshold,
     note: draft.note,
     ...schedule,
-    ...sheetPantry(opened),
+    ...pantry,
   };
   try {
     return { ok: true, events: store.dispatch(intentFor(store.getState().domain, opened, draft, fields)) };
   } catch (err) {
-    return { ok: false, error: err instanceof DomainError ? err.message : "Salvataggio non riuscito." };
+    return { ok: false, error: err instanceof DomainError ? err.message : "Salvataggio non riuscito.", tab: "details" };
   }
 }
 

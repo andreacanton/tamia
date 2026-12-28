@@ -14,6 +14,7 @@ import type { ComponentChildren } from "preact";
 import { useMemo, useState } from "preact/hooks";
 import { DeleteButton } from "../components/delete-button.tsx";
 import { ChevronLeftIcon, CloseIcon, PlusIcon, StarIcon } from "../components/icons.tsx";
+import { PantryFields } from "../components/pantry-fields.tsx";
 import { PriceFields, PriceFormError, usePriceForm, type PriceFormState } from "../components/price-form.tsx";
 import { ScheduleFields } from "../components/schedule-fields.tsx";
 import { formatAgo, formatDay, formatUnitPrice, inputToCents, localDay, stepQuantity, unitLabel } from "../format.ts";
@@ -55,13 +56,13 @@ interface ItemSheetProps {
 /** The open price editor: a linked place, or NEW_PLACE for "Collega un luogo". */
 const NEW_PLACE = "+new";
 
-/** Item sheet: state and quantity on top, then the details and the places. Everything is a draft until "Salva". */
+/** Item sheet: state and quantity on top, then the details, the places and the pantry (not for a memo). Everything is a draft until "Salva". */
 export function ItemSheet({ store, item, onClose, onSaved, onDeleted }: ItemSheetProps) {
   const { domain } = useStore(store);
   const places = useMemo(() => [...domain.places.values()].sort(compareByName), [domain]);
   const { draft, opened, unit, rows, set, link, price, unlink, star } = useItemDraft(store, item);
 
-  const [tab, setTab] = useState<"details" | "places">("details");
+  const [tab, setTab] = useState<"details" | "places" | "pantry">("details");
   const [error, setError] = useState<string | null>(null);
 
   const form = usePriceForm(unit);
@@ -73,6 +74,13 @@ export function ItemSheet({ store, item, onClose, onSaved, onDeleted }: ItemShee
   function edit<F extends DraftField>(field: F, value: ItemDraft[F]) {
     set(field, value);
     setError(null);
+    if (field === "state" && value === "reminder" && tab === "pantry") setTab("details");
+  }
+
+  function openTab(next: typeof tab) {
+    // The date input is mounted anew, without what was half typed in it.
+    if (next === "pantry" && tab !== "pantry" && draft.pantry.halfDate) set("pantry", { ...draft.pantry, halfDate: false });
+    setTab(next);
   }
 
   function openEditor(id: string | null) {
@@ -123,8 +131,7 @@ export function ItemSheet({ store, item, onClose, onSaved, onDeleted }: ItemShee
     if (losesPrices(domain, opened, next) && !window.confirm("I prezzi salvati per questo articolo verranno rimossi")) return;
     const res = saveDraft(store, opened, next);
     if (!res.ok) {
-      // Everything a save can refuse is in the details.
-      setTab("details");
+      openTab(res.tab);
       setError(res.error);
       return;
     }
@@ -193,7 +200,7 @@ export function ItemSheet({ store, item, onClose, onSaved, onDeleted }: ItemShee
                 role="tab"
                 aria-selected={tab === "details"}
                 class={`sheet-tab${tab === "details" ? " is-active" : ""}`}
-                onClick={() => setTab("details")}
+                onClick={() => openTab("details")}
               >
                 Dettagli
               </button>
@@ -202,11 +209,22 @@ export function ItemSheet({ store, item, onClose, onSaved, onDeleted }: ItemShee
                 role="tab"
                 aria-selected={tab === "places"}
                 class={`sheet-tab${tab === "places" ? " is-active" : ""}`}
-                onClick={() => setTab("places")}
+                onClick={() => openTab("places")}
               >
                 <span>Luoghi</span>
                 <span class="sheet-tab-badge">{rows.length}</span>
               </button>
+              {draft.state !== "reminder" ? (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === "pantry"}
+                  class={`sheet-tab${tab === "pantry" ? " is-active" : ""}`}
+                  onClick={() => openTab("pantry")}
+                >
+                  Dispensa
+                </button>
+              ) : null}
             </div>
           </div>
 
@@ -220,6 +238,8 @@ export function ItemSheet({ store, item, onClose, onSaved, onDeleted }: ItemShee
                 onEdit={edit}
                 onUnitChange={changeUnit}
               />
+            ) : tab === "pantry" ? (
+              <PantryFields pantry={draft.pantry} storedNotice={opened.expiryNoticeDays} onChange={(next) => edit("pantry", next)} />
             ) : (
               <ItemPlaces
                 rows={rows}

@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
-import type { ElsewhereRow, Item, Place, PriceValue } from "@tamia/domain";
+import { tracksCount, type ElsewhereRow, type Item, type Place, type PriceValue } from "@tamia/domain";
 import type { ButtonHTMLAttributes, ComponentChildren, LiHTMLAttributes } from "preact";
-import { brandsLabel, dueTag, formatMax, formatUnitPrice, memoAge, quantityLabel, repeatLabel } from "../format.ts";
+import { brandsLabel, dueTag, formatMax, formatUnitPrice, memoAge, quantityLabel, repeatLabel, stockLabel } from "../format.ts";
 import type { UndoToast } from "../use-undo-toast.ts";
 import { ArchiveIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, GripIcon, RepeatIcon } from "./icons.tsx";
 import { Toast } from "./toast.tsx";
@@ -62,6 +62,9 @@ function DragHandle({ name, props }: { name: string; props: ButtonHTMLAttributes
     </button>
   );
 }
+
+/** What is left at home of a counted item, on the rows to buy of Home. */
+const leftAtHome = (item: Item): string | null => (tracksCount(item.track) ? stockLabel(item.stock ?? 0) : null);
 
 /** Missing price in Store mode: the dashed ochre "+ prezzo" button. */
 function MissingPriceButton({ item, onClick }: { item: Item; onClick(item: Item): void }) {
@@ -146,7 +149,7 @@ export function NeededSection<T extends NeededListRow, W extends WatchlistListRo
             const rp = dragRowProps?.(i);
             const qty = quantityLabel(row.item.quantity);
             const storePrice = storeMode && onPriceClick !== undefined;
-            const meta = [storePrice ? qty : null, rowBrands(row), row.item.note].filter(Boolean).join(" · ");
+            const meta = [storeMode ? null : leftAtHome(row.item), storePrice ? qty : null, rowBrands(row), row.item.note].filter(Boolean).join(" · ");
             const showPlace = !storePrice && row.place;
             return (
               <li
@@ -231,7 +234,7 @@ function watchlistItems<T extends WatchlistListRow>(
     const max = row.item.threshold === null ? null : formatMax(row.item.threshold);
     const storePrice = storeMode && onPriceClick !== undefined;
     const showPlace = !storePrice && row.place;
-    const meta = [storePrice ? max : null, rowBrands(row)].filter(Boolean).join(" · ");
+    const meta = [storeMode ? null : leftAtHome(row.item), storePrice ? max : null, rowBrands(row)].filter(Boolean).join(" · ");
     return (
       <li
         key={row.item.id}

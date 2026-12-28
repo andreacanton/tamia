@@ -190,6 +190,31 @@ describe("NeededSection", () => {
   });
 });
 
+describe("what is left at home on the rows to buy", () => {
+  const counted = (id: string, stock: number | null, extra: Partial<Item> = {}) => ({
+    item: makeItem({ id, name: id, note: "Nota", track: "count", stock, ...extra }),
+    place: null,
+    price: null,
+  });
+  const rows = [counted("a", 1), counted("b", 3, { note: "", quantity: "2" }), counted("c", null), counted("d", 4, { track: "expiry" })];
+  const watched = [counted("w", 2, { state: "watchlist" })];
+  const base = { emptyMessage: "-", onCheck: () => {}, onOpen: () => {} };
+  const metas = (...trees: unknown[]) =>
+    collectNodes(trees)
+      .filter((n) => n.type === "li")
+      .map((li) => textContent(collectNodes(li).find((n) => n.props.class === "item-meta")));
+
+  test("is on the meta line of counted items on Home, apart from the quantity to buy", () => {
+    expect(metas(NeededSection({ ...base, rows, watchlist: { rows: watched, onCheck: () => {} } }))).toEqual(["Ne resta 1 · Nota", "Ne restano 3", "Finito · Nota", "Nota", "Ne restano 2"]);
+  });
+
+  test("is not in Store mode", () => {
+    const store = { storeMode: true, onPriceClick: () => {} };
+    const shown = metas(NeededSection({ ...base, ...store, rows }), WatchlistSection({ ...base, ...store, rows: watched }));
+    expect(shown.join()).not.toMatch(/Ne rest|Finito/);
+  });
+});
+
 describe("WatchlistSection", () => {
   test("renders watchlist cards with the threshold as reference only", () => {
     let checkedId = "";

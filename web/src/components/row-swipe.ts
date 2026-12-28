@@ -52,7 +52,7 @@ function settle(row: HTMLElement, dx: number): void {
 
 /**
  * Swiping the rows of a list: right to check, left to archive. The handlers go on an ancestor of the rows, which
- * are the elements with `data-item-id`. The row follows the finger through the `--swipe` property, set here and not
+ * are the elements with `data-item-id`, except the pantry ones. The row follows the finger through the `--swipe` property, set here and not
  * by a render. Vertical moves are left to the page scroll (`touch-action: pan-y`) and the handle to `useRowDrag`.
  */
 export function useRowSwipe(onAction: (itemId: string, action: SwipeAction) => void) {
@@ -79,7 +79,8 @@ export function useRowSwipe(onAction: (itemId: string, action: SwipeAction) => v
       swiped.current = false;
       if (e.button !== 0 || !e.isPrimary || !(e.target instanceof Element) || e.target.closest(".drag-handle")) return;
       const row = e.target.closest<HTMLElement>("[data-item-id]");
-      if (!row || row.classList.contains("is-swiping")) return;
+      // Pantry rows are on Home too, and nothing is consumed by a gesture.
+      if (!row || row.classList.contains("pantry-card") || row.classList.contains("is-swiping")) return;
       session.current = {
         pointerId: e.pointerId,
         row,

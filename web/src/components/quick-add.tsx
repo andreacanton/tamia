@@ -202,9 +202,11 @@ interface QuickAddProps {
   onOpen?(itemId: string): void;
   /** On the Memo screen, where what is typed is a memo by default. */
   memoScreen?: boolean;
+  /** Out of sight while another bar takes its place; what was typed stays. */
+  hidden?: boolean;
 }
 
-export function QuickAdd({ store, domain, offer, onOpen, memoScreen = false }: QuickAddProps) {
+export function QuickAdd({ store, domain, offer, onOpen, memoScreen = false, hidden = false }: QuickAddProps) {
   const [text, setText] = useState("");
   const [showAll, setShowAll] = useState(false);
   const [popoverOpen, setPopoverOpen] = useState(false);
@@ -225,6 +227,10 @@ export function QuickAdd({ store, domain, offer, onOpen, memoScreen = false }: Q
     document.addEventListener("pointerdown", onPointerDown);
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, []);
+
+  useEffect(() => {
+    if (hidden) setPopoverOpen(false);
+  }, [hidden]);
 
   function clear() {
     setText("");
@@ -262,7 +268,7 @@ export function QuickAdd({ store, domain, offer, onOpen, memoScreen = false }: Q
   }
 
   return (
-    <div class="quick-add-wrapper" ref={wrapperRef}>
+    <div class="quick-add-wrapper" ref={wrapperRef} hidden={hidden}>
       {popoverOpen ? (
         <QuickAddPopover
           text={text}

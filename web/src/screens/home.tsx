@@ -1,5 +1,5 @@
 /** @jsxImportSource preact */
-import { homeView } from "@tamia/domain";
+import { homeView, pantryView } from "@tamia/domain";
 import { useMemo, useState } from "preact/hooks";
 import {
   FloatingUndoToast,
@@ -9,8 +9,11 @@ import {
   UpcomingMemos,
 } from "../components/list-sections.tsx";
 import { useListMotion } from "../components/list-motion.ts";
+import { ConsumeBar, HomePantrySection } from "../components/pantry-list.tsx";
 import { QuickAdd } from "../components/quick-add.tsx";
 import { useRowSwipe } from "../components/row-swipe.ts";
+import { pantryActions } from "../pantry-actions.ts";
+import { selectedPieces, usePantrySelection } from "../pantry-selection.ts";
 import { useStore, type Store } from "../store/index.ts";
 import { useHomeDrag, useListActions } from "../use-list-actions.ts";
 import { useToday } from "../use-today.ts";
@@ -20,10 +23,13 @@ export function Home({ store }: { store: Store }) {
   const { domain, loading } = useStore(store);
   const today = useToday();
   const view = useMemo(() => homeView(domain, today), [domain, today]);
+  const pantry = useMemo(() => pantryView(domain, today), [domain, today]);
+  const { selection, toggle, setPieces, clear } = usePantrySelection(pantry.toConsume);
+  const pieces = selectedPieces(selection);
 
   const [sheetItemId, setSheetItemId] = useState<string | null>(null);
   const ids = (rows: { item: { id: string } }[]) => rows.map((r) => r.item.id).join();
-  const motion = useListMotion([view.needed, view.watchlist, view.reminders, view.upcoming].map(ids).join("|"));
+  const motion = useListMotion([view.needed, view.watchlist, view.reminders, view.upcoming, pantry.toConsume].map(ids).join("|"));
   const { error, toast, offer, undo, run, check, onSwipe } = useListActions(store, motion.markChecked);
 
   // One drag per kind of row.
@@ -31,12 +37,13 @@ export function Home({ store }: { store: Store }) {
   const watchlistDrag = useHomeDrag(store, view.watchlist, run);
   const reminderDrag = useHomeDrag(store, view.reminders, run);
   const swipe = useRowSwipe(onSwipe);
+  const { consume, rebuy } = pantryActions(store, run, offer);
 
   const sheetItem = sheetItemId ? domain.items.get(sheetItemId) : undefined;
 
   return (
     <>
-      <QuickAdd store={store} domain={domain} offer={offer} onOpen={setSheetItemId} />
+      <QuickAdd store={store} domain={domain} offer={offer} onOpen={setSheetItemId} hidden={pieces > 0} />
       {error ? (
         <p role="alert" class="error">
           {error}
@@ -67,6 +74,16 @@ export function Home({ store }: { store: Store }) {
             </RemindersSection>
           ) : null}
 
+          <HomePantrySection
+            view={pantry}
+            today={today}
+            selection={selection}
+            onToggle={toggle}
+            onPieces={setPieces}
+            onOpen={setSheetItemId}
+            onRebuy={(id) => rebuy([id])}
+          />
+
           <NeededSection
             rows={view.needed}
             emptyMessage="Tutto preso! Usa la barra in basso per aggiungere articoli."
@@ -84,6 +101,8 @@ export function Home({ store }: { store: Store }) {
           <div class="row-ghosts" ref={motion.layerRef} aria-hidden="true" />
         </div>
       )}
+
+      <ConsumeBar pieces={pieces} onConsume={() => consume(selection, clear)} onClear={clear} />
 
       {sheetItem ? (
         <ItemSheet

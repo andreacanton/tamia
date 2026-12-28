@@ -1,5 +1,6 @@
 /** @jsxImportSource preact */
 import { tracksExpiry, type PantryRow, type PantryView } from "@tamia/domain";
+import type { ComponentChildren } from "preact";
 import { dueTag, stockLabel } from "../format.ts";
 import { canConsume, type PantrySelection } from "../pantry-selection.ts";
 import { CloseIcon } from "./icons.tsx";
@@ -28,9 +29,10 @@ function PantryItem({ row, today, selection, onToggle, onPieces, onOpen, onRebuy
   const stepper = selected && stock !== null && stock > 1;
   const inList = item.state === "needed";
   return (
+    // Its own motion key: on Home the same item can also have a row to buy.
     <li
       data-item-id={item.id}
-      data-motion={`item:${item.id}`}
+      data-motion={`pantry:${item.id}`}
       class={["item-card pantry-card", item.track === "count" ? "pantry-card--count" : "", selected ? "is-selected" : ""].filter(Boolean).join(" ")}
     >
       <input
@@ -86,18 +88,44 @@ function PantryItem({ row, today, selection, onToggle, onPieces, onOpen, onRebuy
   );
 }
 
-/** One titled group of pantry rows; nothing when it has none. */
-export function PantrySection({ title, titleId, rows, ...controls }: PantryRowControls & { title: string; titleId: string; rows: PantryRow[] }) {
-  if (rows.length === 0) return null;
+/** One titled group of pantry rows; nothing when it has none, unless it has a link on its title row. */
+export function PantrySection({
+  title,
+  titleId,
+  rows,
+  action,
+  ...controls
+}: PantryRowControls & { title: string; titleId: string; rows: PantryRow[]; action?: ComponentChildren }) {
+  if (rows.length === 0 && !action) return null;
   return (
     <section aria-labelledby={titleId} class="list-section">
-      <SectionHeader titleId={titleId} title={title} count={rows.length} accent="pantry" />
-      <ul class="cards-list">
-        {rows.map((row) => (
-          <PantryItem key={row.item.id} row={row} {...controls} />
-        ))}
-      </ul>
+      <SectionHeader titleId={titleId} title={title} count={rows.length || null} accent="pantry" action={action} />
+      {rows.length === 0 ? null : (
+        <ul class="cards-list">
+          {rows.map((row) => (
+            <PantryItem key={row.item.id} row={row} {...controls} />
+          ))}
+        </ul>
+      )}
     </section>
+  );
+}
+
+/** "Da consumare" on Home: only what to consume, there as long as something is tracked. */
+export function HomePantrySection({ view, ...controls }: PantryRowControls & { view: PantryView }) {
+  if (view.tracked === 0) return null;
+  return (
+    <PantrySection
+      title="Da consumare"
+      titleId="section-consume"
+      rows={view.toConsume}
+      action={
+        <a href="#/dispensa" class="section-link" aria-label="Apri la dispensa">
+          Dispensa
+        </a>
+      }
+      {...controls}
+    />
   );
 }
 

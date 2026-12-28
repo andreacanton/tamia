@@ -312,6 +312,7 @@ describe("RemindersSection", () => {
     const homeTree = RemindersSection({
       title: "Da ricordare",
       rows,
+      today: "2026-12-28",
       onCheck: () => {},
       onOpen: () => {},
       dragRowProps: () => ({}),
@@ -326,6 +327,7 @@ describe("RemindersSection", () => {
     const storeTree = RemindersSection({
       title: "Memo",
       rows: [{ item: rows[0]!.item, place: null, price: null }],
+      today: "2026-12-28",
       onCheck: () => {},
       onOpen: () => {},
     });

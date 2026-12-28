@@ -1,6 +1,6 @@
 /** @jsxImportSource preact */
 import { MAX_EVERY, REPEAT_UNITS, type RepeatFrom, type RepeatUnit } from "@tamia/domain";
-import { formatAgo, formatDay, localDay } from "../format.ts";
+import { formatAgo, formatDay, localDay, REPEAT_UNIT_NAMES } from "../format.ts";
 import {
   changeSchedule,
   chooseKind,
@@ -25,14 +25,6 @@ const FROM_CHOICES: [RepeatFrom, string][] = [
 const FROM_HELP: Record<RepeatFrom, string> = {
   done: "La prossima volta si conta da quando lo spunti.",
   due: "La prossima volta segue il calendario, anche se lo spunti in ritardo.",
-};
-
-/** Singular and plural. */
-const UNIT_NAMES: Record<RepeatUnit, [string, string]> = {
-  day: ["giorno", "giorni"],
-  week: ["settimana", "settimane"],
-  month: ["mese", "mesi"],
-  year: ["anno", "anni"],
 };
 
 const NOTICE_NAMES: Record<number, string> = {
@@ -129,7 +121,7 @@ export function ScheduleFields({ schedule, storedNotice, doneOn, onChange, today
               <select name="every-unit" aria-label="Unità di tempo" value={unit} onChange={(e) => change({ unit: e.currentTarget.value as RepeatUnit })}>
                 {REPEAT_UNITS.map((u) => (
                   <option key={u} value={u}>
-                    {UNIT_NAMES[u][one ? 0 : 1]}
+                    {REPEAT_UNIT_NAMES[u][one ? 0 : 1]}
                   </option>
                 ))}
               </select>

@@ -840,6 +840,88 @@ h2.section-title {
   border-color: var(--memo-border);
 }
 
+/* The due tag of a dated memo, and the mark of a repeating one. */
+.due-tag {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.due-tag--late {
+  background: var(--gold);
+  color: var(--on-gold);
+}
+.due-tag--today {
+  background: var(--navy);
+  color: var(--on-navy);
+}
+.due-tag--later {
+  background: var(--ice-bg);
+  color: var(--ice-text);
+}
+.repeat-mark {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-secondary);
+}
+/* The text wraps beside the mark, never below it. */
+.repeat-mark + .item-meta {
+  flex: 1;
+  min-width: 0;
+}
+/* Without a drag handle after it, the tag keeps the same air from the edge as the text on the other side. */
+.due-tag:last-child {
+  margin-right: 8px;
+}
+
+/* Home: the link on the title row of the memos, and the one row for the upcoming ones. */
+.section-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 4px 0 12px;
+  color: var(--accent-text);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.upcoming-row {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 0 10px 0 14px;
+  border-radius: 14px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-decoration: none;
+  white-space: pre;
+}
+.upcoming-row:hover {
+  background: var(--line);
+}
+.list-section > .section-header + .upcoming-row {
+  margin-top: 0;
+}
+.upcoming-count,
+.upcoming-day {
+  flex: none;
+}
+.upcoming-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.upcoming-chevron {
+  flex: none;
+  margin-left: auto;
+}
+
 /* A 26 px box with a hit area 52 px wide, which ends where the name starts. */
 .item-check {
   appearance: none;

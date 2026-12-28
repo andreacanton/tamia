@@ -14,8 +14,8 @@ import { QuickAdd } from "../components/quick-add.tsx";
 import { QuickPriceSheet } from "../components/quick-price-sheet.tsx";
 import { useRowDrag } from "../components/row-drag.ts";
 import { useRowSwipe } from "../components/row-swipe.ts";
-import { localDay } from "../format.ts";
 import { useStore, type Store } from "../store/index.ts";
+import { useToday } from "../use-today.ts";
 import { useUndoToast } from "../use-undo-toast.ts";
 import { ItemSheet } from "./item-sheet.tsx";
 
@@ -25,7 +25,7 @@ const message = (err: unknown) => (err instanceof DomainError ? err.message : "O
 export function StoreMode({ store, placeId }: { store: Store; placeId: string }) {
   const { domain, log } = useStore(store);
   const place = domain.places.get(placeId);
-  const today = localDay();
+  const today = useToday();
   const view = useMemo(() => storeView(domain, placeId, today), [domain, placeId, today]);
   // Read at render: the visit is over for good once its last check is 2 h old, and any change renders again.
   const cart = useMemo(() => cartView(domain, log, placeId, Date.now()), [domain, log, placeId]);
@@ -116,6 +116,7 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
     <RemindersSection
       title="Memo"
       rows={memos}
+      today={today}
       onCheck={(r) => checkHere(r.item)}
       onOpen={openItem}
     />

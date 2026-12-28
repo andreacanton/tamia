@@ -733,6 +733,75 @@ h2.section-title {
   white-space: nowrap;
 }
 
+/* The switch of the daily notification, at the bottom of the Memo screen. */
+.push-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  margin-top: 22px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+.push-row-text {
+  flex: 1;
+  min-width: 0;
+}
+.push-row-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+}
+.push-row-sub,
+.push-row-note {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.push-row-note {
+  flex-basis: 100%;
+  margin-top: 8px;
+}
+.push-row-note:empty {
+  margin: 0;
+}
+button.push-switch {
+  position: relative;
+  flex: none;
+  width: 52px;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 9999px;
+  background: var(--muted-subtle);
+  transition: background-color 0.15s ease;
+}
+/* 32 px drawn, 44 px to hit. */
+button.push-switch::before {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+/* The brighter blue of the theme: in dark, on must stand out more than off. */
+button.push-switch[aria-checked="true"] {
+  background: var(--accent-text);
+}
+.push-switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+  background: var(--card);
+  transition: transform 0.15s ease;
+}
+button.push-switch[aria-checked="true"] .push-switch-knob {
+  transform: translateX(20px);
+}
+
 .empty-card {
   padding: 20px 16px;
   border-radius: 14px;

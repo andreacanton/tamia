@@ -7,6 +7,8 @@ import { eventRoutes } from "./events-routes.ts";
 import { createHub, type Hub } from "./hub.ts";
 import { upsertUser, type User } from "./db/users.ts";
 import { identityFrom } from "./identity.ts";
+import { pushRoutes, type PushOptions } from "./push-routes.ts";
+import { DEFAULT_TIME_ZONE } from "./config.ts";
 
 export interface Env {
   Variables: { user: User };
@@ -20,6 +22,7 @@ export interface AppOptions {
   staticRoot?: string;
   /** Wakes the open event streams when events are stored; tests pass their own to stay isolated. */
   hub?: Hub;
+  push?: PushOptions;
 }
 
 // Hashed files under /assets never change; everything else (index.html, manifest)
@@ -33,7 +36,7 @@ const staticHeaders = (_path: string, c: Context) => {
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const isApiPath = (path: string) => path === "/api" || path.startsWith("/api/");
 
-export function createApp({ db, devUser, staticRoot, hub = createHub() }: AppOptions) {
+export function createApp({ db, devUser, staticRoot, hub = createHub(), push = { timeZone: DEFAULT_TIME_ZONE } }: AppOptions) {
   const app = new Hono<Env>();
   // Users are never deleted, so the DB is only touched for a new login or a changed name.
   const users = new Map<string, User>();
@@ -64,6 +67,7 @@ export function createApp({ db, devUser, staticRoot, hub = createHub() }: AppOpt
   });
 
   app.route("/api", eventRoutes(db, hub));
+  app.route("/api", pushRoutes(db, push));
 
   // The built client: real files first, then index.html for any other GET outside /api,
   // so deep links do not 404.

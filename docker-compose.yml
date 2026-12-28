@@ -9,6 +9,8 @@ services:
       # Pinned here so a .env cannot override it: production refuses DEV_USER.
       NODE_ENV: production
       DATABASE_PATH: /data/tamia.db
+      # Time zone of the daily notification.
+      TZ: ${TZ:-Europe/Rome}
     volumes:
       # Host folder for the DB (default ./data; override with DATA_DIR in .env).
       # The container runs as uid 1000 (`bun`): it must be writable by that uid.

@@ -126,7 +126,7 @@ The pantry is what is at home: what expires, to eat in time, and how many are le
 6. **Buying again is offered, never done**: for a counted item at or under its threshold (`stockMin`, else none left) that is in catalog or watchlist. *Why:* the list stays what a person decided to buy.
 7. **What was bought is put away or skipped**: every check of a needed or watchlist item, for 7 days, unless the item is needed again or has nothing to follow. Putting away takes an expiry date, a number of pieces or both, adds what it takes to what is followed, and remembers how many days the date was ahead (`shelfDays`), to suggest it the next time. *Why 7 days:* after a week nobody remembers what was in the bags.
 8. **Following less forgets**: what is no longer followed loses its date or its number, so following it again starts clean. The threshold, the notice and the days it lasted stay.
-9. **Known limitation**: `stock` is last-write-wins like every field. If two people each take one piece while one phone is offline, one of the two is lost. Accepted for a small household: the number can be corrected by hand.
+9. **Known limitation**: `stock` is last-write-wins like every field. If two people each take one piece while one phone is offline, one of the two is lost. Accepted for a small household: the number can be corrected by hand. If one phone stops counting an item while the other changes it, the number can be missing: with a date left, the item is shown without a number and can still be consumed.
 
 ### Thresholds
 

@@ -273,8 +273,11 @@ function addMemo(state: DomainState, ctx: PlanContext, text: string): DomainEven
   if (existing) {
     const memo = existing.state === "reminder";
     if (memo && !repeat) return [];
-    const noticeDays = memo && repeat && existing.noticeDays < shortestInterval(repeat) ? existing.noticeDays : 0;
-    return editItem(state, ctx, existing.id, { state: "reminder", ...(repeat && { dueOn, repeat, noticeDays }) });
+    if (!repeat) return editItem(state, ctx, existing.id, { state: "reminder" });
+    // The text says how often, not from which day: a memo keeps its own choice, and its notice while it fits.
+    const from = (memo && existing.repeat?.from) || repeat.from;
+    const noticeDays = memo && existing.noticeDays < shortestInterval(repeat) ? existing.noticeDays : 0;
+    return editItem(state, ctx, existing.id, { state: "reminder", dueOn, repeat: { ...repeat, from }, noticeDays });
   }
   const id = ctx.newId();
   const out = new Emitter(state, ctx);

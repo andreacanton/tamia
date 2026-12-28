@@ -519,6 +519,13 @@ describe("the text of a memo", () => {
 
 describe("quick add of a memo", () => {
   const addMemo = (h: ReturnType<typeof household>, text: string, today?: string) => h.step({ type: "add", text, as: "reminder" }, today);
+
+  test("a typed repetition keeps the due day as the start of a memo that counts from it", () => {
+    const h = household("Affitto");
+    h.memo("Affitto", { dueOn: "2026-03-31", repeat: every(1, "month", "due") });
+    addMemo(h, "Affitto ogni 2 mesi", "2026-03-10");
+    expect(h.item("Affitto")).toMatchObject({ dueOn: "2026-05-10", repeat: { ...every(2, "month", "due"), anchor: "2026-05-10" } });
+  });
   const scheduleOf = ({ state, dueOn, repeat, noticeDays }: Item) => ({ state, dueOn, repeat, noticeDays });
   const quarterly = { state: "reminder" as const, dueOn: "2026-06-10", repeat: every(3, "month"), noticeDays: 0 };
   const noSchedule = { state: "reminder" as const, dueOn: null, repeat: null, noticeDays: 0 };

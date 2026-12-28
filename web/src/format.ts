@@ -1,4 +1,4 @@
-import { quantityCount, type QuantityUnit, type Repeat, type RepeatUnit, type Unit } from "@tamia/domain";
+import { quantityCount, type PriceValue, type QuantityUnit, type Repeat, type RepeatUnit, type Unit } from "@tamia/domain";
 
 /** Row label of a quantity: "× 2" from 2 up, free text as is, nothing for 1 (or no quantity). */
 export function quantityLabel(quantity: string | null): string | null {
@@ -59,6 +59,18 @@ export const quantityUnitLabel = (unit: QuantityUnit): string => QUANTITY_UNIT_L
 export function formatUnitPrice(cents: number, unit: Unit): string {
   return `${formatEuro(cents)}/${unitLabel(unit)}`;
 }
+
+/**
+ * The brands behind the prices at a place: "Marca A" when there is one price, "Marca A 2,40 € · Marca B 3,10 €"
+ * when there are more. Null when no price has a brand.
+ */
+export function brandsLabel(prices: readonly PriceValue[]): string | null {
+  if (!prices.some((p) => p.brand)) return null;
+  if (prices.length === 1) return prices[0]!.brand!;
+  return prices.map((p) => `${p.brand ?? NO_BRAND} ${formatEuro(p.cents)}`).join(" · ");
+}
+
+export const NO_BRAND = "Senza marca";
 
 /** "2026-11-13" -> "13/11/2026" */
 export function formatDay(isoDay: string): string {

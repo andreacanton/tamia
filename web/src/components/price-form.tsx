@@ -1,6 +1,8 @@
 /** @jsxImportSource preact */
 import {
   DomainError,
+  MAX_BRAND,
+  brandKey,
   quantityUnitsFor,
   unitPrice,
   type DomainEvent,
@@ -48,6 +50,7 @@ export interface SubmitPriceInput {
   amount: string;
   quantity: string;
   quantityUnit: QuantityUnit;
+  brand?: string;
 }
 
 export type SubmitPriceResult =
@@ -57,7 +60,7 @@ export type SubmitPriceResult =
 /** Validates and dispatches `setPrice` at once: the quick price sheet of Store mode. */
 export function submitPriceEntry(
   store: Store,
-  { item, placeId, amount, quantity, quantityUnit }: SubmitPriceInput,
+  { item, placeId, amount, quantity, quantityUnit, brand }: SubmitPriceInput,
 ): SubmitPriceResult {
   if (placeId === "") return { ok: false, error: "Seleziona un negozio." };
   const preview = previewPrice({ amount, quantity, quantityUnit, itemUnit: item.unit });
@@ -75,6 +78,7 @@ export function submitPriceEntry(
       amountCents: preview.amountCents,
       quantity: preview.quantity,
       quantityUnit,
+      brand,
       observedOn: localDay(),
     });
     return {
@@ -106,26 +110,36 @@ export function PriceFormError({ preview, error }: PriceFormErrorProps) {
 }
 
 export interface PriceFormState {
+  /** As typed; blank when the price is of no given brand. */
+  brand: string;
   amount: string;
   quantity: string;
   quantityUnit: QuantityUnit;
   preview: PricePreview;
   error: string | null;
+  setBrand(value: string): void;
   setAmount(value: string): void;
   setQuantity(value: string): void;
   setQuantityUnit(unit: QuantityUnit): void;
   setError(error: string | null): void;
-  reset(): void;
+  /** Empties the form, ready for a price of `brand`. */
+  reset(brand?: string): void;
 }
 
 /** Shared state hook for shelf-price entry forms. */
-export function usePriceForm(itemUnit: Unit): PriceFormState {
+export function usePriceForm(itemUnit: Unit, initialBrand = ""): PriceFormState {
+  const [brand, setBrandState] = useState(initialBrand);
   const [amount, setAmountState] = useState("");
   const [quantity, setQuantityState] = useState("1");
   const [quantityUnit, setQuantityUnitState] = useState<QuantityUnit>(itemUnit);
   const [error, setError] = useState<string | null>(null);
 
   const preview = previewPrice({ amount, quantity, quantityUnit, itemUnit });
+
+  function setBrand(value: string) {
+    setBrandState(value);
+    setError(null);
+  }
 
   function setAmount(value: string) {
     setAmountState(value);
@@ -142,7 +156,8 @@ export function usePriceForm(itemUnit: Unit): PriceFormState {
     setError(null);
   }
 
-  function reset() {
+  function reset(nextBrand = "") {
+    setBrandState(nextBrand);
     setAmountState("");
     setQuantityState("1");
     setQuantityUnitState(itemUnit);
@@ -150,6 +165,8 @@ export function usePriceForm(itemUnit: Unit): PriceFormState {
   }
 
   return {
+    brand,
+    setBrand,
     amount,
     quantity,
     quantityUnit,
@@ -161,6 +178,59 @@ export function usePriceForm(itemUnit: Unit): PriceFormState {
     setError,
     reset,
   };
+}
+
+export interface BrandFieldProps {
+  value: string;
+  /** The brands the item already has a price for, at any place: one tap instead of typing. */
+  brands: readonly string[];
+  namePrefix: string;
+  /** Offers "Nuova marca", which empties the field to write another one. */
+  offerNew?: boolean;
+  placeholder?: string;
+  onInput(value: string): void;
+}
+
+/** The brand of the price being typed, optional. A brand already used is offered as a button. */
+export function BrandField({ value, brands, namePrefix, offerNew = false, placeholder = "Facoltativa", onInput }: BrandFieldProps) {
+  const others = brands.filter((b) => brandKey(b) !== brandKey(value));
+  const showNew = offerNew && brandKey(value) !== "";
+  return (
+    <div class="brand-field">
+      <label class="sheet-field">
+        <span class="sheet-field-label">Marca</span>
+        <input
+          name={`${namePrefix}-brand`}
+          maxLength={MAX_BRAND}
+          placeholder={placeholder}
+          autocomplete="off"
+          value={value}
+          onInput={(e) => onInput(e.currentTarget.value)}
+        />
+      </label>
+      {others.length > 0 || showNew ? (
+        <div class="brand-choices" role="group" aria-label="Altre marche">
+          {others.map((brand) => (
+            <button key={brand} type="button" class="brand-choice" onClick={() => onInput(brand)}>
+              {brand}
+            </button>
+          ))}
+          {showNew ? (
+            <button
+              type="button"
+              class="brand-choice brand-choice--new"
+              onClick={(e) => {
+                onInput("");
+                e.currentTarget.closest(".brand-field")?.querySelector("input")?.focus();
+              }}
+            >
+              + Nuova marca
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 export interface PriceFieldsProps {

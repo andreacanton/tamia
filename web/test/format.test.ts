@@ -1,11 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { centsToInput, formatMax, formatThreshold, inputToCents, inputToQuantity, quantityLabel, stepQuantity } from "../src/format.ts";
+import { brandsLabel, centsToInput, formatMax, formatThreshold, inputToCents, inputToQuantity, quantityLabel, stepQuantity } from "../src/format.ts";
 
 describe("format", () => {
   test("threshold", () => {
     expect(formatThreshold(900, "l")).toBe("max 9,00 €/l");
     expect(formatThreshold(150, "piece")).toBe("max 1,50 €/pz");
     expect(formatMax(900)).toBe("max 9,00 €");
+  });
+  test("brands: a name alone for one price, each with its price for more", () => {
+    const price = (cents: number, brand?: string) => ({ cents, observedOn: "2026-03-01", ...(brand && { brand }) });
+    expect(brandsLabel([])).toBeNull();
+    expect(brandsLabel([price(240)])).toBeNull();
+    expect(brandsLabel([price(240, "Marca A")])).toBe("Marca A");
+    expect(brandsLabel([price(240, "Marca A"), price(310)])).toBe("Marca A 2,40 € · Senza marca 3,10 €");
   });
   test("input conversion", () => {
     expect(inputToCents("9,5")).toBe(950);

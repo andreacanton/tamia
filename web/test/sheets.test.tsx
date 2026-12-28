@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { MAX_TEXT, linkedPlaces, priceKey, type Item } from "@tamia/domain";
+import { MAX_TEXT, linkedPlaces, priceKey, pricesAt, type Item } from "@tamia/domain";
 import { createMemoryPersistence, createStore, type Transport } from "../src/store/index.ts";
 import { QuantityField, placeMeta } from "../src/screens/item-sheet.tsx";
 import {
+  clearPriceInDraft,
   linkInDraft,
   losesPrices,
   openDraft,
@@ -88,6 +89,27 @@ describe("item draft", () => {
     const draft = linkInDraft(unlinkInDraft(domain(), opened, openDraft(opened), a), a);
     expect(linked(opened, draft).places).toEqual([a]);
     expect(linked(opened, draft).prices.size).toBe(0);
+  });
+
+  test("every brand has its own price in the draft, and the last one removed leaves the place linked", () => {
+    const { store, a, item, domain, itemId, linked } = setup();
+    store.dispatch({ type: "setPrice", itemId, placeId: a, ...price(500), brand: "Marca Uno" });
+    const opened = item();
+    const pricesIn = (draft: ItemDraft) => pricesAt(previewPlaces(domain(), opened, draft), itemId, a).map((p) => [p.brand, p.cents]);
+    let draft = priceInDraft(openDraft(opened), a, { ...price(400), brand: "Marca Due" });
+    draft = priceInDraft(draft, a, { ...price(450), brand: "marca due" });
+    expect(pricesIn(draft)).toEqual([["marca due", 450], ["Marca Uno", 500]]);
+    // Only one of the two stored or typed prices is replaced in the new unit.
+    expect(losesPrices(domain(), opened, priceInDraft({ ...draft, unit: "kg" }, a, { ...price(900, "kg"), brand: "Marca Due" }))).toBe(true);
+    draft = clearPriceInDraft(domain(), opened, draft, a, "Marca Uno");
+    expect(pricesIn(draft)).toEqual([["marca due", 450]]);
+    draft = clearPriceInDraft(domain(), opened, draft, a, "Marca Due");
+    expect(pricesIn(draft)).toEqual([]);
+    expect(linked(opened, draft).places).toEqual([a]);
+    // Priced again after being removed: the new price is the one saved.
+    draft = priceInDraft(draft, a, { ...price(480), brand: "Marca Uno" });
+    expect(saveDraft(store, opened, draft).ok).toBe(true);
+    expect(pricesAt(domain(), itemId, a)).toMatchObject([{ brand: "Marca Uno", cents: 480 }]);
   });
 
   test("a new unit drops the prices in the old one, and asks only when a stored price is lost", () => {

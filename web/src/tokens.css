@@ -49,9 +49,14 @@
   --amber-soft: rgba(224, 168, 59, 0.14);
   --amber-border: rgba(224, 168, 59, 0.55);
 
-  --reminder: #0f2840;
-  --reminder-soft: rgba(15, 40, 64, 0.07);
-  --reminder-border: rgba(15, 40, 64, 0.22);
+  /* Rows and states by kind: slate for the watchlist, ochre for memos, navy for the catalog. */
+  --slate: #5b6676;
+  --on-slate: #ffffff;
+  --watch-border: rgba(15, 40, 64, 0.22);
+  --memo-bg: #fffbf1;
+  --memo-border: rgba(224, 168, 59, 0.6);
+  --navy: #0f2840;
+  --on-navy: #ffffff;
 
   --ok: #2e7d5b;
   --ok-soft: color-mix(in srgb, var(--ok) 12%, transparent);
@@ -81,8 +86,9 @@
   --on-gold-soft: rgba(15, 40, 64, 0.2);
   --chip-active-icon: #e0a83b;
 
-  /* The dashed "+ prezzo" button and the ochre check box of the watchlist. */
+  /* The dashed "+ prezzo" button and the ochre check box of the memos. */
   --amber-line: #b37e1a;
+  --on-amber-line: #ffffff;
   --missing-bg: #fffbf1;
 
   --shadow-sm: 0 1px 3px rgba(15, 40, 64, 0.05);
@@ -120,9 +126,11 @@
 
     --amber-text: #e0a83b;
 
-    --reminder: #eef2f6;
-    --reminder-soft: rgba(238, 242, 246, 0.1);
-    --reminder-border: rgba(255, 255, 255, 0.22);
+    --watch-border: rgba(255, 255, 255, 0.22);
+    --memo-bg: #25303a;
+    --memo-border: rgba(224, 168, 59, 0.45);
+    --navy: #eef2f6;
+    --on-navy: #0f2840;
 
     --ok: #6fbf98;
 
@@ -145,6 +153,7 @@
     --chip-active-icon: #0f2840;
 
     --amber-line: #e0a83b;
+    --on-amber-line: #0f2840;
     --missing-bg: rgba(224, 168, 59, 0.14);
 
     --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);

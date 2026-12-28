@@ -235,7 +235,7 @@ test.describe("reminders order", () => {
       await quickAdd.press("Enter");
       await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name, exact: true }).click();
       const sheet = page.getByRole("dialog", { name: new RegExp(`Articolo ${name}`) });
-      await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Promemoria" }).click();
+      await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Memo", exact: true }).click();
       // The first place added becomes the preferred one, where the reminder shows.
       await sheet.getByRole("tab", { name: /Luoghi/ }).click();
       await sheet.getByRole("button", { name: "Collega un luogo" }).click();
@@ -245,10 +245,13 @@ test.describe("reminders order", () => {
       await sheet.getByRole("button", { name: "Salva", exact: true }).click();
     }
 
-    const reminders = page.getByRole("region", { name: /Promemoria/ });
+    const reminders = page.getByRole("region", { name: /Da ricordare/ });
     const names = () => reminders.locator("li .item-main").allTextContents();
     const initial = ["Ricordo A di prova", "Ricordo B di prova", "Ricordo C di prova"];
     await expect.poll(names).toEqual(initial);
+    // Memos come before the shopping list.
+    const titles = await page.getByRole("heading", { level: 2 }).allTextContents();
+    expect(titles).toEqual(["Da ricordare", "Da comprare"]);
 
     const handle = reminders.getByRole("button", { name: "Trascina Ricordo A di prova" });
     // In the middle of the screen: at the bottom edge the undo toast of the last save would cover it.
@@ -279,21 +282,21 @@ test.describe("reminders order", () => {
     await expect.poll(() => serverField(page, "Ricordo A di prova", "homeOrder")).toEqual(expect.any(Number));
     await reloadSynced(page);
     await expect(modeChips.getByRole("button", { name: "Store R di prova" })).toHaveAttribute("aria-pressed", "true");
-    const storeReminders = page.getByRole("region", { name: /Promemoria/ });
+    const storeReminders = page.getByRole("region", { name: /Memo/ });
     await expect.poll(() => storeReminders.locator("li .item-main").allTextContents()).toEqual(moved);
     await expect(storeReminders.getByRole("button", { name: /^Trascina / })).toHaveCount(0);
   });
 });
 
-test("Home order: drag on Da comprare and on the watchlist, each section on its own; watchlist rows show max X € without badges", async ({ page }) => {
+test("Home order: watchlist rows last in Da comprare and not counted, each kind dragged among its own; max X € without badges", async ({ page }) => {
   await page.goto("/");
   const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" });
   const needed = page.getByRole("region", { name: /Da comprare/ });
-  const watch = page.getByRole("region", { name: /Da tenere d'occhio/ });
+  const watch = needed.locator("li.item-card--watchlist");
   // The database is shared by the tests: look only at the items of this one.
   const mine = new Set(["Pane di prova", "Burro di prova", "Mele di prova", "Olio di prova", "Aceto di prova"]);
-  const namesIn = (region: Locator) => async () => (await region.locator("li .item-main").allTextContents()).filter((n) => mine.has(n));
-  const neededNames = namesIn(needed);
+  const namesIn = (rows: Locator) => async () => (await rows.locator(".item-main").allTextContents()).filter((n) => mine.has(n));
+  const neededNames = namesIn(needed.locator("li:not(.item-card--watchlist)"));
   const watchNames = namesIn(watch);
 
   for (const text of ["Pane di prova", "Burro di prova", "Mele di prova", "Olio di prova max 9 €/l", "Aceto di prova"]) {
@@ -308,6 +311,11 @@ test("Home order: drag on Da comprare and on the watchlist, each section on its 
   }
   await expect.poll(neededNames).toEqual(["Burro di prova", "Mele di prova", "Pane di prova"]);
   await expect.poll(watchNames).toEqual(["Aceto di prova", "Olio di prova"]);
+  await expect(page.getByRole("heading", { name: /Da tenere d'occhio/ })).toHaveCount(0);
+  const neededCount = await needed.locator("li:not(.item-card--watchlist)").count();
+  await expect(needed.locator(".section-count")).toHaveText(String(neededCount));
+  const kinds = await needed.locator("li").evaluateAll((rows) => rows.map((r) => r.classList.contains("item-card--watchlist")));
+  expect(kinds).toEqual([...kinds].sort((a, b) => Number(a) - Number(b)));
 
   // Drag Pane above Burro.
   const handle = needed.getByRole("button", { name: "Trascina Pane di prova" });
@@ -323,15 +331,15 @@ test("Home order: drag on Da comprare and on the watchlist, each section on its 
   await expect(page.getByRole("status")).toContainText("Spostato: Pane di prova");
 
   // Arrow keys on a watchlist handle; the needed order does not change.
-  await watch.getByRole("button", { name: "Trascina Olio di prova" }).focus();
+  await needed.getByRole("button", { name: "Trascina Olio di prova" }).focus();
   await page.keyboard.press("ArrowUp");
   const watchMoved = ["Olio di prova", "Aceto di prova"];
   await expect.poll(watchNames).toEqual(watchMoved);
-  await expect(watch.getByRole("button", { name: "Trascina Olio di prova" })).toBeFocused();
+  await expect(needed.getByRole("button", { name: "Trascina Olio di prova" })).toBeFocused();
   await expect.poll(neededNames).toEqual(neededMoved);
 
   // The threshold is plain "max X €": no below-threshold badge.
-  const olio = watch.getByRole("listitem").filter({ hasText: "Olio di prova" });
+  const olio = watch.filter({ hasText: "Olio di prova" });
   await expect(olio).toContainText("max 9,00 €");
   await expect(olio).not.toContainText("Sotto soglia");
 

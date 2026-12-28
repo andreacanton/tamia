@@ -55,7 +55,7 @@ test("swiping a row right checks it, left archives it, and a short swipe does no
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("button", { name: "Watchlist" }).click();
   await sheet.getByRole("button", { name: "Salva" }).click();
-  const watched = page.getByRole("region", { name: /Da tenere d'occhio/ }).getByRole("listitem").filter({ hasText: "Swipe due di prova" });
+  const watched = page.locator("li.item-card--watchlist").filter({ hasText: "Swipe due di prova" });
   await expect(watched).toBeVisible();
   await page.waitForTimeout(400);
   await swipe(page, watched, 200);

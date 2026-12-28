@@ -111,6 +111,7 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
   );
   const remindersEl = (
     <RemindersSection
+      title="Memo"
       rows={view.reminders}
       onCheck={(r) => checkHere(r.item)}
       onOpen={openItem}

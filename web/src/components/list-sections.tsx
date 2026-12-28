@@ -87,7 +87,7 @@ export interface NeededListRow {
   place?: Place | null;
 }
 
-export interface NeededSectionProps<T extends NeededListRow> {
+export interface NeededSectionProps<T extends NeededListRow, W extends WatchlistListRow = WatchlistListRow> {
   rows: T[];
   emptyMessage: string;
   storeMode?: boolean;
@@ -96,6 +96,8 @@ export interface NeededSectionProps<T extends NeededListRow> {
   onPriceClick?(item: Item): void;
   dragRowProps?: DragRowPropsFn;
   dragHandleProps?: DragHandlePropsFn;
+  /** Home only: watchlist rows at the end of the same list, not counted, reordered among themselves. */
+  watchlist?: Omit<WatchlistSectionProps<W>, "storeMode" | "onOpen" | "onPriceClick">;
   /** Shown at the end of the section, under the list (the cart in Store mode). */
   children?: ComponentChildren;
 }
@@ -105,7 +107,7 @@ export interface NeededSectionProps<T extends NeededListRow> {
  * badge under the price on Home and plain text at the start of the meta line in Store mode, where the price
  * is a button (or the dashed "+ prezzo" one while missing).
  */
-export function NeededSection<T extends NeededListRow>({
+export function NeededSection<T extends NeededListRow, W extends WatchlistListRow = WatchlistListRow>({
   rows,
   emptyMessage,
   storeMode = false,
@@ -114,8 +116,9 @@ export function NeededSection<T extends NeededListRow>({
   onPriceClick,
   dragRowProps,
   dragHandleProps,
+  watchlist,
   children,
-}: NeededSectionProps<T>) {
+}: NeededSectionProps<T, W>) {
   return (
     <section aria-labelledby="section-needed" class="list-section">
       <SectionHeader
@@ -125,7 +128,7 @@ export function NeededSection<T extends NeededListRow>({
         accent="needed"
         hint={storeMode ? "Ordine percorso" : undefined}
       />
-      {rows.length === 0 ? (
+      {rows.length === 0 && !watchlist?.rows.length ? (
         <div class="empty-card" data-motion="empty-needed">{emptyMessage}</div>
       ) : (
         <ul class="cards-list">
@@ -178,6 +181,7 @@ export function NeededSection<T extends NeededListRow>({
               </li>
             );
           })}
+          {watchlist ? watchlistItems(watchlist.rows, { ...watchlist, onOpen }) : null}
         </ul>
       )}
       {children}
@@ -202,10 +206,66 @@ export interface WatchlistSectionProps<T extends WatchlistListRow> {
 }
 
 /**
- * "Da tenere d'occhio". On Home a row shows its price and its threshold as "max X €" in plain text: a
- * reference only, never compared with the price. In Store mode the price is a button and the threshold
+ * A watchlist row is dashed and quieter. On Home it shows its price and its threshold as "max X €" in plain
+ * text: a reference only, never compared with the price. In Store mode the price is a button and the threshold
  * sits on the meta line.
  */
+function watchlistItems<T extends WatchlistListRow>(
+  rows: T[],
+  { storeMode = false, onCheck, onOpen, onPriceClick, dragRowProps, dragHandleProps }: Omit<WatchlistSectionProps<T>, "rows">,
+) {
+  return rows.map((row, i) => {
+    const rp = dragRowProps?.(i);
+    const max = row.item.threshold === null ? null : formatMax(row.item.threshold);
+    const storePrice = storeMode && onPriceClick !== undefined;
+    const showPlace = !storePrice && row.place;
+    return (
+      <li
+        key={row.item.id}
+        {...rp}
+        data-item-id={row.item.id}
+        data-motion={`item:${row.item.id}`}
+        class={["item-card item-card--watchlist", rp?.class].filter(Boolean).join(" ")}
+      >
+        <SwipeActions />
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={false}
+          aria-label={`Spunta ${row.item.name}`}
+          class="item-check item-check--watchlist"
+          onClick={() => onCheck(row)}
+        />
+        <div class="item-body">
+          <button type="button" class="item-main name" onClick={() => onOpen(row.item.id)}>
+            {row.item.name}
+          </button>
+          {showPlace || (storePrice && max) ? (
+            <div class="item-meta-line">
+              {showPlace ? <span class="place-tag">{row.place!.name}</span> : null}
+              {storePrice && max ? <span class="item-meta">{max}</span> : null}
+            </div>
+          ) : null}
+        </div>
+        {storePrice ? (
+          row.price ? (
+            <StorePriceButton item={row.item} price={row.price} onClick={onPriceClick} />
+          ) : (
+            <MissingPriceButton item={row.item} onClick={onPriceClick} />
+          )
+        ) : row.price || max ? (
+          <div class="item-side">
+            {row.price ? <span class="item-price">{formatUnitPrice(row.price.cents, row.item.unit)}</span> : null}
+            {max ? <span class="item-max">{max}</span> : null}
+          </div>
+        ) : null}
+        {dragHandleProps ? <DragHandle name={row.item.name} props={dragHandleProps(i)} /> : null}
+      </li>
+    );
+  });
+}
+
+/** "Da tenere d'occhio", its own section in Store mode. */
 export function WatchlistSection<T extends WatchlistListRow>({
   rows,
   storeMode = false,
@@ -220,55 +280,7 @@ export function WatchlistSection<T extends WatchlistListRow>({
       <SectionHeader titleId="section-watchlist" title="Da tenere d'occhio" count={rows.length} accent="watchlist" />
       {rows.length > 0 ? (
         <ul class="cards-list">
-          {rows.map((row, i) => {
-            const rp = dragRowProps?.(i);
-            const max = row.item.threshold === null ? null : formatMax(row.item.threshold);
-            const storePrice = storeMode && onPriceClick !== undefined;
-            const showPlace = !storePrice && row.place;
-            return (
-              <li
-                key={row.item.id}
-                {...rp}
-                data-item-id={row.item.id}
-                data-motion={`item:${row.item.id}`}
-                class={["item-card", rp?.class].filter(Boolean).join(" ")}
-              >
-                <SwipeActions />
-                <button
-                  type="button"
-                  role="checkbox"
-                  aria-checked={false}
-                  aria-label={`Spunta ${row.item.name}`}
-                  class="item-check item-check--watchlist"
-                  onClick={() => onCheck(row)}
-                />
-                <div class="item-body">
-                  <button type="button" class="item-main name" onClick={() => onOpen(row.item.id)}>
-                    {row.item.name}
-                  </button>
-                  {showPlace || (storePrice && max) ? (
-                    <div class="item-meta-line">
-                      {showPlace ? <span class="place-tag">{row.place!.name}</span> : null}
-                      {storePrice && max ? <span class="item-meta">{max}</span> : null}
-                    </div>
-                  ) : null}
-                </div>
-                {storePrice ? (
-                  row.price ? (
-                    <StorePriceButton item={row.item} price={row.price} onClick={onPriceClick} />
-                  ) : (
-                    <MissingPriceButton item={row.item} onClick={onPriceClick} />
-                  )
-                ) : row.price || max ? (
-                  <div class="item-side">
-                    {row.price ? <span class="item-price">{formatUnitPrice(row.price.cents, row.item.unit)}</span> : null}
-                    {max ? <span class="item-max">{max}</span> : null}
-                  </div>
-                ) : null}
-                {dragHandleProps ? <DragHandle name={row.item.name} props={dragHandleProps(i)} /> : null}
-              </li>
-            );
-          })}
+          {watchlistItems(rows, { storeMode, onCheck, onOpen, onPriceClick, dragRowProps, dragHandleProps })}
         </ul>
       ) : null}
     </section>
@@ -281,6 +293,8 @@ export interface ReminderListRow {
 }
 
 export interface RemindersSectionProps<T extends ReminderListRow> {
+  /** "Da ricordare" on Home, "Memo" in Store mode. */
+  title: string;
   rows: T[];
   emptyMessage?: string;
   onCheck(row: T): void;
@@ -289,8 +303,9 @@ export interface RemindersSectionProps<T extends ReminderListRow> {
   dragHandleProps?: DragHandlePropsFn;
 }
 
-/** "Promemoria": dashed rows with a round checkbox and a "place · note" meta line. Drag handles on Home only. */
+/** Memos (state `reminder`): ochre rows with a "place · note" meta line. Drag handles on Home only. */
 export function RemindersSection<T extends ReminderListRow>({
+  title,
   rows,
   emptyMessage,
   onCheck,
@@ -300,7 +315,7 @@ export function RemindersSection<T extends ReminderListRow>({
 }: RemindersSectionProps<T>) {
   return (
     <section aria-labelledby="section-reminders" class="list-section">
-      <SectionHeader titleId="section-reminders" title="Promemoria" count={rows.length} accent="reminder" />
+      <SectionHeader titleId="section-reminders" title={title} count={rows.length} accent="reminder" />
       {rows.length === 0 ? (
         emptyMessage ? <div class="empty-card" data-motion="empty-reminders">{emptyMessage}</div> : null
       ) : (

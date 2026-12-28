@@ -15,6 +15,7 @@ import { useMemo, useState } from "preact/hooks";
 import { DeleteButton } from "../components/delete-button.tsx";
 import { ChevronLeftIcon, CloseIcon, PlusIcon, StarIcon } from "../components/icons.tsx";
 import { PriceFields, PriceFormError, usePriceForm, type PriceFormState } from "../components/price-form.tsx";
+import { ScheduleFields } from "../components/schedule-fields.tsx";
 import { formatAgo, formatDay, formatUnitPrice, inputToCents, localDay, stepQuantity, unitLabel } from "../format.ts";
 import { useStore, type Store } from "../store/index.ts";
 import {
@@ -122,6 +123,8 @@ export function ItemSheet({ store, item, onClose, onSaved, onDeleted }: ItemShee
     if (losesPrices(domain, opened, next) && !window.confirm("I prezzi salvati per questo articolo verranno rimossi")) return;
     const res = saveDraft(store, opened, next);
     if (!res.ok) {
+      // Everything a save can refuse is in the details.
+      setTab("details");
       setError(res.error);
       return;
     }
@@ -150,7 +153,8 @@ export function ItemSheet({ store, item, onClose, onSaved, onDeleted }: ItemShee
         onClick={(e) => e.stopPropagation()}
       >
         {/* A form cannot take the dialog role; display: contents keeps the sheet's flex layout. */}
-        <form class="item-sheet-form" onSubmit={handleSave}>
+        {/* noValidate: a half typed date gets the sheet's own message, not the browser's bubble. */}
+        <form class="item-sheet-form" noValidate onSubmit={handleSave}>
           <div class="sheet-handle-bar" aria-hidden="true">
             <div class="sheet-handle" />
           </div>
@@ -208,7 +212,14 @@ export function ItemSheet({ store, item, onClose, onSaved, onDeleted }: ItemShee
 
           <div class="sheet-body thin-scroll">
             {tab === "details" ? (
-              <ItemDetails draft={draft} unit={unit} onEdit={edit} onUnitChange={changeUnit} />
+              <ItemDetails
+                draft={draft}
+                unit={unit}
+                doneOn={item.doneOn}
+                storedNotice={opened.state === "reminder" ? opened.noticeDays : 0}
+                onEdit={edit}
+                onUnitChange={changeUnit}
+              />
             ) : (
               <ItemPlaces
                 rows={rows}
@@ -300,14 +311,22 @@ export function QuantityField({ value, onChange }: { value: string; onChange(nex
 interface ItemDetailsProps {
   draft: ItemDraft;
   unit: Unit;
+  doneOn: string | null;
+  storedNotice: number;
   onEdit<F extends DraftField>(field: F, value: ItemDraft[F]): void;
   onUnitChange(unit: Unit): void;
 }
 
-/** The "Dettagli" tab: name, note, unit and the watchlist threshold, a reference shown as "max X €" on the rows. */
-export function ItemDetails({ draft, unit, onEdit, onUnitChange }: ItemDetailsProps) {
+/**
+ * The "Dettagli" tab: the schedule of a memo, then name, note, unit and the watchlist threshold, a reference
+ * shown as "max X €" on the rows.
+ */
+export function ItemDetails({ draft, unit, doneOn, storedNotice, onEdit, onUnitChange }: ItemDetailsProps) {
   return (
     <div class="sheet-details-form">
+      {draft.state === "reminder" ? (
+        <ScheduleFields schedule={draft.schedule} storedNotice={storedNotice} doneOn={doneOn} onChange={(next) => onEdit("schedule", next)} />
+      ) : null}
       <label class="sheet-field">
         <span class="sheet-field-label">Nome</span>
         <input name="name" maxLength={MAX_TEXT} value={draft.name} onInput={(e) => onEdit("name", e.currentTarget.value)} />

@@ -36,13 +36,13 @@ function clients(windows: { focused?: boolean; fails?: boolean }[]) {
 test("a tap focuses an open window and asks it for the memos, else opens one there", async () => {
   const open = clients([{}, { focused: true }]);
   await openMemo(open.list);
-  expect(open.done).toEqual(["focus 1", `${OPEN_MEMO} 1`]);
+  expect(open.done).toEqual([`${OPEN_MEMO} 1`, "focus 1"]);
   const none = clients([]);
   await openMemo(none.list);
   expect(none.done).toEqual(["open /#/memo"]);
   const stuck = clients([{ fails: true }]);
   await openMemo(stuck.list);
-  expect(stuck.done).toEqual(["open /#/memo"]);
+  expect(stuck.done).toEqual([`${OPEN_MEMO} 0`, "open /#/memo"]);
 });
 
 test("the page goes to the Memo screen on the worker's message only", () => {

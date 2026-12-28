@@ -2,7 +2,7 @@
 # Unattended update of a Tamia deployment: fast-forward the git clone (this script and
 # docker-compose.yml), pull the pre-built image from GHCR and, only if the commit or the
 # image differs from the last ones applied (or the image from the running container),
-# bring the container up to date. Meant for a systemd user timer; prints commits, image
+# bring the container up to date. Run by tamia-update.service, which the CI deploy job starts; prints commits, image
 # IDs, paths and outcomes only (never database content).
 #
 # Environment (optional, usually from .env.update):

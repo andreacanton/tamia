@@ -326,26 +326,25 @@ The running server notices the new events within about 5 seconds and wakes the o
 
 The CI pipeline (`.github/workflows/ci.yml`) tests every commit and, on push to `main`, builds and pushes `ghcr.io/andreacanton/tamia:latest` and `ghcr.io/andreacanton/tamia:sha-<short>`.
 
-For unattended updates on a Linux host, a systemd user timer can run `scripts/update.sh` every 10 minutes: it fast-forwards the clone to `origin/main`, runs `docker compose pull` and, only when the image ID or the commit differs from those recorded in `$DATA_DIR/.update-applied`, runs `docker compose up -d`, waits for the container to be healthy and records both. The container restarts only if the image or `docker-compose.yml` changed. It then removes the images it replaced, which stay on the host untagged; other projects' images and tagged ones are not touched, and any version can still be pulled from GHCR. A failed run leaves the record unchanged, so the next run retries.
+It then updates the host: the `deploy` job starts a systemd user service that runs `scripts/update.sh`. The script fast-forwards the clone to `origin/main`, runs `docker compose pull` and, only when the image ID or the commit differs from those recorded in `$DATA_DIR/.update-applied`, runs `docker compose up -d`, waits for the container to be healthy and records both. The container restarts only if the image or `docker-compose.yml` changed. It then removes the images it replaced, which stay on the host untagged; other projects' images and tagged ones are not touched, and any version can still be pulled from GHCR. A failed run leaves the record unchanged, so the next run retries.
 
 The clone is updated too because `docker-compose.yml` and the script itself run from it, not from the image. It must stay clean: if a local edit or commit makes `git pull --ff-only` fail, the run stops and the image is not updated either. A run that finds another branch (or a detached HEAD) checked out switches back to `main`, so pin an image to roll back (see below) instead of checking out an old commit. The systemd units are copies: when `scripts/systemd/` changes, repeat the `cp` and `daemon-reload` below.
 
-Install the timer once (assumes the repo is at `~/tamia`):
+Install the service once (assumes the repo is at `~/tamia`):
 
 ```bash
 cp ~/tamia/.env.update.example ~/tamia/.env.update   # optional: DATA_DIR, HEALTH_TRIES
 mkdir -p ~/.config/systemd/user
-cp ~/tamia/scripts/systemd/tamia-update.{service,timer} ~/.config/systemd/user/
+cp ~/tamia/scripts/systemd/tamia-update.service ~/.config/systemd/user/
 systemctl --user daemon-reload
-systemctl --user enable --now tamia-update.timer
-loginctl enable-linger "$USER"   # keeps user timers running without a login session
+loginctl enable-linger "$USER"   # keeps the user's systemd running without a login session
 ```
 
-To update right after the image is published instead of at the next run, see [Deploy from the pipeline](#deploy-from-the-pipeline).
+Then connect the pipeline to it: see [Deploy from the pipeline](#deploy-from-the-pipeline).
 
-Logs: `journalctl --user -u tamia-update`. Next run: `systemctl --user list-timers tamia-update.timer`.
+Logs: `journalctl --user -u tamia-update`.
 
-Rollback: pin `TAMIA_IMAGE=ghcr.io/andreacanton/tamia:sha-<short>` in `.env` and run `docker compose pull && docker compose up -d`. When ready to track `latest` again, remove the `TAMIA_IMAGE` override from `.env` and run `docker compose pull && docker compose up -d` (or wait for the next timer run).
+Rollback: pin `TAMIA_IMAGE=ghcr.io/andreacanton/tamia:sha-<short>` in `.env` and run `docker compose pull && docker compose up -d`. When ready to track `latest` again, remove the `TAMIA_IMAGE` override from `.env` and run `docker compose pull && docker compose up -d`.
 
 An image older than a database migration refuses to start on a newer database ("database is at version 3, newer than the 2 known migrations"). To go back to an image from before the notifications (migration `003`), pin it and pull as above, then set the version back before starting it:
 
@@ -361,11 +360,13 @@ Rolling back to an image older than a new event field (for example `item.checkPl
 
 ### Deploy from the pipeline
 
-Optional: with the timer alone an update waits up to 10 minutes. The `deploy` job of the pipeline starts it as soon as `publish` ends: it joins the tailnet as a temporary `tag:ci` node, connects over SSH and runs `scripts/trigger-update.sh`, which starts `tamia-update.service` and waits, so a failed update shows as a failed job. The timer stays on as a fallback, for when the job fails or the host is off.
+The `deploy` job starts the update as soon as `publish` ends: it joins the tailnet as a temporary `tag:ci` node, connects over SSH and runs `scripts/trigger-update.sh`, which starts `tamia-update.service` and waits, so a failed update shows as a failed job. Nothing else updates the host: if the job fails, or the host was off, run it again with `gh run rerun <run id> --failed`, or let the next push to `main` do it.
+
+*Why no timer:* a timer that checked every 10 minutes was there before. With the pipeline it only added a second way to deploy, whose failures stayed in the host's logs; now each deploy is one job, with its outcome on GitHub.
 
 *Why not something else:* a self-hosted runner on a public repository could run code from a stranger's pull request at home, and a public webhook would expose the host to the Internet. *How access is limited:* Tailscale trusts only this repository's `production` environment, which only `main` can use, through GitHub's OIDC token, so no Tailscale secret is stored; `tag:ci` reaches only the host's SSH port; and the SSH key can run only that script.
 
-The job is skipped until `DEPLOY_TRIGGER` is set, so do that last. Set it up once, with the timer above already installed:
+Set it up once, with the service above already installed; until then the job fails, and the image is published anyway:
 
 1. **Tailnet policy** (admin console, Access controls). Define the tag and give it the SSH port of the host only:
    ```jsonc
@@ -405,10 +406,9 @@ The job is skipped until `DEPLOY_TRIGGER` is set, so do that last. Set it up onc
    gh secret set DEPLOY_SSH_KEY --env production < ./tamia-ci
    ssh-keyscan -t ed25519 <host Tailscale IP> | gh secret set DEPLOY_KNOWN_HOSTS --env production
    rm ./tamia-ci ./tamia-ci.pub
-   gh variable set DEPLOY_TRIGGER --body true
    ```
 
-To turn it off: `gh variable delete DEPLOY_TRIGGER`. To revoke access, also delete the line in `authorized_keys` and the Tailscale credential.
+To revoke the pipeline's access, delete the line in `authorized_keys` and the Tailscale credential.
 
 ## License
 

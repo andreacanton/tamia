@@ -18,7 +18,7 @@ import {
   type Unit,
 } from "@tamia/domain";
 import { useMemo, useState } from "preact/hooks";
-import { centsToInput, inputToCents } from "./format.ts";
+import { centsToInput, inputToCents, localDay } from "./format.ts";
 import { useStore, type Store } from "./store/index.ts";
 
 /** What the item sheet shows and edits before Save: the text fields as typed, and the changes to the places. */
@@ -48,7 +48,14 @@ export const openDraft = (item: Item): ItemDraft => ({
   places: [],
 });
 
-const sheetFields = ({ name, quantity, unit, state, threshold, note }: Item): SheetFields => ({ name, quantity, unit, state, threshold, note });
+/** The schedule of a memo; anything else has none, whatever an older app left on it. */
+const sheetSchedule = ({ state, dueOn, repeat, noticeDays }: Item): Pick<SheetFields, "dueOn" | "repeat" | "noticeDays"> =>
+  state === "reminder" ? { dueOn, repeat, noticeDays } : { dueOn: null, repeat: null, noticeDays: 0 };
+
+const sheetFields = (item: Item): SheetFields => {
+  const { name, quantity, unit, state, threshold, note } = item;
+  return { name, quantity, unit, state, threshold, note, ...sheetSchedule(item) };
+};
 
 /** The unit the item will have after Save: the one chosen here, else the current one (another phone may have changed it). */
 export const draftUnit = (domain: DomainState, opened: Item, draft: ItemDraft): Unit =>
@@ -77,7 +84,8 @@ const intentFor = (domain: DomainState, opened: Item, draft: ItemDraft, fields: 
 export function previewPlaces(domain: DomainState, opened: Item, draft: ItemDraft): DomainState {
   let n = 0;
   const intent = intentFor(domain, opened, draft, { ...sheetFields(opened), unit: draft.unit });
-  return applyEvents(domain, plan(domain, intent, { now: Number.MAX_SAFE_INTEGER, clientId: "draft", newId: () => `draft-${++n}` }));
+  const ctx = { now: Number.MAX_SAFE_INTEGER, clientId: "draft", newId: () => `draft-${++n}`, today: localDay() };
+  return applyEvents(domain, plan(domain, intent, ctx));
 }
 
 const withChange = (draft: ItemDraft, placeId: string, next: PlaceChange | null): ItemDraft => {
@@ -132,6 +140,8 @@ export function saveDraft(store: Store, opened: Item, draft: ItemDraft): SaveDra
     state: draft.state,
     threshold,
     note: draft.note,
+    // Not edited here yet: passed through as opened.
+    ...sheetSchedule(opened),
   };
   try {
     return { ok: true, events: store.dispatch(intentFor(store.getState().domain, opened, draft, fields)) };

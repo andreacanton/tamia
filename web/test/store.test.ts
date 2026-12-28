@@ -15,7 +15,7 @@ function makeStore(server: ReturnType<typeof createMemoryServer>, clientId = "a"
   return { store, conn };
 }
 
-const needed = (s: ReturnType<typeof createStore>) => homeView(s.getState().domain).needed.map((r) => r.item.name);
+const needed = (s: ReturnType<typeof createStore>) => homeView(s.getState().domain, "2026-03-10").needed.map((r) => r.item.name);
 
 describe("store", () => {
   test("dispatch updates the state before the transport answers", async () => {
@@ -98,7 +98,7 @@ describe("store", () => {
     const server = createMemoryServer();
     const { store } = makeStore(server);
     store.dispatch({ type: "add", text: "Latte" });
-    const id = homeView(store.getState().domain).needed[0]!.item.id;
+    const id = homeView(store.getState().domain, "2026-03-10").needed[0]!.item.id;
     const checked = store.dispatch({ type: "check", itemId: id });
     expect(needed(store)).toEqual([]);
     const before = store.getState().log.length;
@@ -113,7 +113,7 @@ describe("store", () => {
     const server = createMemoryServer();
     const store = createStore({ clientId: "a", transport: server.connect(), now: () => 5_000, newId: counter() });
     store.dispatch({ type: "add", text: "Latte" });
-    const id = homeView(store.getState().domain).needed[0]!.item.id;
+    const id = homeView(store.getState().domain, "2026-03-10").needed[0]!.item.id;
     store.undo(store.dispatch({ type: "check", itemId: id }));
     expect(needed(store)).toEqual(["Latte"]);
   });
@@ -122,7 +122,7 @@ describe("store", () => {
     const server = createMemoryServer();
     const { store } = makeStore(server);
     store.dispatch({ type: "add", text: "Latte" });
-    const id = homeView(store.getState().domain).needed[0]!.item.id;
+    const id = homeView(store.getState().domain, "2026-03-10").needed[0]!.item.id;
     store.dispatch({ type: "check", itemId: id });
     store.dispatch({ type: "add", text: "lATTE" });
     expect(store.getState().domain.items.size).toBe(1);
@@ -132,7 +132,7 @@ describe("store", () => {
   test("dispatch with no change returns no events and does not notify", () => {
     const { store } = makeStore(createMemoryServer());
     store.dispatch({ type: "add", text: "Latte" });
-    const id = homeView(store.getState().domain).needed[0]!.item.id;
+    const id = homeView(store.getState().domain, "2026-03-10").needed[0]!.item.id;
     let calls = 0;
     store.subscribe(() => calls++);
     expect(store.dispatch({ type: "setState", itemId: id, state: "needed" })).toEqual([]);
@@ -305,7 +305,7 @@ describe("undo of given events", () => {
     const { store } = makeStore(createMemoryServer());
     store.dispatch({ type: "add", text: "Latte" });
     store.dispatch({ type: "add", text: "Pane" });
-    const [latte, pane] = homeView(store.getState().domain).needed.map((r) => r.item.id);
+    const [latte, pane] = homeView(store.getState().domain, "2026-03-10").needed.map((r) => r.item.id);
     const checkedLatte = store.dispatch({ type: "check", itemId: latte! });
     store.dispatch({ type: "check", itemId: pane! });
     store.undo(checkedLatte);

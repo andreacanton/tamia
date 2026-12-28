@@ -11,6 +11,7 @@ import { useListMotion } from "../components/list-motion.ts";
 import { QuickAdd } from "../components/quick-add.tsx";
 import { useRowDrag } from "../components/row-drag.ts";
 import { useRowSwipe } from "../components/row-swipe.ts";
+import { localDay } from "../format.ts";
 import { useStore, type Store } from "../store/index.ts";
 import { useUndoToast } from "../use-undo-toast.ts";
 import { ItemSheet } from "./item-sheet.tsx";
@@ -19,7 +20,8 @@ const message = (err: unknown) => (err instanceof DomainError ? err.message : "O
 
 export function Home({ store }: { store: Store }) {
   const { domain, loading } = useStore(store);
-  const view = useMemo(() => homeView(domain), [domain]);
+  const today = localDay();
+  const view = useMemo(() => homeView(domain, today), [domain, today]);
 
   const [error, setError] = useState<string | null>(null);
   const [sheetItemId, setSheetItemId] = useState<string | null>(null);

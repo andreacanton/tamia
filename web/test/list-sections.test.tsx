@@ -24,6 +24,11 @@ function makeItem(overrides: Partial<Item> = {}): Item {
     homeOrder: null,
     reminderOrder: null,
     checkPlace: null,
+    dueOn: null,
+    repeat: null,
+    noticeDays: 0,
+    doneOn: null,
+    reminderSince: null,
     ...overrides,
   };
 }

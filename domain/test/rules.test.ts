@@ -30,7 +30,8 @@ import {
 } from "../src/index.ts";
 
 let counter = 0;
-const ctxAt = (now: number, clientId = "phone-a") => ({ now, clientId, newId: () => `id-${String(++counter).padStart(6, "0")}` });
+const TODAY = "2026-03-10";
+const ctxAt = (now: number, clientId = "phone-a") => ({ now, clientId, newId: () => `id-${String(++counter).padStart(6, "0")}`, today: TODAY });
 
 /** Plans an intent and applies it, returning the new state and the events. */
 function run(state: DomainState, intent: Intent, now = 1000, clientId = "phone-a") {
@@ -383,7 +384,7 @@ describe("plan", () => {
     expect(giaccaRecent.field).toBe("state");
     step({ type: "undo", events: [giaccaRecent] }, 310);
     expect(state.items.get(giacca)).toMatchObject({ state: "reminder", homeOrder: savedOrder });
-    expect(homeView(state).reminders.map((r) => r.item.name)).toEqual(["Ritirare giacca", "Portare scarpe"]);
+    expect(homeView(state, TODAY).reminders.map((r) => r.item.name)).toEqual(["Ritirare giacca", "Portare scarpe"]);
 
     // 3. First-time checked watchlist item: boughtAt has prev === undefined; undo sets boughtAt to null and .
     step({ type: "check", itemId: olio }, 400);
@@ -468,6 +469,7 @@ describe("plan", () => {
           now: 5000,
           clientId: "phone-a",
           newId: () => `never-${++ids}`,
+          today: TODAY,
         }),
       ).toThrow(DomainError);
       expect(ids).toBe(0);
@@ -603,14 +605,14 @@ describe("route", () => {
     state = run(state, { type: "checkAt", itemId: pane, placeId: a, index: 0 }).state;
     expect(state.routes.get(routeKey(pane, a))).toBeCloseTo(3.5);
     state = run(state, { type: "setState", itemId: pane, state: "needed" }).state;
-    expect(storeView(state, a).needed.map((r) => r.item.name)).toEqual(["Latte", "Pane", "Mele", "Zucchero"]);
+    expect(storeView(state, a, TODAY).needed.map((r) => r.item.name)).toEqual(["Latte", "Pane", "Mele", "Zucchero"]);
 
     state = run(state, { type: "move", placeId: a, itemId: mele, to: 1 }).state;
-    expect(storeView(state, a).needed.map((r) => r.item.name)).toEqual(["Latte", "Mele", "Pane", "Zucchero"]);
+    expect(storeView(state, a, TODAY).needed.map((r) => r.item.name)).toEqual(["Latte", "Mele", "Pane", "Zucchero"]);
   });
 
   describe("move", () => {
-    const names = (state: DomainState, place: string) => storeView(state, place).needed.map((r) => r.item.name);
+    const names = (state: DomainState, place: string) => storeView(state, place, TODAY).needed.map((r) => r.item.name);
     const weights = (state: DomainState, place: string, ...n: string[]) => n.map((x) => state.routes.get(routeKey(itemId(state, x), place)));
     const withWeights = (w: Record<string, number>) => {
       let state = base();
@@ -620,8 +622,8 @@ describe("route", () => {
       return { state, a };
     };
     const mv = (state: DomainState, a: string, name: string, direction: "up" | "down") => {
-      const at = storeView(state, a).needed.findIndex((r) => r.item.name === name);
-      return run(state, { type: "move", placeId: a, itemId: itemId(state, name), to: direction === "up" ? Math.max(0, at - 1) : Math.min(storeView(state, a).needed.length - 1, at + 1) });
+      const at = storeView(state, a, TODAY).needed.findIndex((r) => r.item.name === name);
+      return run(state, { type: "move", placeId: a, itemId: itemId(state, name), to: direction === "up" ? Math.max(0, at - 1) : Math.min(storeView(state, a, TODAY).needed.length - 1, at + 1) });
     };
     const mvTo = (state: DomainState, a: string, name: string, to: number) => run(state, { type: "move", placeId: a, itemId: itemId(state, name), to });
 
@@ -718,9 +720,9 @@ describe("route", () => {
 });
 
 describe("home order", () => {
-  const reminders = (state: DomainState) => homeView(state).reminders.map((r) => r.item.name);
-  const needed = (state: DomainState) => homeView(state).needed.map((r) => r.item.name);
-  const watchlist = (state: DomainState) => homeView(state).watchlist.map((r) => r.item.name);
+  const reminders = (state: DomainState) => homeView(state, TODAY).reminders.map((r) => r.item.name);
+  const needed = (state: DomainState) => homeView(state, TODAY).needed.map((r) => r.item.name);
+  const watchlist = (state: DomainState) => homeView(state, TODAY).watchlist.map((r) => r.item.name);
   const base = () => {
     let state = seed(
       { type: "addPlace", name: "Store A" },
@@ -845,7 +847,7 @@ describe("home order", () => {
   test("the Home order is independent from the route of a place", () => {
     let state = seed({ type: "addPlace", name: "Store A" }, { type: "add", text: "Latte" }, { type: "add", text: "Mele" }, { type: "add", text: "Pane" });
     const a = placeId(state, "Store A");
-    const route = () => storeView(state, a).needed.map((r) => r.item.name);
+    const route = () => storeView(state, a, TODAY).needed.map((r) => r.item.name);
     state = run(state, { type: "move", placeId: a, itemId: itemId(state, "Pane"), to: 0 }).state;
     expect(route()).toEqual(["Pane", "Latte", "Mele"]);
     expect(needed(state)).toEqual(["Latte", "Mele", "Pane"]);
@@ -861,10 +863,10 @@ describe("home order", () => {
     const a = placeId(state, "Store A");
     for (const name of ["Ritirare giacca", "Portare scarpe"]) state = run(state, { type: "editItem", itemId: itemId(state, name), fields: { placeId: a } }).state;
     state = mvTo(state, "Ritirare giacca", 0).state;
-    expect(storeView(state, a).reminders.map((r) => r.item.name)).toEqual(["Ritirare giacca", "Portare scarpe"]);
+    expect(storeView(state, a, TODAY).reminders.map((r) => r.item.name)).toEqual(["Ritirare giacca", "Portare scarpe"]);
     state = mvTo(state, "Ritirare giacca", 2).state;
     expect(reminders(state)).toEqual(["Comprare francobolli", "Portare scarpe", "Ritirare giacca"]);
-    expect(storeView(state, a).reminders.map((r) => r.item.name)).toEqual(["Portare scarpe", "Ritirare giacca"]);
+    expect(storeView(state, a, TODAY).reminders.map((r) => r.item.name)).toEqual(["Portare scarpe", "Ritirare giacca"]);
   });
 
   test("target equal to the current index does nothing; invalid targets and catalog items throw", () => {
@@ -933,7 +935,7 @@ describe("views", () => {
     expect(suggestedPlace(state, item)!.id).toBe(b);
     state = run(state, { type: "editItem", itemId: item, fields: { placeId: a } }).state;
     expect(suggestedPlace(state, item)!.id).toBe(a);
-    expect(homeView(state).needed[0]).toMatchObject({ price: { cents: 240 } });
+    expect(homeView(state, TODAY).needed[0]).toMatchObject({ price: { cents: 240 } });
   });
 
   test("nearestPlace picks the nearer overlapping place and ignores others", () => {
@@ -961,14 +963,14 @@ describe("views", () => {
     state = run(state, { type: "editItem", itemId: giacca, fields: { state: "reminder", placeId: b } }).state;
     state = run(state, { type: "editItem", itemId: pane, fields: { placeId: b } }).state;
     state = run(state, { type: "setPrice", itemId: olio, placeId: a, amountCents: 850, quantity: 1, quantityUnit: "l", observedOn: "2026-01-01" }).state;
-    expect(storeView(state, a).watchlist[0]).toMatchObject({ missingPrice: false });
+    expect(storeView(state, a, TODAY).watchlist[0]).toMatchObject({ missingPrice: false });
     // Olio is linked to Store A only (its price): Store B's watchlist leaves it out, like Needed.
-    expect(storeView(state, b).watchlist).toEqual([]);
-    expect(storeView(state, a).reminders).toEqual([]);
-    expect(storeView(state, b).reminders.map((r) => r.item.name)).toEqual(["Ritirare giacca"]);
-    expect(storeView(state, a).elsewhere.map((r) => r.item.name)).toEqual(["Pane"]);
-    expect(storeView(state, a).needed[0]).toBeUndefined();
-    expect(storeView(state, b).needed[0]).toMatchObject({ missingPrice: true });
+    expect(storeView(state, b, TODAY).watchlist).toEqual([]);
+    expect(storeView(state, a, TODAY).reminders).toEqual([]);
+    expect(storeView(state, b, TODAY).reminders.map((r) => r.item.name)).toEqual(["Ritirare giacca"]);
+    expect(storeView(state, a, TODAY).elsewhere.map((r) => r.item.name)).toEqual(["Pane"]);
+    expect(storeView(state, a, TODAY).needed[0]).toBeUndefined();
+    expect(storeView(state, b, TODAY).needed[0]).toMatchObject({ missingPrice: true });
   });
 
   test("storeView watchlist follows the Needed rule at every place: linked here or linked nowhere", () => {
@@ -984,7 +986,7 @@ describe("views", () => {
     for (const id of [caffe, riso, sale]) state = run(state, { type: "setState", itemId: id, state: "watchlist" }).state;
     state = run(state, { type: "setAvailable", itemId: caffe, placeId: a, available: true }).state;
     state = run(state, { type: "setAvailable", itemId: riso, placeId: b, available: true }).state;
-    const names = (placeId: string) => storeView(state, placeId).watchlist.map((r) => r.item.name);
+    const names = (placeId: string) => storeView(state, placeId, TODAY).watchlist.map((r) => r.item.name);
     expect(names(a)).toEqual(["Caffè", "Sale"]);
     expect(names(b)).toEqual(["Riso", "Sale"]);
   });
@@ -1015,7 +1017,7 @@ describe("views", () => {
     state = run(state, price(aceto, 450, "l")).state;
     state = run(state, price(farina, 350, "kg")).state;
 
-    const watchlist = storeView(state, a).watchlist;
+    const watchlist = storeView(state, a, TODAY).watchlist;
     expect(watchlist.map((r) => r.item.name)).toEqual(["Aceto", "Burro", "Farina", "Olio", "Tonno"]);
   });
 
@@ -1036,10 +1038,10 @@ describe("views", () => {
       state = run(state, { type: "editItem", itemId: x, fields: { placeId: a } }).state;
       state = run(state, { type: "setAvailable", itemId: x, placeId: b, available: true }).state;
       state = run(state, price(x, c)).state;
-      for (const p of [a, b, c]) expect(storeView(state, p).needed.map((r) => r.item.name)).toContain("Farina");
-      expect(storeView(state, b).needed.find((r) => r.item.id === x)).toMatchObject({ missingPrice: true });
-      expect(storeView(state, d).needed.map((r) => r.item.name)).not.toContain("Farina");
-      expect(storeView(state, d).elsewhere.map((r) => [r.item.name, r.place?.id])).toEqual([["Farina", a]]);
+      for (const p of [a, b, c]) expect(storeView(state, p, TODAY).needed.map((r) => r.item.name)).toContain("Farina");
+      expect(storeView(state, b, TODAY).needed.find((r) => r.item.id === x)).toMatchObject({ missingPrice: true });
+      expect(storeView(state, d, TODAY).needed.map((r) => r.item.name)).not.toContain("Farina");
+      expect(storeView(state, d, TODAY).elsewhere.map((r) => [r.item.name, r.place?.id])).toEqual([["Farina", a]]);
     });
 
     test("suggestedPlace falls back to an available place; unlinked items are needed everywhere", () => {
@@ -1048,9 +1050,9 @@ describe("views", () => {
       expect(suggestedPlace(state, y)).toBeNull();
       state = run(state, { type: "setAvailable", itemId: y, placeId: b, available: true }).state;
       expect(suggestedPlace(state, y)!.id).toBe(b);
-      expect(storeView(state, a).needed.map((r) => r.item.name)).toEqual(["Farina", "Zucchero"]);
-      expect(storeView(state, a).elsewhere.map((r) => r.item.name)).toEqual(["Sale"]);
-      expect(storeView(state, b).needed.map((r) => r.item.name)).toEqual(["Farina", "Sale", "Zucchero"]);
+      expect(storeView(state, a, TODAY).needed.map((r) => r.item.name)).toEqual(["Farina", "Zucchero"]);
+      expect(storeView(state, a, TODAY).elsewhere.map((r) => r.item.name)).toEqual(["Sale"]);
+      expect(storeView(state, b, TODAY).needed.map((r) => r.item.name)).toEqual(["Farina", "Sale", "Zucchero"]);
       expect(linkedPlaces(state, z)).toEqual([]);
     });
 
@@ -1059,8 +1061,8 @@ describe("views", () => {
       const [a, b, x] = [placeId(state, "Store A"), placeId(state, "Store B"), itemId(state, "Farina")] as [string, string, string];
       state = run(state, { type: "editItem", itemId: x, fields: { state: "reminder", placeId: a } }).state;
       state = run(state, { type: "setAvailable", itemId: x, placeId: b, available: true }).state;
-      expect(storeView(state, a).reminders.map((r) => r.item.name)).toEqual(["Farina"]);
-      expect(storeView(state, b).reminders).toEqual([]);
+      expect(storeView(state, a, TODAY).reminders.map((r) => r.item.name)).toEqual(["Farina"]);
+      expect(storeView(state, b, TODAY).reminders).toEqual([]);
     });
 
     test("a place stays linked while priced or available, and drops out when neither", () => {
@@ -1505,8 +1507,8 @@ describe("shared cart", () => {
     expect(s.cart(s.a, T0 + 1)).toEqual(["Ritirare pacco"]);
     s.step({ type: "undo", events: cartView(s.state, s.log, s.a, T0 + 1)[0]!.events }, T0 + 2);
     expect(s.state.items.get(pacco)).toEqual(before);
-    expect(homeView(s.state).reminders.map((r) => r.item.name)).toEqual(["Ritirare pacco", "Cambiare pile"]);
-    expect(storeView(s.state, s.b).reminders.map((r) => r.item.name)).toEqual(["Ritirare pacco"]);
+    expect(homeView(s.state, TODAY).reminders.map((r) => r.item.name)).toEqual(["Ritirare pacco", "Cambiare pile"]);
+    expect(storeView(s.state, s.b, TODAY).reminders.map((r) => r.item.name)).toEqual(["Ritirare pacco"]);
     expect(s.state.routes.size).toBe(0);
     expect(s.cart(s.a, T0 + 3)).toEqual([]);
   });
@@ -1522,7 +1524,7 @@ describe("shared cart", () => {
     expect(cartView(s.state, [...s.log].reverse(), s.a, T0 + 3).map((r) => r.item.name)).toEqual(["Arance", "Olio", "Pile"]);
     for (const name of ["Arance", "Olio", "Pile"]) s.step({ type: "setState", itemId: s.id(name), state: "needed" }, T0 + 4);
     expect(s.cart(s.a, T0 + 5)).toEqual([]);
-    expect(storeView(s.state, s.a).needed.map((r) => r.item.name)).toEqual(["Pile", "Olio", "Arance"]);
+    expect(storeView(s.state, s.a, TODAY).needed.map((r) => r.item.name)).toEqual(["Pile", "Olio", "Arance"]);
   });
 
   test("two devices checking the same watchlist item make one cart row, the later check", () => {
@@ -1568,7 +1570,7 @@ describe("deleteItem", () => {
     expect("event" in validateEvent(events[0])).toBe(true);
     expect(validateEvent({ ...events[0], value: "yes" })).toHaveProperty("error");
     expect(state.items.has(id)).toBe(false);
-    expect(homeView(state).needed).toEqual([]);
+    expect(homeView(state, TODAY).needed).toEqual([]);
     expect(search(state, "aceto")).toEqual([]);
     expect(() => plan(state, { type: "check", itemId: id }, ctxAt(300))).toThrow(DomainError);
   });
@@ -1586,7 +1588,7 @@ describe("deleteItem", () => {
     for (const at of [200, 400]) {
       const gone = run(state, { type: "deleteItem", itemId: id }, at);
       state = run(gone.state, { type: "undo", events: gone.events }, at + 100).state;
-      expect(homeView(state)).toEqual(homeView(priced));
+      expect(homeView(state, TODAY)).toEqual(homeView(priced, TODAY));
     }
   });
 
@@ -1596,7 +1598,7 @@ describe("deleteItem", () => {
     expect(applyEvents(gone, late).items.has(id)).toBe(false);
     const again = run(gone, { type: "add", text: "Aceto" }, 400).state;
     expect(itemId(again, "Aceto")).not.toBe(id);
-    expect(homeView(again).needed[0]?.price).toBeNull();
+    expect(homeView(again, TODAY).needed[0]?.price).toBeNull();
   });
 });
 
@@ -1632,7 +1634,7 @@ describe("deletePlace", () => {
     expect(bestPrice(state, aceto)!.price.cents).toBe(300);
     expect(state.items.get(burro)!.placeId).toBeNull();
     expect(linkedPlaces(state, burro)).toEqual([]);
-    const store = storeView(state, b);
+    const store = storeView(state, b, TODAY);
     expect(store.needed.map((r) => r.item.name)).toEqual(["Aceto", "Burro"]);
     expect(store.reminders.map((r) => r.item.name)).toEqual(["Colla"]);
     expect(() => plan(state, { type: "editPlace", placeId: a, fields: { name: "Store C" } }, ctxAt(300))).toThrow(DomainError);
@@ -1643,7 +1645,7 @@ describe("deletePlace", () => {
     const back = run(gone.state, { type: "undo", events: gone.events }, 300).state;
     expect(back.places).toEqual(base.places);
     expect(back.items).toEqual(base.items);
-    expect(homeView(back)).toEqual(homeView(base));
+    expect(homeView(back, TODAY)).toEqual(homeView(base, TODAY));
   });
 
   test("a star given to it meanwhile on another phone does not leave the item tied to it", () => {

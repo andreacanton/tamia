@@ -26,7 +26,7 @@ export function PushSwitch({ state, busy, failure, onToggle }: PushSwitchProps) 
           Notifica alle 9:00
         </p>
         <p class="push-row-sub" id="push-sub">
-          Una al giorno, solo se c'è qualcosa da fare
+          Una al giorno, solo se c'è qualcosa da fare o da consumare
         </p>
       </div>
       <button

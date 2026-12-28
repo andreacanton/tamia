@@ -1,7 +1,8 @@
-// The daily notification: at 9:00 local time, one to each device when a dated memo is to do.
+// The daily notification: at 9:00 local time, one to each device when a dated memo is to do
+// or something in the pantry is to consume.
 
 import type { Database } from "bun:sqlite";
-import { memoView, project, type DomainEvent } from "@tamia/domain";
+import { memoView, pantryView, project, type DomainEvent } from "@tamia/domain";
 import { allEvents } from "../db/events.ts";
 import { encryptPush, vapidAuthorization, type VapidKeys } from "./crypto.ts";
 import { claimDay, deleteDevice, pendingDevices, vapidKeys, type Device } from "./devices.ts";
@@ -20,7 +21,9 @@ const ATTEMPTS = 3;
 const RETRY_MS = 2_000;
 /** A push service asking to wait longer than this is given up on for the day. */
 const MAX_RETRY_MS = 30_000;
-const TITLE = "Da ricordare";
+const MEMOS = "Da ricordare";
+const EXPIRING = "Da consumare";
+const BOTH = "Da ricordare e da consumare";
 const NAMES = 3;
 const MAX_NAME = 80;
 
@@ -36,13 +39,26 @@ export function dailyStep({ day, hour }: LocalTime, lastNotifiedOn: string | nul
   return hasDue ? "send" : "skip";
 }
 
-/** Names of the dated memos to do on `today`, late ones first, then by date. Undated ones never notify. */
-export function dueMemos(events: readonly DomainEvent[], today: string): string[] {
-  return memoView(project(events), today)
-    .due.map((r) => r.item)
-    .filter((item) => item.dueOn !== null)
-    .sort((a, b) => a.dueOn!.localeCompare(b.dueOn!) || a.name.localeCompare(b.name, "it"))
-    .map((item) => item.name);
+/** What the notification of a day names, each list in the order it is named. */
+export interface Due {
+  memos: string[];
+  expiring: string[];
+}
+
+/**
+ * The dated memos to do on `today`, late ones first, then by date (undated ones never notify), and what is
+ * to consume, as the screens show it, earliest date first.
+ */
+export function dueNames(events: readonly DomainEvent[], today: string): Due {
+  const state = project(events);
+  return {
+    memos: memoView(state, today)
+      .due.map((r) => r.item)
+      .filter((item) => item.dueOn !== null)
+      .sort((a, b) => a.dueOn!.localeCompare(b.dueOn!) || a.name.localeCompare(b.name, "it"))
+      .map((item) => item.name),
+    expiring: pantryView(state, today).toConsume.map((r) => r.item.name),
+  };
 }
 
 const short = (name: string) => {
@@ -50,10 +66,26 @@ const short = (name: string) => {
   return chars.length > MAX_NAME ? `${chars.slice(0, MAX_NAME - 1).join("")}…` : name;
 };
 
-export function memoPayload(names: readonly string[]): { title: string; body: string } {
+const list = (names: readonly string[]) => {
   const rest = names.length - NAMES;
   const more = rest <= 0 ? "" : rest === 1 ? " e un altro" : ` e altri ${rest}`;
-  return { title: TITLE, body: names.slice(0, NAMES).map(short).join(", ") + more };
+  return names.slice(0, NAMES).map(short).join(", ") + more;
+};
+
+/** `open` is the screen a tap leads to: a word the service worker knows, never a URL. */
+export interface Payload {
+  title: string;
+  body: string;
+  open: "memo" | "pantry" | "home";
+}
+
+/** The message of the day; null when there is nothing to say. */
+export function dailyPayload({ memos, expiring }: Due): Payload | null {
+  if (memos.length > 0 && expiring.length > 0) {
+    return { title: BOTH, body: `${MEMOS}: ${list(memos)}\n${EXPIRING}: ${list(expiring)}`, open: "home" };
+  }
+  if (expiring.length > 0) return { title: EXPIRING, body: list(expiring), open: "pantry" };
+  return memos.length > 0 ? { title: MEMOS, body: list(memos), open: "memo" } : null;
 }
 
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -129,8 +161,8 @@ export async function runDaily(options: DailyOptions): Promise<void> {
   if (dailyStep(time, null, true) === "wait") return;
   const devices = pendingDevices(db, time.day);
   if (devices.length === 0) return;
-  const names = dueMemos(allEvents(db), time.day);
-  const message = names.length > 0 ? { payload: new TextEncoder().encode(JSON.stringify(memoPayload(names))), keys: await vapidKeys(db) } : null;
+  const content = dailyPayload(dueNames(allEvents(db), time.day));
+  const message = content ? { payload: new TextEncoder().encode(JSON.stringify(content)), keys: await vapidKeys(db) } : null;
   await Promise.all(
     devices.map(async (device) => {
       try {

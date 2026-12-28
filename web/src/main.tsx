@@ -7,7 +7,7 @@ import { Toast } from "./components/toast.tsx";
 import { useMode } from "./mode.ts";
 import { useLogoSync } from "./use-logo-sync.ts";
 import { usePullRefresh } from "./use-pull-refresh.ts";
-import { checkForUpdate, listenForOpenMemo, registerServiceWorker } from "./pwa.ts";
+import { checkForUpdate, listenForNotificationTap, registerServiceWorker } from "./pwa.ts";
 import { push } from "./push.ts";
 import { Home } from "./screens/home.tsx";
 import { Memo, MemoHeader } from "./screens/memo.tsx";
@@ -195,7 +195,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
   window.addEventListener("online", resync);
   // Fails at once and turns on the offline icon, also when nothing is waiting to be sent.
   window.addEventListener("offline", resync);
-  if ("serviceWorker" in navigator) listenForOpenMemo(navigator.serviceWorker, location);
+  if ("serviceWorker" in navigator) listenForNotificationTap(navigator.serviceWorker, location);
   void push.resync();
 
   const root = document.getElementById("app");

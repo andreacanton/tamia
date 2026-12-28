@@ -168,3 +168,23 @@ test.describe("opened from the notification with a place detected", () => {
     }
   });
 });
+
+test("the worker asks for the pantry screen and for Home", async ({ page }) => {
+  await fakePush(page, "default");
+  await page.goto("/#/memo");
+  const ask = (screen: string) =>
+    page.evaluate(
+      (screen) => navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "OPEN_SCREEN", screen } })),
+      screen,
+    );
+  await expect(page.getByRole("heading", { name: "Memo", exact: true })).toBeVisible();
+
+  await ask("pantry");
+  await expect(page).toHaveURL(/#\/dispensa$/);
+  await expect(page.getByRole("heading", { name: "Dispensa", exact: true })).toBeVisible();
+
+  await ask("home");
+  await expect(page).toHaveURL(/#\/$/);
+  await expect(page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dispensa", exact: true })).toHaveCount(0);
+});

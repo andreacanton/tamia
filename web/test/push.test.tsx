@@ -166,7 +166,7 @@ describe("the switch", () => {
   test("on and off can be tapped", () => {
     expect(view({}).toggle).toMatchObject({ "aria-checked": false, disabled: false });
     expect(view({ state: "on" }).toggle).toMatchObject({ "aria-checked": true, disabled: false });
-    expect(view({}).text).toBe("Notifica alle 9:00Una al giorno, solo se c'è qualcosa da fare");
+    expect(view({}).text).toBe("Notifica alle 9:00Una al giorno, solo se c'è qualcosa da fare o da consumare");
   });
 
   test("the other states are disabled and say why", () => {

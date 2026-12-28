@@ -24,6 +24,7 @@ bun run import <export.json>   # Keep import, first pass: writes data/keep-revie
 bun run import --apply data/keep-review.json --author <login> [--replace]   # second pass, needs DATABASE_PATH
 bun run test:e2e       # Playwright end-to-end test (builds web, temp DB, free port)
 scripts/update.sh      # unattended update: git pull, pull latest GHCR image and recreate container if something changed
+scripts/trigger-update.sh   # on the host: run the update service now and wait (forced command of the CI deploy key)
 docker compose pull && docker compose up -d   # pull the GHCR image and run it (host network)
 ```
 

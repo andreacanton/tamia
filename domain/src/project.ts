@@ -45,7 +45,10 @@ export class DomainState {
       route: new Map(),
       availability: new Map(),
     };
+    /** Time of the winning `item.state` event, the fallback of `reminderSince`. */
+    const stateAt = new Map<string, number>();
     for (const slot of slots.values()) {
+      if (slot.entity === "item" && slot.field === "state") stateAt.set(slot.entityId, slot.at);
       const group = groups[slot.entity];
       const fields = group.get(slot.entityId) ?? {};
       fields[slot.field] = slot.value;
@@ -77,6 +80,11 @@ export class DomainState {
             homeOrder: (f.homeOrder as number | null) ?? null,
             reminderOrder: (f.reminderOrder as number | null) ?? null,
             checkPlace: (f.checkPlace as string | null) ?? null,
+            dueOn: (f.dueOn as string | null) ?? null,
+            repeat: (f.repeat as Item["repeat"]) ?? null,
+            noticeDays: (f.noticeDays as number) ?? 0,
+            doneOn: (f.doneOn as string | null) ?? null,
+            reminderSince: (f.reminderSince as number | null) ?? (f.state === "reminder" ? stateAt.get(id)! : null),
           }
         : undefined,
     );

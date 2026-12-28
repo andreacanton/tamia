@@ -19,6 +19,7 @@ import {
 import { unitPrice, type QuantityUnit } from "./price.ts";
 import type { DomainState, Item, Place } from "./project.ts";
 import { normalizeQuantity } from "./quantity.ts";
+import { isCalendarDay, isNoticeDays, isRepeat, nextDue, sameRepeat, shortestInterval, type Repeat } from "./schedule.ts";
 import { normalizeText } from "./text.ts";
 import { fallbackPlace, homeOrderOf, homeView, storeView } from "./views.ts";
 
@@ -26,10 +27,15 @@ export interface PlanContext {
   now: number;
   clientId: string;
   newId(): string;
+  /** The author's local calendar day, `YYYY-MM-DD`. */
+  today: string;
 }
 
 /** The item fields edited in the item sheet; the preferred place is in `saveItem` on its own. */
-export type SheetFields = Pick<ItemFields, "name" | "quantity" | "unit" | "state" | "threshold" | "note">;
+export type SheetFields = Pick<
+  ItemFields,
+  "name" | "quantity" | "unit" | "state" | "threshold" | "note" | "dueOn" | "repeat" | "noticeDays"
+>;
 
 /** What the item sheet changes at one place. The steps apply in this order: unlink, available, price. */
 export interface PlaceChange {
@@ -46,7 +52,8 @@ export type Intent =
   /**
    * Everything the item sheet saves, as one batch or not at all. `opened` holds the fields as they were
    * when the sheet opened: a field still equal to it was not touched by the user and is not written, so
-   * a change made meanwhile on another phone survives. `places` applies in order, then `preferredPlaceId`
+   * a change made meanwhile on another phone survives. For an item that was not a memo, the sheet gives
+   * no schedule (`dueOn` and `repeat` null, `noticeDays` 0). `places` applies in order, then `preferredPlaceId`
    * (set only when the user moved the star).
    */
   | { type: "saveItem"; itemId: string; opened: SheetFields; fields: SheetFields; places: readonly PlaceChange[]; preferredPlaceId?: string }
@@ -89,8 +96,8 @@ const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.s
 class Emitter {
   readonly events: DomainEvent[] = [];
   constructor(
-    private readonly state: DomainState,
-    private readonly ctx: PlanContext,
+    readonly state: DomainState,
+    readonly ctx: PlanContext,
   ) {}
 
   set(entity: Entity, entityId: string, field: string, value: unknown): void {
@@ -147,9 +154,77 @@ const cleanName = (name: unknown, emptyMessage: string, subject: string): string
 function checkEvents(state: DomainState, ctx: PlanContext, itemId: string): Emitter {
   const item = itemOf(state, itemId);
   const out = new Emitter(state, ctx);
-  if (item.state === "needed" || item.state === "reminder") setItemState(out, item, "catalog");
+  if (item.state === "reminder" && item.repeat) repeatMemo(out, item, item.repeat);
+  else if (item.state === "needed" || item.state === "reminder") setItemState(out, item, "catalog");
   else if (item.state === "watchlist") out.set("item", itemId, "boughtAt", ctx.now);
   return out;
+}
+
+/** A check of a repeating memo: it stays a memo, moves to its next date and comes back on top of the others. */
+function repeatMemo(out: Emitter, item: Item, repeat: Repeat): void {
+  const { today } = out.ctx;
+  // Always written, even when unchanged: the cart finds a check by this event (see `cartView`).
+  out.set("item", item.id, "doneOn", today);
+  out.setIfChanged("item", item.id, "dueOn", nextDue(repeat, item.dueOn, today), item.dueOn);
+  const orders = [...out.state.items.values()]
+    .filter((i) => i.state === "reminder" && i.id !== item.id)
+    .map(homeOrderOf)
+    .filter((order) => order !== null);
+  out.setIfChanged("item", item.id, "homeOrder", orders.length > 0 ? Math.min(...orders) - 1 : 0, item.homeOrder);
+}
+
+type Schedule = Pick<ItemFields, "dueOn" | "repeat" | "noticeDays">;
+const NO_SCHEDULE: Schedule = { dueOn: null, repeat: null, noticeDays: 0 };
+
+/** One value of a schedule field coming from an edit, checked on its own. */
+function scheduleValue(field: keyof Schedule, raw: unknown): unknown {
+  if (field === "noticeDays") {
+    if (!isNoticeDays(raw)) throw new DomainError("Il preavviso non è valido.");
+    return raw;
+  }
+  if (raw === null) return null;
+  if (field === "dueOn") {
+    if (!isCalendarDay(raw)) throw new DomainError("La data non è valida.");
+    return raw;
+  }
+  // The anchor is the domain's own: one passed back with the repetition is dropped.
+  const { anchor: _, ...repeat } = raw as Repeat;
+  if (typeof raw !== "object" || !isRepeat(repeat)) throw new DomainError("La ripetizione non è valida.");
+  return repeat;
+}
+
+/** The schedule an edit leaves on an item that will be in `state`; undefined when the edit has nothing to write. */
+function editedSchedule(item: Item, state: ItemState, edit: Partial<Schedule>): Schedule | undefined {
+  if (Object.keys(edit).length === 0) return undefined;
+  if (state !== "reminder") {
+    if (edit.dueOn || edit.repeat || edit.noticeDays) throw new DomainError("Solo un memo può avere una data, una ripetizione o un preavviso.");
+    return undefined;
+  }
+  // What a memo to be has on it is stale: it starts with no schedule.
+  const before: Schedule = item.state === "reminder" ? { dueOn: item.dueOn, repeat: item.repeat, noticeDays: item.noticeDays } : NO_SCHEDULE;
+  const next = { ...before, ...(edit.dueOn === null && NO_SCHEDULE), ...edit };
+  const { dueOn, repeat, noticeDays } = next;
+  if (edit.dueOn && edit.dueOn !== before.dueOn && (edit.dueOn < "2000-01-01" || edit.dueOn > "2100-12-31")) {
+    throw new DomainError("La data deve essere tra il 2000 e il 2100.");
+  }
+  if (repeat && !dueOn) throw new DomainError("Per ripetere un memo serve una data.");
+  if (noticeDays > 0 && !dueOn) throw new DomainError("Per il preavviso serve una data.");
+  if (repeat && noticeDays >= shortestInterval(repeat)) throw new DomainError("Il preavviso deve essere più corto della ripetizione.");
+  return { ...next, repeat: anchored(repeat, before, dueOn) };
+}
+
+/** `repeat` with its anchor: a new date or repetition counted from the due day starts a new series. */
+function anchored(repeat: Repeat | null, before: Schedule, dueOn: string | null): Repeat | null {
+  if (!repeat) return null;
+  if (before.repeat && sameRepeat(before.repeat, repeat) && (repeat.from === "done" || dueOn === before.dueOn)) return before.repeat;
+  const { every, unit, from } = repeat;
+  return from === "due" ? { every, unit, from, anchor: dueOn! } : { every, unit, from };
+}
+
+function setSchedule(out: Emitter, item: Item, { dueOn, repeat, noticeDays }: Schedule): void {
+  out.setIfChanged("item", item.id, "dueOn", dueOn, item.dueOn);
+  out.setIfChanged("item", item.id, "repeat", repeat, item.repeat);
+  out.setIfChanged("item", item.id, "noticeDays", noticeDays, item.noticeDays);
 }
 
 function add(state: DomainState, ctx: PlanContext, text: string): DomainEvent[] {
@@ -187,9 +262,16 @@ function editItem(state: DomainState, ctx: PlanContext, itemId: string, fields: 
   const item = itemOf(state, itemId);
   const movingToCatalog = fields.state === "catalog" && item.state !== "catalog";
   const changes: [string, unknown][] = [];
+  const scheduleEdit: Record<string, unknown> = {};
   for (const [field, raw] of Object.entries(fields)) {
     if (raw === undefined) continue;
     if (!(ITEM_FIELDS as string[]).includes(field)) throw new DomainError("Campo dell'articolo sconosciuto.");
+    if (field === "dueOn" || field === "repeat" || field === "noticeDays") {
+      scheduleEdit[field] = scheduleValue(field, raw);
+      continue;
+    }
+    if (field === "doneOn") throw new DomainError("L'ultima volta si scrive solo spuntando il memo.");
+    if (field === "reminderSince") throw new DomainError("La data di creazione del memo non si può modificare.");
     if (field === "checkPlace") throw new DomainError("Il luogo della spunta si scrive solo spuntando in un luogo.");
     let value: unknown = raw;
     if (field === "name") value = cleanName(raw, "Il nome dell'articolo non può essere vuoto.", "Il nome dell'articolo");
@@ -211,14 +293,15 @@ function editItem(state: DomainState, ctx: PlanContext, itemId: string, fields: 
     }
     changes.push([field, value]);
   }
+  const nextState = fields.state ?? item.state;
+  const schedule = editedSchedule(item, nextState, scheduleEdit as Partial<Schedule>);
   const out = new Emitter(state, ctx);
   for (const [field, value] of changes) {
-    if (field === "state") {
-      setItemState(out, item, value as ItemState);
-      continue;
-    }
-    out.setIfChanged("item", itemId, field, value, item[field as keyof ItemFields]);
+    if (field !== "state") out.setIfChanged("item", itemId, field, value, item[field as keyof ItemFields]);
   }
+  // Last, and writing the schedule once: entering or leaving the memos resets it, unless the edit sets it.
+  if (fields.state !== undefined) setItemState(out, item, fields.state, schedule);
+  else if (schedule) setSchedule(out, item, schedule);
   return out.events;
 }
 
@@ -298,7 +381,7 @@ function reorder(ids: string[], itemId: string, to: number): string[] | null {
 function move(state: DomainState, ctx: PlanContext, i: Extract<Intent, { type: "move" }>): DomainEvent[] {
   itemOf(state, i.itemId);
   placeOf(state, i.placeId);
-  const ids = storeView(state, i.placeId).needed.map((r) => r.item.id);
+  const ids = storeView(state, i.placeId, ctx.today).needed.map((r) => r.item.id);
   if (!ids.includes(i.itemId)) return [];
   const order = reorder(ids, i.itemId, i.to);
   if (!order) return [];
@@ -316,9 +399,11 @@ function move(state: DomainState, ctx: PlanContext, i: Extract<Intent, { type: "
  */
 function moveHome(state: DomainState, ctx: PlanContext, i: Extract<Intent, { type: "moveHome" }>): DomainEvent[] {
   const item = itemOf(state, i.itemId);
-  const view = homeView(state);
+  const view = homeView(state, ctx.today);
   const rows = item.state === "needed" ? view.needed : item.state === "watchlist" ? view.watchlist : item.state === "reminder" ? view.reminders : null;
   if (!rows) throw new DomainError("L'articolo non è nella lista di casa.");
+  // An upcoming memo has no place to be moved in.
+  if (!rows.some((r) => r.item.id === i.itemId)) return [];
   const order = reorder(rows.map((r) => r.item.id), i.itemId, i.to);
   if (!order) return [];
   const items = order.map((id) => state.items.get(id)!);
@@ -332,12 +417,20 @@ function moveHome(state: DomainState, ctx: PlanContext, i: Extract<Intent, { typ
  * Emits a change of state; an item entering a Home section loses its Home order, so it goes after the
  * ordered items (also the legacy reminder order when it becomes a reminder), and an item moving to the
  * catalog clears its quantity. A check keeps the order, so undoing it puts the item back in its place.
+ * Entering or leaving the memos resets the schedule (`schedule` overrides the reset); `doneOn` stays.
  */
-function setItemState(out: Emitter, item: Item, state: ItemState): void {
+function setItemState(out: Emitter, item: Item, state: ItemState, schedule?: Schedule): void {
+  const entering = state === "reminder" && item.state !== "reminder";
+  const leaving = state !== "reminder" && item.state === "reminder";
   out.setIfChanged("item", item.id, "state", state, item.state);
   if (state !== item.state && state !== "catalog") out.setIfChanged("item", item.id, "homeOrder", null, item.homeOrder);
   if (state === "reminder" && item.state !== "reminder") out.setIfChanged("item", item.id, "reminderOrder", null, item.reminderOrder);
   if (state === "catalog" && item.state !== "catalog") out.setIfChanged("item", item.id, "quantity", null, item.quantity);
+  if (entering) out.set("item", item.id, "reminderSince", out.ctx.now);
+  // Its age so far, so that an undo does not make it look new.
+  if (leaving && out.state.get("item", item.id, "reminderSince") === undefined) out.set("item", item.id, "reminderSince", item.reminderSince);
+  const next = schedule ?? (entering || leaving ? NO_SCHEDULE : undefined);
+  if (next) setSchedule(out, item, next);
 }
 
 function undo(state: DomainState, ctx: PlanContext, events: DomainEvent[]): DomainEvent[] {
@@ -357,6 +450,10 @@ function undo(state: DomainState, ctx: PlanContext, events: DomainEvent[]): Doma
     else if (e.entity === "route" && e.field === "weight") out.set("route", e.entityId, "weight", null);
     else if (e.entity === "item" && (e.field === "homeOrder" || e.field === "reminderOrder")) out.set("item", e.entityId, e.field, null);
     else if (e.entity === "item" && (e.field === "placeId" || e.field === "checkPlace") && e.value !== null) out.set("item", e.entityId, e.field, null);
+    else if (e.entity === "item" && (e.field === "dueOn" || e.field === "repeat" || e.field === "doneOn") && e.value !== null)
+      out.set("item", e.entityId, e.field, null);
+    else if (e.entity === "item" && e.field === "noticeDays" && e.value !== 0) out.set("item", e.entityId, e.field, 0);
+    // `reminderSince` stays: written when a memo leaves, it keeps its age.
     else if (e.entity === "price" && e.value !== null) out.set("price", e.entityId, "price", null);
     else if (e.entity === "availability" && e.value === true) out.set("availability", e.entityId, "available", false);
   }
@@ -467,13 +564,23 @@ function saveItem(state: DomainState, ctx: PlanContext, i: Extract<Intent, { typ
       const first = batch.get(key);
       const { prev: _, ...rest } = e;
       const prev = first ? first.prev : e.prev;
-      batch.set(key, { ...rest, at: ctx.now, ...(prev !== undefined && { prev }) } as DomainEvent);
+      // A time written as a value is the step's fake one: the real one goes in its place.
+      const value = e.field === "reminderSince" && e.value === at ? ctx.now : e.value;
+      batch.set(key, { ...rest, value, at: ctx.now, ...(prev !== undefined && { prev }) } as DomainEvent);
     }
   };
 
   const changed = Object.fromEntries(
-    Object.entries(i.fields).filter(([field, value]) => value !== i.opened[field as keyof SheetFields]),
+    Object.entries(i.fields).filter(([field, value]) =>
+      field === "repeat" ? !sameRepeat(value as Repeat | null, i.opened.repeat) : value !== i.opened[field as keyof SheetFields],
+    ),
   ) as Partial<SheetFields>;
+  // Only a memo has a schedule, also when another phone moved the item elsewhere first.
+  if ((changed.state ?? item.state) !== "reminder") {
+    delete changed.dueOn;
+    delete changed.repeat;
+    delete changed.noticeDays;
+  }
   // "x2" typed over "2" is no change; the catalog has no quantity, also when another phone moved the item there first.
   if (changed.state === "catalog" || (changed.quantity !== undefined && normalizeQuantity(changed.quantity) === i.opened.quantity)) delete changed.quantity;
   step({ type: "editItem", itemId, fields: changed });

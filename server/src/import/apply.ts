@@ -35,7 +35,8 @@ export function applyReview(db: Database, review: Review, opts: { author: string
   // It also starts after the latest existing event, so moves to catalog win over earlier changes.
   let at = Math.max(opts.now ?? Date.now(), ...existing.map((e) => e.at + 1));
   const run = (intent: Intent, adjust?: (events: DomainEvent[]) => DomainEvent[]): DomainEvent[] => {
-    let out = plan(state, intent, { now: at++, clientId: IMPORT_CLIENT_ID, newId: () => crypto.randomUUID() });
+    const today = new Date(at).toLocaleDateString("sv-SE"); // sv-SE writes YYYY-MM-DD
+    let out = plan(state, intent, { now: at++, clientId: IMPORT_CLIENT_ID, newId: () => crypto.randomUUID(), today });
     if (adjust) out = adjust(out);
     state = state.with(out);
     events.push(...out);

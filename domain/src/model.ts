@@ -5,6 +5,8 @@
  * and on the phones.
  */
 
+import { isCalendarDay, isNoticeDays, isRepeat, type Repeat } from "./schedule.ts";
+
 export const ITEM_STATES = ["needed", "watchlist", "reminder", "catalog"] as const;
 export type ItemState = (typeof ITEM_STATES)[number];
 
@@ -52,6 +54,16 @@ export interface ItemFields {
   reminderOrder: number | null;
   /** Place where the item was last checked in Store mode (`checkAt`), written with that check; null when checked elsewhere or never. */
   checkPlace: string | null;
+  /** Day a memo is next due, `YYYY-MM-DD`; null when it has no date. */
+  dueOn: string | null;
+  /** How a memo repeats; null when it happens once or has no date. */
+  repeat: Repeat | null;
+  /** Days before `dueOn` from which the memo is to do; 0 is the day itself. */
+  noticeDays: number;
+  /** Day a repeating memo was last done, `YYYY-MM-DD`; null when never. */
+  doneOn: string | null;
+  /** When the item became a memo (ms since epoch); while never written, the time of its `state` event (see `project`). */
+  reminderSince: number | null;
 }
 
 /** What the log holds for an item: its fields, plus the mark that hides it for good (`deleteItem`). */
@@ -172,6 +184,11 @@ const FIELD_CHECKS: { [E in Entity]: { [F in keyof EntityFields[E]]: (v: unknown
     homeOrder: (v) => v === null || Number.isFinite(v),
     reminderOrder: (v) => v === null || Number.isFinite(v),
     checkPlace: nullable(isId),
+    dueOn: nullable(isCalendarDay),
+    repeat: nullable(isRepeat),
+    noticeDays: isNoticeDays,
+    doneOn: nullable(isCalendarDay),
+    reminderSince: nullable((v) => Number.isInteger(v) && (v as number) > 0),
     deleted: (v) => typeof v === "boolean",
   },
   place: {

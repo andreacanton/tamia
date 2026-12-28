@@ -103,6 +103,13 @@ Every item lives in a permanent catalog and has two axes: a **state** (why it is
 
 A memo is the `reminder` state under its name in the app: tasks and reminders are one thing, and only the words changed. *Why:* the value in the log stays, so old events and phones on an older version keep working.
 
+### Memos
+
+1. **Three kinds**: with no date, once (a day, `dueOn`), or repeating (every N days, weeks, months or years, `repeat`). *Why:* this covers both a single thing to remember and a recurring chore, without putting either in a calendar.
+2. **A repetition restarts from the day the memo is checked** (the default) **or from the day it was due**, chosen per memo. *Why:* filters are cleaned every three months from the last cleaning, a bill falls due on its own day however late it was paid. From the due day, the next date is the first of the series after both the check and the current date. The series is counted from an anchor day, set by the domain when the date or the repetition changes. *Why the anchor:* every month from 31 January falls on 28 February and then on 31 March, not on the 28th for ever.
+3. **Notice**: a memo is to do from `dueOn` minus its notice days, and a memo with no date is always to do. The notice is shorter than the repetition, otherwise the memo would never leave the list.
+4. **Leaving memo clears the schedule** (date, repetition, notice), whether by a check, archiving, the item sheet or quick add; the day it was last done stays. A schedule found on an item that becomes a memo (left by an older app) is dropped. *Why:* an item that comes back as a memo must not bring an old date with it.
+
 ### Thresholds
 
 1. **A dedicated threshold field per item is the single source of truth**, in the same unit as the item (€/kg, €/l, €/piece). It is editable by hand.
@@ -116,10 +123,11 @@ A memo is the `reminder` state under its name in the app: tasks and reminders ar
 
 1. **Checking a needed item** moves it to catalog and clears its quantity.
 2. **Checking a watchlist item** leaves it in watchlist, keeps its quantity and records the purchase as an event. To stop watching it, move it to catalog by hand (which clears its quantity). *Why:* a bought watchlist item is usually bought again when cheap, so it should keep being watched.
-3. **Checking a done memo** moves it to catalog and clears its quantity.
-4. **Moving any item to catalog clears its quantity.** The reset is recorded as an event carrying the previous value, so the quantity does not carry over to future trips while remaining recoverable.
-5. **Undo** is a new event that restores the previous value of each changed field, timestamped now — so undoing a check or catalog move restores the quantity along with the state, and undoing adding a new item returns it to catalog and clears its quantity. It syncs like any edit and never rewrites history.
-6. **Each person undoes their own last action** with a short-lived "Undo" toast. A check in Store mode shows no toast: the item goes into the cart, and a tap there puts it back (see "Shared cart"). There is no "recently checked" list: an older action is put right from the item sheet or by quick add, which reactivates a catalog item.
+3. **Checking a done memo** moves it to catalog and clears its quantity, date and notice. **A repeating memo** instead stays a memo: the check records the day (`doneOn`), moves the date to the next one and keeps the quantity.
+4. **A repeating memo comes back on top** of the memos, until someone reorders it. *Why:* it was away, and its old position says nothing about how urgent it is now.
+5. **Moving any item to catalog clears its quantity.** The reset is recorded as an event carrying the previous value, so the quantity does not carry over to future trips while remaining recoverable.
+6. **Undo** is a new event that restores the previous value of each changed field, timestamped now — so undoing a check or catalog move restores the quantity along with the state (and a memo's date, repetition and age), and undoing adding a new item returns it to catalog and clears its quantity. It syncs like any edit and never rewrites history.
+7. **Each person undoes their own last action** with a short-lived "Undo" toast. A check in Store mode shows no toast: the item goes into the cart, and a tap there puts it back (see "Shared cart"). There is no "recently checked" list: an older action is put right from the item sheet or by quick add, which reactivates a catalog item.
 
 ### Item sheet
 
@@ -137,7 +145,7 @@ A memo is the `reminder` state under its name in the app: tasks and reminders ar
 - An item tied to at least one place always has exactly one preferred place, so there is no "no preferred place" case to understand: the first place an item is tied to (a price or "available here") becomes its preferred one, and the preferred place can be moved but not cleared while the item is tied to places.
 - Unlinking the preferred place hands it over to the cheapest remaining place, else to the first available one by name, else to none. Once set, the preferred place does not follow later price changes: only a person moves it.
 - A place where an item is only linked (not preferred) shows it as an alternative.
-- A memo shows only at its preferred place.
+- A memo shows only at its preferred place; a repeating one only when it is to do. *Why:* a one-off thing can be done early while there, but a chore done every few months must not be in the way the rest of the time.
 - A place can be marked as favorite: favorites keep their chips in the Home header before the others, in alphabetical order within favorites and within the others, with Home ("Casa") still first; no other list changes order.
 - **"Elimina" in the place editor removes a place**, with the same two taps and the same "Annulla" toast as an item (see "Item sheet"). It disappears from the chips, the GPS detection and every item, together with its prices, links and route. An item that preferred it moves to the place that unlinking would give it; an item with no other place can then be bought anywhere, and none is deleted. If its Store mode is open, also on another phone, the app goes back to Home. Adding the same name again starts a new place without the old prices. *Why no list of what is lost:* the undo brings everything back.
 - There are no product categories: the route and the place already organise the list, and categories would be one more thing to maintain.
@@ -179,7 +187,7 @@ A memo is the `reminder` state under its name in the app: tasks and reminders ar
 
 | Entity | Fields | Key |
 |---|---|---|
-| `item` | Name, unit, state, threshold, preferred place, note, quantity (optional free text), last bought (watchlist), Home order (manual position on Home, shared by all its kinds of row), reminder order (legacy, read for memos until the Home order is set), check place (where the last Store mode check happened) | Item id |
+| `item` | Name, unit, state, threshold, preferred place, note, quantity (optional free text), last bought (watchlist), Home order (manual position on Home, shared by all its kinds of row), reminder order (legacy, read for memos until the Home order is set), check place (where the last Store mode check happened), and for memos: date (`dueOn`), repetition, notice days, last done (`doneOn`), memo since (the time it became a memo; for older events, that of its state) | Item id |
 | `place` | Name, position (optional), radius and favorite flag | Place id |
 | `price` | The latest unit price of an item at a place, with observation day | Item × place |
 | `availability` | Whether an item is available at a place, independent of any price (a boolean, true or false) | Item × place |
@@ -211,7 +219,7 @@ Stack: Bun, Hono, SQLite (`bun:sqlite`), Preact + Vite PWA, accessed over Tailsc
 Offline-first means the client applies checks and reorders without network. The repository has a pure `domain/` module (no I/O) at the root, next to `server/` and `web/`, imported by both. *Why:* one implementation means client and server cannot disagree about what an event does.
 
 1. **It contains**: event validation, projecting the log into entities, turning user intents into events (add, edit, check, undo, save the item sheet, set a price, move in route, move on Home), unit price normalisation and suggested store, route ordering (EMA), nearest place, and parsing of trailing quantity and "max X" on quick add.
-2. **Its interface is small**: `project(events)` builds the state from any set of events, in any order, with the same result; `plan(state, intent, context)` returns the events for a user action; views (`homeView`, `storeView`, `cartView`, `search`) answer what a screen shows. The rules stay behind these functions, so server, client and import cannot each reinvent them.
+2. **Its interface is small**: `project(events)` builds the state from any set of events, in any order, with the same result; `plan(state, intent, context)` returns the events for a user action; views (`homeView`, `memoView`, `storeView`, `cartView`, `search`) answer what a screen shows. The domain never reads a clock: the author's local day is given to `plan` and to the views that depend on it. The rules stay behind these functions, so server, client and import cannot each reinvent them.
 3. **The server is the authority**: it validates every event, assigns its author from the Tailscale identity and its position in the log, and reapplies the same events.
 4. **The Keep parser stays in the server**, because it is only used by the import. It reuses the domain's "max X" parsing and emits events through `plan`, like a phone.
 5. **The service worker stays self-contained** and does not import `domain/`.
@@ -253,10 +261,10 @@ GPS is read only on open: find the nearest place within its radius and open Stor
 
 ### Shared cart
 
-1. **A Store mode check records its place**: `checkAt` writes the item's `checkPlace` together with the state (the purchase, for a watchlist item) and the route weight, in one batch, for needed items, watchlist items and memos alike. A check made on Home writes no place.
-2. **"In cart" at a place** ("Nel carrello", under "Da comprare") lists the items whose winning check is a Store mode check at that place, still checked, made during the current visit. A watchlist item is still watched after a check, but Store mode at that place shows it only in the cart until the visit ends. A visit is the run of Store mode checks made there, put back ones included, with no gap over two hours; it ends two hours after its last check. Putting back a check in the middle of a visit therefore does not split it.
+1. **A Store mode check records its place**: `checkAt` writes the item's `checkPlace` together with the state (the purchase, for a watchlist item) and the route weight, in one batch, for needed items, watchlist items and memos alike (for a repeating memo, with the day it was done). A check made on Home writes no place.
+2. **"In cart" at a place** ("Nel carrello", under "Da comprare") lists the items whose winning check is a Store mode check at that place, still checked, made during the current visit. A watchlist item is still watched after a check, and a repeating memo is still a memo, but Store mode at that place shows them only in the cart until the visit ends. A visit is the run of Store mode checks made there, put back ones included, with no gap over two hours; it ends two hours after its last check. Putting back a check in the middle of a visit therefore does not split it.
 3. **Everyone at the place sees the same cart**, because it is a view of the shared log (`cartView`), not a counter on one phone.
-4. **Tap to put back** undoes that check: state, quantity, last bought, route weight and `checkPlace` return to their previous values, so the item is back in its own section (needed, watchlist or memos) and no longer teaches the route.
+4. **Tap to put back** undoes that check: state, quantity, last bought, a memo's date, last done and position, route weight and `checkPlace` return to their previous values, so the item is back in its own section (needed, watchlist or memos) and no longer teaches the route.
 5. **Clocks**: visits are measured on the checks' device times against this phone's clock, so a device whose clock runs more than two hours ahead can hide the other phones' checks until the clocks agree again.
 6. **Known limitation**: undoing ("Annulla") an accidental re-add of an item that was in the cart checks it again, but by the undo, not by a Store mode check, so it does not come back into the cart; it just shows in its section again.
 

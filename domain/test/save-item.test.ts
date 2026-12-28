@@ -16,7 +16,7 @@ import {
 } from "../src/index.ts";
 
 let n = 0;
-const ctx = (now: number, clientId = "phone-a") => ({ now, clientId, newId: () => `id-${String(++n).padStart(5, "0")}` });
+const ctx = (now: number, clientId = "phone-a") => ({ now, clientId, newId: () => `id-${String(++n).padStart(5, "0")}`, today: "2026-03-10" });
 
 let state: DomainState;
 let item: Item;
@@ -31,7 +31,8 @@ function run(intent: Intent, now: number, clientId?: string): DomainEvent[] {
   return events;
 }
 const price = (amountCents: number, quantityUnit: "kg" | "l" | "piece" = "kg") => ({ amountCents, quantity: 1, quantityUnit, observedOn: "2026-03-01" });
-const fieldsOf = ({ name, quantity, unit, state: s, threshold, note }: Item): SheetFields => ({ name, quantity, unit, state: s, threshold, note });
+const fieldsOf = ({ name, quantity, unit, state: s, threshold, note, dueOn, repeat, noticeDays }: Item): SheetFields =>
+  ({ name, quantity, unit, state: s, threshold, note, dueOn, repeat, noticeDays });
 const save = (changes: Partial<SheetFields>, more: { places?: PlaceChange[]; preferredPlaceId?: string } = {}, opened = item) =>
   ({ type: "saveItem", itemId: item.id, opened: fieldsOf(opened), fields: { ...fieldsOf(opened), ...changes }, places: [], ...more }) as const;
 const now = () => state.items.get(item.id)!;

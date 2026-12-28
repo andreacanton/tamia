@@ -79,7 +79,7 @@ describe("prices in the store", () => {
     const a = addPlace(store, "Store A");
     expect(a.position).toBeNull();
     store.dispatch({ type: "editItem", itemId, fields: { placeId: a.id } });
-    expect(homeView(store.getState().domain).needed[0]!.place?.id).toBe(a.id);
+    expect(homeView(store.getState().domain, "2026-03-10").needed[0]!.place?.id).toBe(a.id);
   });
 
   test("the first priced store becomes the preferred one, and the suggestion follows the preferred place", () => {
@@ -89,7 +89,7 @@ describe("prices in the store", () => {
     const set = (placeId: string, amountCents: number) => store.dispatch({ type: "setPrice", itemId, placeId, amountCents, quantity: 1, quantityUnit: "kg", observedOn: "2026-11-13" });
     set(a.id, 240);
     set(b.id, 210);
-    const row = () => homeView(store.getState().domain).needed[0]!;
+    const row = () => homeView(store.getState().domain, "2026-03-10").needed[0]!;
     expect(row().place?.name).toBe("Store A");
     expect(row().price?.cents).toBe(240);
     store.dispatch({ type: "editItem", itemId, fields: { placeId: b.id } });

@@ -11,7 +11,7 @@ function setup(names: string[]) {
   store.dispatch({ type: "addPlace", name: "Store A" });
   const placeId = [...store.getState().domain.places.keys()][0]!;
   const id = (name: string) => [...store.getState().domain.items.values()].find((i) => i.name === name)!.id;
-  const order = () => storeView(store.getState().domain, placeId).needed.map((r) => r.item.name);
+  const order = () => storeView(store.getState().domain, placeId, "2026-03-10").needed.map((r) => r.item.name);
   const cart = () => cartView(store.getState().domain, store.getState().log, placeId, t);
   return { store, placeId, id, order, cart };
 }
@@ -79,7 +79,7 @@ describe("store mode", () => {
     store.dispatch({ type: "setState", itemId: id("Pile"), state: "reminder" });
     store.dispatch({ type: "editItem", itemId: id("Pile"), fields: { placeId } });
     const sections = () => {
-      const view = storeView(store.getState().domain, placeId);
+      const view = storeView(store.getState().domain, placeId, "2026-03-10");
       return [view.needed, view.watchlist, view.reminders].map((rows) => rows.map((r) => r.item.name));
     };
     for (const name of ["Olio", "Pile"]) store.dispatch({ type: "checkAt", itemId: id(name), placeId, index: cart().length });

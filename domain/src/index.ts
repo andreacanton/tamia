@@ -1,4 +1,5 @@
 export * from "./model.ts";
+export * from "./schedule.ts";
 export * from "./errors.ts";
 export * from "./project.ts";
 export * from "./plan.ts";

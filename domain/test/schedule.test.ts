@@ -269,8 +269,8 @@ describe("editing", () => {
 });
 
 describe("saveItem", () => {
-  const fieldsOf = ({ name, quantity, unit, state, threshold, note, dueOn, repeat, noticeDays }: Item): SheetFields =>
-    ({ name, quantity, unit, state, threshold, note, dueOn, repeat, noticeDays });
+  const fieldsOf = ({ name, quantity, unit, state, threshold, note, dueOn, repeat, noticeDays, track, expiresOn, expiryNoticeDays, stock, stockMin }: Item): SheetFields =>
+    ({ name, quantity, unit, state, threshold, note, dueOn, repeat, noticeDays, track, expiresOn, expiryNoticeDays, stock, stockMin });
   const save = (opened: Item, changes: Partial<SheetFields>): Intent => ({
     type: "saveItem",
     itemId: opened.id,

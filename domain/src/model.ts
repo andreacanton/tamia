@@ -5,6 +5,7 @@
  * and on the phones.
  */
 
+import { TRACKS, isShelfDays, isStock, type Track } from "./pantry.ts";
 import { isCalendarDay, isNoticeDays, isRepeat, type Repeat } from "./schedule.ts";
 
 export const ITEM_STATES = ["needed", "watchlist", "reminder", "catalog"] as const;
@@ -43,7 +44,7 @@ export interface ItemFields {
   note: string;
   /** Free-text quantity to buy (e.g. "3", "500 g"); null when none. A typed "x2" is saved as "2" (`normalizeQuantity`). */
   quantity: string | null;
-  /** When a watchlist item was last bought (ms since epoch): checking it records this instead of changing state. */
+  /** When the item was last bought (ms since epoch): the time of the last check of it while needed or in watchlist. */
   boughtAt: number | null;
   /**
    * Manual position on Home, one order for the household shared by the needed, watchlist and reminder
@@ -64,6 +65,20 @@ export interface ItemFields {
   doneOn: string | null;
   /** When the item became a memo (ms since epoch); while never written, the time of its `state` event (see `project`). */
   reminderSince: number | null;
+  /** What the pantry follows of the item; null when never chosen. */
+  track: Track | null;
+  /** The nearest expiry date of what is at home, `YYYY-MM-DD`; null when none. */
+  expiresOn: string | null;
+  /** Days before `expiresOn` from which it is to consume; 0 is the day itself. */
+  expiryNoticeDays: number;
+  /** Pieces at home, apart from the free-text `quantity` to buy; null when not counted. */
+  stock: number | null;
+  /** Pieces at or under which buying it again is offered; null when none. */
+  stockMin: number | null;
+  /** Days it lasted when last put away, to suggest the next date. */
+  shelfDays: number | null;
+  /** When a purchase was last put away or skipped (ms since epoch). */
+  putAwayAt: number | null;
 }
 
 /** What the log holds for an item: its fields, plus the mark that hides it for good (`deleteItem`). */
@@ -163,6 +178,7 @@ const isCents = (v: unknown): v is number => Number.isInteger(v) && (v as number
 const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const oneOf = <T extends string>(list: readonly T[]) => (v: unknown): v is T => list.includes(v as T);
 const nullable = (check: (v: unknown) => boolean) => (v: unknown) => v === null || check(v);
+const isTime = (v: unknown): v is number => Number.isInteger(v) && (v as number) > 0;
 
 const isPosition = (v: unknown): v is Position =>
   isObj(v) && Number.isFinite(v.lat) && Number.isFinite(v.lon) && Math.abs(v.lat as number) <= 90 && Math.abs(v.lon as number) <= 180;
@@ -180,7 +196,7 @@ const FIELD_CHECKS: { [E in Entity]: { [F in keyof EntityFields[E]]: (v: unknown
     placeId: nullable(isId),
     note: (v) => isText(v),
     quantity: nullable((v) => isText(v, 1)),
-    boughtAt: nullable((v) => Number.isInteger(v) && (v as number) > 0),
+    boughtAt: nullable(isTime),
     homeOrder: (v) => v === null || Number.isFinite(v),
     reminderOrder: (v) => v === null || Number.isFinite(v),
     checkPlace: nullable(isId),
@@ -188,7 +204,14 @@ const FIELD_CHECKS: { [E in Entity]: { [F in keyof EntityFields[E]]: (v: unknown
     repeat: nullable(isRepeat),
     noticeDays: isNoticeDays,
     doneOn: nullable(isCalendarDay),
-    reminderSince: nullable((v) => Number.isInteger(v) && (v as number) > 0),
+    reminderSince: nullable(isTime),
+    track: nullable(oneOf(TRACKS)),
+    expiresOn: nullable(isCalendarDay),
+    expiryNoticeDays: isNoticeDays,
+    stock: nullable(isStock),
+    stockMin: nullable(isStock),
+    shelfDays: nullable(isShelfDays),
+    putAwayAt: nullable(isTime),
     deleted: (v) => typeof v === "boolean",
   },
   place: {

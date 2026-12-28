@@ -42,8 +42,9 @@ export async function openMemo(clients: Clients): Promise<void> {
   const open = windows.find((w) => w.focused) ?? windows[0];
   if (open) {
     try {
-      await open.focus();
+      // First: a page that cannot be brought to the front still shows the memos when it is next seen.
       open.postMessage({ type: OPEN_MEMO });
+      await open.focus();
       return;
     } catch {
       // Could not be focused: open a window instead.

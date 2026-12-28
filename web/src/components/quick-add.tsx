@@ -60,12 +60,17 @@ export function quickAddMatches(domain: DomainState, text: string, target = quic
   }));
 }
 
-/** Validates and dispatches a quick-add entry; a memo also offers its undo. */
+/** Validates and dispatches a quick-add entry. A memo offers its undo, and so does an item to buy that was a memo: it lost its schedule. */
 export function submitQuickAdd(store: Store, text: string, target: QuickAddTarget = "needed", offer?: Offer): string | null {
   if (text.trim() === "") return null;
   try {
     const events = store.dispatch({ type: "add", text, as: target });
-    if (target === "reminder" && offer) offerMemo(store, events, offer);
+    if (!offer) return null;
+    if (target === "reminder") offerMemo(store, events, offer);
+    else {
+      const left = events.find((e) => e.entity === "item" && e.field === "state" && e.prev === "reminder");
+      if (left) offer(`${store.getState().domain.items.get(left.entityId)!.name}: Da comprare`, events);
+    }
     return null;
   } catch (err) {
     return message(err);

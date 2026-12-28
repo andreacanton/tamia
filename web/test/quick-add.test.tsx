@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
 import { describe, expect, test } from "bun:test";
 import { collectNodes, textContent } from "./vnode.ts";
-import { addInterval, MAX_CENTS, MAX_TEXT } from "@tamia/domain";
+import { addInterval, MAX_CENTS, MAX_TEXT, type DomainEvent } from "@tamia/domain";
 import { localDay } from "../src/format.ts";
 import { createMemoryPersistence, createStore, type Transport } from "../src/store/index.ts";
 import {
@@ -175,6 +175,20 @@ describe("submitQuickAdd and reactivateQuickAddItem", () => {
     const ok = reactivateQuickAddItem(store, store.getState().domain.items.get(item.id)!, () => {}, "Farina integrale 3");
     expect(ok).toBeNull();
     expect(store.getState().dispatchCount).toBe(countBefore + 1);
+  });
+
+  test("an item to buy that was a repeating memo offers its undo, which gives the schedule back", async () => {
+    const store = createStore({ clientId: "c1", transport: noopTransport, persistence: createMemoryPersistence() });
+    await store.start();
+    submitQuickAdd(store, "Filtri ogni 3 mesi", "reminder");
+    const item = () => [...store.getState().domain.items.values()][0]!;
+    const { dueOn, repeat } = item();
+    const offers: [string, DomainEvent[]][] = [];
+    submitQuickAdd(store, "filtri", "needed", (label, events) => void offers.push([label, events]));
+    expect(item()).toMatchObject({ state: "needed", dueOn: null, repeat: null });
+    expect(offers.map(([label]) => label)).toEqual(["Filtri: Da comprare"]);
+    store.undo(offers[0]![1]);
+    expect(item()).toMatchObject({ state: "reminder", dueOn, repeat });
   });
 
   test("submitQuickAdd surfaces domain errors for over-long names and over-max thresholds", async () => {

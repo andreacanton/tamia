@@ -60,6 +60,7 @@ export function createStore(options: StoreOptions): Store {
   /** The saved log has been read (or given up on), and then a first sync has ended, well or not. */
   let restored = false;
   let settled = false;
+  let synced = false;
   let dispatchCount = 0;
   let storageUnavailable = false;
   let lastAt = 0;
@@ -80,7 +81,7 @@ export function createStore(options: StoreOptions): Store {
   const listeners = new Set<() => void>();
 
   const snapshot = () => {
-    state = { domain, log, loading: log.length === 0 && !settled, status, pending: pending.length, dispatchCount, storageUnavailable, discarded };
+    state = { domain, log, loading: log.length === 0 && !settled, status, synced, pending: pending.length, dispatchCount, storageUnavailable, discarded };
   };
   const emit = () => {
     snapshot();
@@ -233,6 +234,7 @@ export function createStore(options: StoreOptions): Store {
           more = page.more;
         }
         status = "idle";
+        synced = true;
       } catch {
         status = "error";
         again = false;

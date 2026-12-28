@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
 import { describe, expect, test } from "bun:test";
 import { pantryView, type Item, type PantryRow } from "@tamia/domain";
-import { ConsumeBar, PantryList } from "../src/components/pantry-list.tsx";
+import { ConsumeBar, HomePantrySection, PantryList } from "../src/components/pantry-list.tsx";
 import { Toast } from "../src/components/toast.tsx";
 import { stockLabel } from "../src/format.ts";
 import { pantryActions } from "../src/pantry-actions.ts";
@@ -189,5 +189,36 @@ describe("pantry actions", () => {
     s.store.dispatch({ type: "setState", itemId: coffee, state: "needed" });
     s.offers[0]!.action!.run();
     expect(s.offers[1]!.events).toBe(0);
+  });
+});
+
+describe("Da consumare on Home", () => {
+  const render = (view: ReturnType<ReturnType<typeof setup>["view"]>) =>
+    HomePantrySection({ view, today, selection: selection(), onToggle: noop, onPieces: noop, onOpen: noop, onRebuy: noop });
+
+  test("lists only what to consume, with the link to the pantry", () => {
+    const { stored, view } = setup();
+    stored("Yogurt", { track: "expiry", expiresOn: today });
+    stored("Riso", { track: "count", stock: 2 });
+    const tree = render(view());
+    const nodes = collectNodes(tree);
+    expect(textContent(tree)).toContain("Yogurt");
+    expect(textContent(tree)).not.toContain("Riso");
+    expect(nodes.find((n) => n.type === "a")!.props.href).toBe("#/dispensa");
+  });
+
+  test("keeps title and link, with no count and no card, while something is tracked", () => {
+    const { stored, view } = setup();
+    stored("Riso", { track: "count", stock: 0 });
+    const nodes = collectNodes(render(view()));
+    expect(textContent(render(view()))).toBe("Da consumareDispensa");
+    expect(nodes.some((n) => n.type === "a")).toBe(true);
+    expect(nodes.some((n) => String(n.props.class).startsWith("section-count") || n.props.class === "empty-card")).toBe(false);
+  });
+
+  test("is not there with nothing tracked", () => {
+    const { stored, view } = setup();
+    stored("Pane", { track: "none" });
+    expect(render(view())).toBeNull();
   });
 });

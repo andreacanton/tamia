@@ -1,6 +1,7 @@
 import { priceKey, routeKey, type DomainEvent, type PriceValue } from "./model.ts";
+import { PUT_AWAY_MS, offersRebuy, tracksCount, tracksExpiry } from "./pantry.ts";
 import type { DomainState, Item, Place } from "./project.ts";
-import { isDue } from "./schedule.ts";
+import { isDue, noticeStart } from "./schedule.ts";
 import { compareByName, normalizeText } from "./text.ts";
 
 /**
@@ -129,6 +130,65 @@ export function homeView(state: DomainState, today: string): HomeView {
   };
 }
 
+export interface PantryRow {
+  item: Item;
+  /** Pieces at home; null when not counted. */
+  stock: number | null;
+  offersRebuy: boolean;
+}
+
+export interface PantryView {
+  /** Expired or within its notice, by date. */
+  toConsume: PantryRow[];
+  /** The other counted items, by name. */
+  stock: PantryRow[];
+  /** Followed only by date, not yet within notice, by date. */
+  later: PantryRow[];
+  /** How many items are followed, also the ones with nothing at home now. */
+  tracked: number;
+}
+
+const byExpiry = (a: Item, b: Item) => (a.expiresOn! < b.expiresOn! ? -1 : a.expiresOn! > b.expiresOn! ? 1 : compareByName(a, b));
+
+export function pantryView(state: DomainState, today: string): PantryView {
+  const tracked = [...state.items.values()]
+    .filter((i) => i.state !== "reminder" && (tracksExpiry(i.track) || tracksCount(i.track)))
+    .sort(compareByName);
+  const row = (item: Item): PantryRow => ({ item, stock: tracksCount(item.track) ? (item.stock ?? 0) : null, offersRebuy: offersRebuy(item) });
+  const dated = tracked.filter((i) => tracksExpiry(i.track) && i.expiresOn !== null).sort(byExpiry);
+  const toConsume = dated.filter((i) => today >= noticeStart(i.expiresOn!, i.expiryNoticeDays));
+  const soon = new Set(toConsume);
+  return {
+    toConsume: toConsume.map(row),
+    stock: tracked.filter((i) => tracksCount(i.track) && !soon.has(i)).map(row),
+    later: dated.filter((i) => !tracksCount(i.track) && !soon.has(i)).map(row),
+    tracked: tracked.length,
+  };
+}
+
+export interface PutAwayRow {
+  item: Item;
+  boughtAt: number;
+  /** How many days it lasted last time; null the first time. */
+  suggestedDays: number | null;
+}
+
+/** The recent purchases still to put away, newest first. */
+export function putAwayView(state: DomainState, now: number): PutAwayRow[] {
+  return [...state.items.values()]
+    .filter(
+      (i) =>
+        i.boughtAt !== null &&
+        i.boughtAt > (i.putAwayAt ?? 0) &&
+        now - i.boughtAt <= PUT_AWAY_MS &&
+        i.state !== "needed" &&
+        i.state !== "reminder" &&
+        i.track !== "none",
+    )
+    .sort((a, b) => b.boughtAt! - a.boughtAt! || compareByName(a, b))
+    .map((item) => ({ item, boughtAt: item.boughtAt!, suggestedDays: item.shelfDays }));
+}
+
 export interface StoreRow {
   item: Item;
   /** Price at this place. */
@@ -197,8 +257,8 @@ export interface CartRow {
 /**
  * The shared cart of a place, newest check first: the items whose winning check was a Store mode check
  * (`checkAt`) at this place, still checked (the winning `item.state` event is that check's or, for a
- * watchlist item and a repeating memo, which a check leaves where they are, the winning `item.boughtAt` or
- * `item.doneOn` event is), and checked
+ * check of a watchlist item or a repeating memo, which leaves them where they are, the winning `item.boughtAt`
+ * or `item.doneOn` event is), and checked
  * during the current visit. A visit is the run of Store mode checks at this place (put back ones included)
  * with no gap over `VISIT_GAP_MS`, ending less than `VISIT_GAP_MS` before `now`; a longer gap starts a new one. Checks by every device count, so
  * everyone at the place sees the same cart. Its size is the route index of the next check there.
@@ -216,9 +276,12 @@ export function cartView(state: DomainState, log: readonly DomainEvent[], placeI
     return e.field === "doneOn" && typeof e.value === "string" && (e.prev == null || e.prev <= e.value);
   };
   const checkBatches = new Set<string>();
+  /** The checks that moved their item to the catalog. */
+  const moved = new Set<string>();
   for (const e of log) {
     if (e.entity !== "item" || (e.field !== "state" && e.field !== "boughtAt" && e.field !== "doneOn" && e.field !== "checkPlace")) continue;
     if (isCheck(e)) checkBatches.add(batchKey(e));
+    if (isCheck(e) && e.field === "state") moved.add(batchKey(e));
     const key = `${e.entityId}\u0000${e.field}`;
     const current = winners.get(key);
     if (!current || newerFirst(e, current) < 0) winners.set(key, e);
@@ -240,7 +303,8 @@ export function cartView(state: DomainState, log: readonly DomainEvent[], placeI
     if (check.field !== "checkPlace" || check.value !== placeId || check.at < start) continue;
     const item = state.items.get(check.entityId);
     if (!item || item.state === "needed") continue;
-    const field = item.state === "catalog" ? "state" : item.state === "watchlist" ? "boughtAt" : "doneOn";
+    // A needed item also records its purchase: moved elsewhere by hand since, it is no longer checked.
+    const field = item.state === "catalog" || moved.has(batchKey(check)) ? "state" : item.state === "watchlist" ? "boughtAt" : "doneOn";
     const checked = winners.get(`${check.entityId}\u0000${field}`);
     if (!checked || !isCheck(checked) || batchKey(checked) !== batchKey(check)) continue;
     candidates.push({ item, check });

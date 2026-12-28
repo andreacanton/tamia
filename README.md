@@ -114,6 +114,20 @@ A memo is the `reminder` state under its name in the app: tasks and reminders ar
 5. **Quick add makes a memo in one line** (see "Quick add" in User flow). On an item that is already a memo, a typed repetition replaces its repetition and date, keeping what it restarts from, and the notice if it is still shorter; with none, nothing changes. A memo added in Store mode gets no place. *Why:* the same name is the same thing, and a place is never guessed.
 6. **A memo reminds only in the app and by push** (see [Notifications](#notifications)): there is no calendar integration. *Why:* the aim is to take recurring chores out of people's calendars, and a calendar would need another account and service.
 
+### Pantry
+
+The pantry is what is at home: what expires, to eat in time, and how many are left of the things worth counting. It is **not a state**: an item can be in the pantry and among the needed ones at the same time. All of it is fields of the item, so it syncs, merges and is undone like the rest.
+
+1. **Each item says what to follow** (`track`): its expiry date, the pieces left (`stock`), both, or nothing. *Why "nothing":* bin bags and bread are bought again and again, and the app must stop asking about them.
+2. **The pieces at home are not the quantity.** `quantity` stays the free text of what to buy ("500 g"); `stock` is a whole number, up to 9999.
+3. **One expiry date per item, the nearest.** Putting away more of an item that is still at home keeps the earlier date; with none left, the new one counts. *Why:* a date per pack would ask to say which pack was eaten, and the nearest one is the one that matters.
+4. **To consume** is what has expired or expires within the item's notice, 3 days unless changed. The other counted items are the stock, the other dated ones come later. Memos are never in the pantry.
+5. **Consuming** takes the chosen pieces away, several items in one batch, so one undo brings all of them back. When none is left, or the item is not counted, the expiry date goes too.
+6. **Buying again is offered, never done**: for a counted item at or under its threshold (`stockMin`, else none left) that is in catalog or watchlist. *Why:* the list stays what a person decided to buy.
+7. **What was bought is put away or skipped**: every check of a needed or watchlist item, for 7 days, unless the item is needed again or has nothing to follow. Putting away takes an expiry date, a number of pieces or both, adds what it takes to what is followed, and remembers how many days the date was ahead (`shelfDays`), to suggest it the next time. *Why 7 days:* after a week nobody remembers what was in the bags.
+8. **Following less forgets**: what is no longer followed loses its date or its number, so following it again starts clean. The threshold, the notice and the days it lasted stay.
+9. **Known limitation**: `stock` is last-write-wins like every field. If two people each take one piece while one phone is offline, one of the two is lost. Accepted for a small household: the number can be corrected by hand.
+
 ### Thresholds
 
 1. **A dedicated threshold field per item is the single source of truth**, in the same unit as the item (€/kg, €/l, €/piece). It is editable by hand.
@@ -125,7 +139,7 @@ A memo is the `reminder` state under its name in the app: tasks and reminders ar
 
 ### Checking and undo
 
-1. **Checking a needed item** moves it to catalog and clears its quantity.
+1. **Checking a needed item** moves it to catalog, clears its quantity and records the purchase (`boughtAt`), in Store mode or on Home. Archiving is not a purchase and records none. A memo records none either. *Why:* the [pantry](#pantry) asks about what was bought, and without this a check on Home could not be told from archiving. An item checked this way and then moved by hand to the watchlist is not in the cart any more, and undoing that move does not put it back (as for the known limitation of the [shared cart](#shared-cart)).
 2. **Checking a watchlist item** leaves it in watchlist, keeps its quantity and records the purchase as an event. To stop watching it, move it to catalog by hand (which clears its quantity). *Why:* a bought watchlist item is usually bought again when cheap, so it should keep being watched.
 3. **Checking a done memo** moves it to catalog and clears its quantity, date and notice. **A repeating memo** instead stays a memo: the check records the day (`doneOn`), moves the date to the next one and keeps the quantity.
 4. **A repeating memo comes back on top** of the memos, until someone reorders it. *Why:* it was away, and its old position says nothing about how urgent it is now.
@@ -206,7 +220,7 @@ A memo is the `reminder` state under its name in the app: tasks and reminders ar
 
 | Entity | Fields | Key |
 |---|---|---|
-| `item` | Name, unit, state, threshold, preferred place, note, quantity (optional free text), last bought (watchlist), Home order (manual position on Home, shared by all its kinds of row), reminder order (legacy, read for memos until the Home order is set), check place (where the last Store mode check happened), and for memos: date (`dueOn`), repetition, notice days, last done (`doneOn`), memo since (the time it became a memo; for older events, that of its state) | Item id |
+| `item` | Name, unit, state, threshold, preferred place, note, quantity (optional free text), last bought, Home order (manual position on Home, shared by all its kinds of row), reminder order (legacy, read for memos until the Home order is set), check place (where the last Store mode check happened), and for memos: date (`dueOn`), repetition, notice days, last done (`doneOn`), memo since (the time it became a memo; for older events, that of its state), and for the [pantry](#pantry): what to follow (`track`), expiry date (`expiresOn`), its notice days, pieces at home (`stock`), threshold in pieces (`stockMin`), days it lasted (`shelfDays`), last put away or skipped (`putAwayAt`) | Item id |
 | `place` | Name, position (optional), radius and favorite flag | Place id |
 | `price` | The latest unit price of an item at a place, with observation day | Item × place |
 | `availability` | Whether an item is available at a place, independent of any price (a boolean, true or false) | Item × place |
@@ -237,8 +251,8 @@ Stack: Bun, Hono, SQLite (`bun:sqlite`), Preact + Vite PWA, accessed over Tailsc
 
 Offline-first means the client applies checks and reorders without network. The repository has a pure `domain/` module (no I/O) at the root, next to `server/` and `web/`, imported by both. *Why:* one implementation means client and server cannot disagree about what an event does.
 
-1. **It contains**: event validation, projecting the log into entities, turning user intents into events (add, edit, check, undo, save the item sheet, set a price, move in route, move on Home), unit price normalisation and suggested store, route ordering (EMA), nearest place, and parsing of trailing quantity and "max X" on quick add.
-2. **Its interface is small**: `project(events)` builds the state from any set of events, in any order, with the same result; `plan(state, intent, context)` returns the events for a user action; views (`homeView`, `memoView`, `storeView`, `cartView`, `search`) answer what a screen shows. The domain never reads a clock: the author's local day is given to `plan` and to the views that depend on it. The rules stay behind these functions, so server, client and import cannot each reinvent them.
+1. **It contains**: event validation, projecting the log into entities, turning user intents into events (add, edit, check, undo, save the item sheet, set a price, move in route, move on Home, consume, put away, skip, stop following), unit price normalisation and suggested store, route ordering (EMA), nearest place, and parsing of trailing quantity and "max X" on quick add.
+2. **Its interface is small**: `project(events)` builds the state from any set of events, in any order, with the same result; `plan(state, intent, context)` returns the events for a user action; views (`homeView`, `memoView`, `storeView`, `cartView`, `pantryView`, `putAwayView`, `search`) answer what a screen shows. The domain never reads a clock: the author's local day is given to `plan` and to the views that depend on it. The rules stay behind these functions, so server, client and import cannot each reinvent them.
 3. **The server is the authority**: it validates every event, assigns its author from the Tailscale identity and its position in the log, and reapplies the same events.
 4. **The Keep parser stays in the server**, because it is only used by the import. It reuses the domain's "max X" parsing and emits events through `plan`, like a phone.
 5. **The service worker stays self-contained** and does not import `domain/`.

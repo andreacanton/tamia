@@ -1,5 +1,6 @@
 // Service worker: keeps the app shell available offline. Hand-written, no domain code.
 // `__PRECACHE__` is replaced at build time (vite.config.ts) with the files of the build.
+import { notificationFor, openMemo, type Clients } from "./sw-push.ts";
 import { routeFor } from "./sw-routing.ts";
 
 declare const __PRECACHE__: { version: string; files: string[] };
@@ -11,12 +12,21 @@ interface FetchEvent extends ExtendableEvent {
   readonly request: Request;
   respondWith(response: Promise<Response> | Response): void;
 }
+interface PushMessageEvent extends ExtendableEvent {
+  readonly data: { text(): string } | null;
+}
+interface NotificationClickEvent extends ExtendableEvent {
+  readonly notification: { close(): void };
+}
 interface WorkerScope {
   addEventListener(type: "install" | "activate", listener: (event: ExtendableEvent) => void): void;
   addEventListener(type: "fetch", listener: (event: FetchEvent) => void): void;
   addEventListener(type: "message", listener: (event: { data?: { type?: string } }) => void): void;
+  addEventListener(type: "push", listener: (event: PushMessageEvent) => void): void;
+  addEventListener(type: "notificationclick", listener: (event: NotificationClickEvent) => void): void;
   skipWaiting(): Promise<void>;
-  clients: { claim(): Promise<void> };
+  clients: Clients & { claim(): Promise<void> };
+  registration: { showNotification(title: string, options: object): Promise<void> };
   location: Location;
 }
 
@@ -55,4 +65,15 @@ sw.addEventListener("fetch", (event) => {
       return hit ?? fetch(event.request);
     })(),
   );
+});
+
+// Always shows something: a push that shows nothing costs the permission on some phones.
+sw.addEventListener("push", (event) => {
+  const { title, options } = notificationFor(event.data?.text());
+  event.waitUntil(sw.registration.showNotification(title, options));
+});
+
+sw.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(openMemo(sw.clients));
 });

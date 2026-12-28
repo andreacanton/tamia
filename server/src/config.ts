@@ -1,13 +1,17 @@
 import { isValidLogin } from "./identity.ts";
+import { isTimeZone } from "./push/time.ts";
 
 export interface Config {
   databasePath: string;
   port: number;
   /** Simulated Tailscale login, development only. */
   devUser: string | undefined;
+  /** Zone of the daily notification. */
+  timeZone: string;
 }
 
 export const DEFAULT_PORT = 3200;
+export const DEFAULT_TIME_ZONE = "Europe/Rome";
 
 export function loadConfig(env: Record<string, string | undefined>): Config {
   const databasePath = env.DATABASE_PATH;
@@ -27,5 +31,8 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     throw new Error(`invalid DEV_USER: ${devUser} (must look like a Tailscale login, printable and without spaces)`);
   }
 
-  return { databasePath, port, devUser };
+  const timeZone = env.TZ?.trim() || DEFAULT_TIME_ZONE;
+  if (!isTimeZone(timeZone)) throw new Error(`invalid TZ: ${env.TZ} (use a time zone name like Europe/Rome)`);
+
+  return { databasePath, port, devUser, timeZone };
 }

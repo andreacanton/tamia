@@ -3,6 +3,7 @@ import { memoView, type MemoView } from "@tamia/domain";
 import { useMemo, useState } from "preact/hooks";
 import { ChevronLeftIcon } from "../components/icons.tsx";
 import { useListMotion } from "../components/list-motion.ts";
+import { PushRow } from "../components/push-row.tsx";
 import { FloatingUndoToast, ListSkeleton, RemindersSection, type ReminderListRow } from "../components/list-sections.tsx";
 import { QuickAdd } from "../components/quick-add.tsx";
 import { useRowSwipe } from "../components/row-swipe.ts";
@@ -101,6 +102,8 @@ export function Memo({ store }: { store: Store }) {
           <div class="row-ghosts" ref={motion.layerRef} aria-hidden="true" />
         </div>
       )}
+
+      <PushRow />
 
       {sheetItem ? (
         <ItemSheet

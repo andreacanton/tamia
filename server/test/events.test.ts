@@ -37,15 +37,15 @@ const post = (events: unknown[], headers: Record<string, string> = ALICE, extra:
 const count = () => db.query<{ n: number }, []>("SELECT count(*) AS n FROM event").get()!.n;
 
 describe("migration 002", () => {
-  test("a new database is at version 2", () => {
-    expect(db.query<{ user_version: number }, []>("PRAGMA user_version").get()!.user_version).toBe(2);
+  test("a new database is at the latest version", () => {
+    expect(db.query<{ user_version: number }, []>("PRAGMA user_version").get()!.user_version).toBe(loadMigrations().length);
   });
 
   test("a version 1 database keeps its users", () => {
     const old = new Sqlite(":memory:", { strict: true });
     migrate(old, loadMigrations().slice(0, 1));
     old.run("INSERT INTO user (tailscale_login, name) VALUES ('alice@example.com', 'Alice')");
-    expect(migrate(old)).toBe(1);
+    expect(migrate(old, loadMigrations().slice(0, 2))).toBe(1);
     expect(old.query<{ user_version: number }, []>("PRAGMA user_version").get()!.user_version).toBe(2);
     expect(old.query<{ n: number }, []>("SELECT count(*) AS n FROM user").get()!.n).toBe(1);
   });

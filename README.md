@@ -38,6 +38,7 @@ Tamia runs in Docker and delegates authentication to [Tailscale](https://tailsca
 
 - Docker with Compose
 - Tailscale installed on the host, with HTTPS enabled on your tailnet
+- For [notifications](#notifications), outgoing HTTPS from the host to the browser vendors' push services
 
 `docker-compose.yml` uses `image: ${TAMIA_IMAGE:-ghcr.io/andreacanton/tamia:latest}`. The pre-built image published to GHCR is public and built for `linux/arm64` (e.g. Raspberry Pi or ARM servers). On `amd64` hosts, build the image locally from the included `Dockerfile` (`docker build -t tamia .` and set `TAMIA_IMAGE=tamia` in `.env`).
 
@@ -51,6 +52,7 @@ Tamia runs in Docker and delegates authentication to [Tailscale](https://tailsca
 2. Create `.env` from `.env.example`:
    - Set `PORT=3200` (or another free localhost port).
    - Remove or comment out `DEV_USER` (the container runs with `NODE_ENV=production` and refuses to start if `DEV_USER` is set).
+   - Optionally set `TZ`, the time zone of the 9:00 notification (default `Europe/Rome`).
    - Optionally set `DATA_DIR` for the host folder of the SQLite database (default `./data`). It must be writable by uid `1000` (the container's `bun` user).
 3. Pull and start:
    ```bash
@@ -110,6 +112,7 @@ A memo is the `reminder` state under its name in the app: tasks and reminders ar
 3. **Notice**: a memo is to do from `dueOn` minus its notice days, and a memo with no date is always to do. The notice is shorter than the repetition, otherwise the memo would never leave the list.
 4. **Leaving memo clears the schedule** (date, repetition, notice), whether by a check, archiving, the item sheet or quick add; the day it was last done stays. A schedule found on an item that becomes a memo (left by an older app) is dropped. *Why:* an item that comes back as a memo must not bring an old date with it.
 5. **Quick add makes a memo in one line** (see "Quick add" in User flow). On an item that is already a memo, a typed repetition replaces its repetition and date, keeping what it restarts from, and the notice if it is still shorter; with none, nothing changes. A memo added in Store mode gets no place. *Why:* the same name is the same thing, and a place is never guessed.
+6. **A memo reminds only in the app and by push** (see [Notifications](#notifications)): there is no calendar integration. *Why:* the aim is to take recurring chores out of people's calendars, and a calendar would need another account and service.
 
 ### Thresholds
 
@@ -139,6 +142,14 @@ A memo is the `reminder` state under its name in the app: tasks and reminders ar
 5. **A memo's schedule is at the top of "Dettagli"**, shown only while the state is "Memo": "Senza data", "Una volta" (day and notice) or "Si ripete" (every N, what it restarts from, next date and notice), and the day it was last done, read only. *Why:* it is what a memo is about, while for anything else it means nothing.
 6. **The sheet proposes a date**: today for "Una volta", one repetition from today for "Si ripete", following "Ogni" until a date is written. An existing date is kept from one kind to the other, and "Senza data" gives back what was typed while the sheet is open. *Why:* most memos need no date typed, and a wrong tap costs nothing.
 7. **Only notices shorter than the repetition are offered**; one that no longer fits shows and saves the longest that does, and returns if the repetition grows again. *Why:* "Ogni" passes through short values while it is being typed.
+
+### Notifications
+
+1. **One a day at 9:00, only when a dated memo is to do** (from its notice day, late ones too). Undated memos never appear in it nor cause it. It is titled "Da ricordare" and names up to three memos, late ones first, then by date: "Pulire i filtri, Annaffiare le piante, Cambiare gomme e altri 2". *Why:* a nudge worth reading; an undated memo would notify every day for ever.
+2. **Switched on separately on each phone**, with "Notifica alle 9:00" at the bottom of the Memo screen; it is never synced. Permission is asked only by that tap. **iPhone and iPad** need iOS 16.4 or later and Tamia added to the Home Screen (from Safari: Share, "Add to Home Screen"). If the permission was refused, it is given back in the phone's settings.
+3. **9:00 is the time of one zone for everyone**, `Europe/Rome` unless `TZ` is set in `.env`, whatever the zone of the server or the phone. A server that was off at 9:00 catches up when it starts, until 21:00. A phone switched on after 9:00 starts the next day, and a memo added after 9:00 does not notify that day. An undelivered notification expires after 12 hours. *Why:* a fixed time needs no setting, and yesterday's list is noise.
+4. **At most one a day**: the day is written down before sending, so a crash or restart cannot send twice; a failed send is retried a few times, then given up for the day. An expired subscription is deleted. *Why:* a missed notification costs less than a repeated one, and the list is in the app anyway.
+5. **What leaves the server**: the message goes through the push service of the browser's vendor (Apple, Google, Mozilla or Microsoft). Its content is encrypted for the phone ([RFC 8291](https://datatracker.ietf.org/doc/html/rfc8291)), so the service cannot read it, but it learns that a notification was sent to that phone and when, the server's IP address and its public key ([VAPID](https://datatracker.ietf.org/doc/html/rfc8292), with this repository as contact). The server calls only the hosts of these services, so a subscription cannot make it reach another address. *Why no library:* WebCrypto, built into Bun, does the encryption.
 
 ### Places
 
@@ -187,11 +198,11 @@ A memo is the `reminder` state under its name in the app: tasks and reminders ar
 - Price history and charts
 - Product categories
 - Receipt, flyer or barcode scanning
-- Background geofencing and push notifications
+- Background geofencing
 
 ## Data model
 
-**The event log is the only stored state.** SQLite holds two tables, `user` and `event`. Each event sets one field of one entity. The domain module derives the five entities from the log, the same way on the server and on the phones:
+**The event log is the only stored household state.** SQLite holds `user` and `event`, plus two tables of device data for [Notifications](#notifications): `push_device` (one row per subscribed phone, with its user and the last day it was dealt with) and `push_key` (the server's VAPID key pair, made on first use). *Why not in the log:* subscriptions belong to one phone and are never shared, undone or merged. *Why the key in the database:* a file or `.env` would be one more thing to set up and to lose, and keys and subscriptions, useless apart, are backed up together. Each event sets one field of one entity. The domain module derives the five entities from the log, the same way on the server and on the phones:
 
 | Entity | Fields | Key |
 |---|---|---|
@@ -220,7 +231,7 @@ Stack: Bun, Hono, SQLite (`bun:sqlite`), Preact + Vite PWA, accessed over Tailsc
 1. **Client**: a PWA that works without network, applying checks, prices and reorders locally.
 2. **Server**: serves the PWA, stores the data and is the authority when devices disagree. It reapplies the same events.
 3. **Identity**: delegated to Tailscale — no passwords, users created on first request, server bound to `127.0.0.1` only, cross-site writes refused.
-4. **Privacy**: no telemetry and no external calls, with one exception: while the map in the place editor is open (it opens closed, with "Mostra mappa"), it loads OpenStreetMap tiles from `tile.openstreetmap.org`, only for the visible area. The tile requests reveal the approximate area being looked at and the browser's IP address; nothing else leaves the device, and no coordinates are sent anywhere else.
+4. **Privacy**: no telemetry and no external calls, with two exceptions. The daily notification, only for phones that switched it on, goes through the browser vendor's push service with an encrypted payload (see [Notifications](#notifications)). And while the map in the place editor is open (it opens closed, with "Mostra mappa"), it loads OpenStreetMap tiles from `tile.openstreetmap.org`, only for the visible area. The tile requests reveal the approximate area being looked at and the browser's IP address; nothing else leaves the device, and no coordinates are sent anywhere else.
 
 ### Domain module
 
@@ -251,7 +262,7 @@ The header has no sync button or label: to ask for a sync, pull the list down (H
 
 ### GPS
 
-GPS is read only on open: find the nearest place within its radius and open Store mode. There is no background geofencing and no notifications. It is simpler, costs no battery and needs no permission beyond the foreground one.
+GPS is read only on open: find the nearest place within its radius and open Store mode. There is no background geofencing. It is simpler, costs no battery and needs no location permission beyond the foreground one.
 
 1. **Each place has a radius, 100 m by default**, set per place with a four-step slider: 50, 100, 150 or 200 m. 100 m covers a supermarket and its car park, given indoor GPS errors of a few tens of metres. *Why steps:* nobody can tell 120 m from 130 m on a phone, and four steps cover a kiosk to a large store. Validation still accepts 10–5000 m, so older values stay valid; when the app loads, a place left off the steps is moved to the nearest one (halfway goes to the smaller one) with a normal edit, once the saved log and the first sync are in; nothing is written when every radius is on a step.
 2. **When several places match, the nearest centre wins.** Stores close to each other get a smaller radius; the detected store can always be changed by hand.
@@ -333,6 +344,16 @@ loginctl enable-linger "$USER"   # keeps user timers running without a login ses
 Logs: `journalctl --user -u tamia-update`. Next run: `systemctl --user list-timers tamia-update.timer`.
 
 Rollback: pin `TAMIA_IMAGE=ghcr.io/andreacanton/tamia:sha-<short>` in `.env` and run `docker compose pull && docker compose up -d`. When ready to track `latest` again, remove the `TAMIA_IMAGE` override from `.env` and run `docker compose pull && docker compose up -d` (or wait for the next timer run).
+
+An image older than a database migration refuses to start on a newer database ("database is at version 3, newer than the 2 known migrations"). To go back to an image from before the notifications (migration `003`), pin it and pull as above, then set the version back before starting it:
+
+```bash
+docker compose stop tamia
+docker compose run --rm tamia bun -e 'const { Database } = require("bun:sqlite"); new Database("/data/tamia.db").run("PRAGMA user_version = 2")'
+docker compose up -d
+```
+
+The push tables stay, unused by the old image, so no phone has to switch the notification on again after the next update. Use this only for `003`, which adds tables and changes nothing else; for any other migration, restore a backup of the database instead.
 
 Rolling back to an image older than a new event field (for example `item.checkPlace`, from the shared cart) makes the server reject the queued batches that carry it, and the phones drop them as invalid. Release server and PWA together (they ship in one image) and never release only part of a set of changes to the event fields.
 

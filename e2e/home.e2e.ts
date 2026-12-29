@@ -249,9 +249,9 @@ test.describe("reminders order", () => {
     const names = () => reminders.locator("li .item-main").allTextContents();
     const initial = ["Ricordo A di prova", "Ricordo B di prova", "Ricordo C di prova"];
     await expect.poll(names).toEqual(initial);
-    // Memos come before the shopping list.
+    // Memos come before the pantry (empty here, so just its button) and the shopping list.
     const titles = await page.getByRole("heading", { level: 2 }).allTextContents();
-    expect(titles).toEqual(["Da ricordare", "Da comprare"]);
+    expect(titles).toEqual(["Da ricordare", "Dispensa", "Da comprare"]);
 
     const handle = reminders.getByRole("button", { name: "Trascina Ricordo A di prova" });
     // In the middle of the screen: at the bottom edge the undo toast of the last save would cover it.

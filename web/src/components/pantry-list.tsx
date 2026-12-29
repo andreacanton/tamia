@@ -111,19 +111,38 @@ export function PantrySection({
   );
 }
 
-/** "Da consumare" on Home: only what to consume, there as long as something is tracked. */
+/** What Home shows of the pantry: what is to consume; failing that, what is at home; failing that, nothing. */
+export function homePantryRows(view: PantryView): PantryRow[] {
+  return view.toConsume.length > 0 ? view.toConsume : [...view.stock, ...view.later];
+}
+
+/**
+ * The pantry on Home: "Da consumare" while something expires, otherwise the whole of what is at home, and with nothing
+ * followed yet a button to the pantry.
+ */
 export function HomePantrySection({ view, ...controls }: PantryRowControls & { view: PantryView }) {
-  if (view.tracked === 0) return null;
+  const link = (
+    <a href="#/dispensa" class="section-link" aria-label="Apri la dispensa">
+      Dispensa
+    </a>
+  );
+  if (view.tracked === 0) {
+    return (
+      <section aria-labelledby="section-pantry" class="list-section">
+        <SectionHeader titleId="section-pantry" title="Dispensa" count={null} accent="pantry" />
+        <a href="#/dispensa" class="pantry-add">
+          Aggiungi a dispensa
+        </a>
+      </section>
+    );
+  }
+  const consuming = view.toConsume.length > 0;
   return (
     <PantrySection
-      title="Da consumare"
-      titleId="section-consume"
-      rows={view.toConsume}
-      action={
-        <a href="#/dispensa" class="section-link" aria-label="Apri la dispensa">
-          Dispensa
-        </a>
-      }
+      title={consuming ? "Da consumare" : "In dispensa"}
+      titleId={consuming ? "section-consume" : "section-pantry"}
+      rows={homePantryRows(view)}
+      action={link}
       {...controls}
     />
   );

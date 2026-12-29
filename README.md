@@ -426,19 +426,29 @@ The database is kept between deploys, so a phone stays in step with it. Use `--r
 
 Staging uses host networking, so its code can reach the production server on localhost and send any identity header: deploy only branches you trust, and do not open it to the Internet.
 
-Set it up once, on the host:
+Set it up once:
 
-1. Clone and configure. The script refuses to run with other values of `TAMIA_IMAGE` and `DATA_DIR`, or on port 3200:
+1. On the host, clone and configure. The script refuses to run with other values of `TAMIA_IMAGE` and `DATA_DIR`, or on port 3200:
    ```bash
    git clone https://github.com/andreacanton/tamia ~/tamia-staging
    cd ~/tamia-staging
    printf '%s\n' PORT=3201 TAMIA_IMAGE=tamia:staging DATA_DIR=./data > .env
    ```
-2. Give it its own HTTPS origin, as a [Tailscale Service](https://tailscale.com/kb/1552/tailscale-services) approved in the admin console (the host must have a tag):
+2. Give it its own HTTPS origin, as a [Tailscale Service](https://tailscale.com/kb/1552/tailscale-services). In the admin console, under Services, define `tamia-staging` with the endpoint `tcp:443`. Then, under Access controls, let your devices reach it and approve the host, which must have a tag (here `tag:server`):
+   ```jsonc
+   "grants": [
+     { "src": ["autogroup:member"], "dst": ["svc:tamia-staging"], "ip": ["tcp:443"] }
+   ],
+   "autoApprovers": {
+     "services": { "svc:tamia-staging": ["tag:server"] }
+   }
+   ```
+   Without the grant the name does not resolve on your devices. Without `autoApprovers` you have to approve the host by hand in the service's page, again each time the service is cleared and announced anew.
+3. Announce it, on the host:
    ```bash
    tailscale serve --service=svc:tamia-staging --https=443 http://127.0.0.1:3201
    ```
-3. On your computer, set `STAGING_HOST` in `.env` to the host's SSH destination.
+4. On your computer, set `STAGING_HOST` in `.env` to the host's SSH destination.
 
 ## License
 

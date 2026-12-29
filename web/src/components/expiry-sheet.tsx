@@ -1,8 +1,9 @@
 /** @jsxImportSource preact */
 import { DomainError, type Item } from "@tamia/domain";
 import { useState } from "preact/hooks";
-import { dayInWords, parseTypedDay, typeDate, typedDay } from "../put-away.ts";
+import { dayInWords, hasTypedYear, parseTypedDay, typedDay } from "../put-away.ts";
 import type { Store } from "../store/index.ts";
+import { DateField } from "./date-field.tsx";
 import { CloseIcon } from "./icons.tsx";
 
 /**
@@ -13,11 +14,14 @@ export function ExpirySheet({ store, item, today, onClose, onSaved }: { store: S
   const [text, setText] = useState(item.boughtExpiry === null ? "" : typedDay(item.boughtExpiry));
   const [error, setError] = useState<string | null>(null);
   const day = parseTypedDay(text, today);
-  const wrong = text.trim() !== "" && day === null;
+  // Said only once day and month are both written: "03/0" is not wrong yet, only unfinished.
+  const wrong = text.length >= 5 && day === null;
+  /** Something is written that is not a date yet: saving would drop it, so it waits. */
+  const unfinished = text.trim() !== "" && day === null;
 
   function submit(e: Event) {
     e.preventDefault();
-    if (wrong) return;
+    if (unfinished) return;
     try {
       store.dispatch({ type: "setBoughtExpiry", itemId: item.id, expiresOn: day });
       onSaved?.(item);
@@ -41,22 +45,18 @@ export function ExpirySheet({ store, item, today, onClose, onSaved }: { store: S
         </div>
         <form class="putaway-sheet-body" onSubmit={submit}>
           <div class="putaway-field">
-            <input
-              class="putaway-date-input"
-              inputMode="numeric"
-              autoComplete="off"
-              autoFocus
-              placeholder="gg/mm"
-              aria-label={`Data di scadenza di ${item.name}`}
-              aria-invalid={wrong}
+            <DateField
               value={text}
-              onInput={(e) => {
-                setText(typeDate(text, e.currentTarget.value));
+              label={`Data di scadenza di ${item.name}`}
+              invalid={wrong}
+              autoFocus
+              onChange={(next) => {
+                setText(next);
                 setError(null);
               }}
             />
             <span class={wrong ? "putaway-hint is-wrong" : "putaway-hint"} aria-live="polite">
-              {day !== null ? dayInWords(day) : wrong ? "Non è una data: scrivi giorno e mese, come 3/1" : "Come sulla confezione. Una sola data: se sono diverse, le dividi a casa."}
+              {day !== null ? `${dayInWords(day)}${hasTypedYear(text) ? "" : " · anno dedotto"}` : wrong ? "Non è una data: giorno e mese, come 0301" : "Giorno e mese, come sulla confezione. Una sola data: se sono diverse, le dividi a casa."}
             </span>
           </div>
           {error ? (
@@ -64,7 +64,7 @@ export function ExpirySheet({ store, item, today, onClose, onSaved }: { store: S
               {error}
             </p>
           ) : null}
-          <button type="submit" class="consume-confirm putaway-next" disabled={wrong}>
+          <button type="submit" class="consume-confirm putaway-next" disabled={unfinished}>
             Salva
           </button>
         </form>

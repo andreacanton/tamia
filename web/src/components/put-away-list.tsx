@@ -1,7 +1,8 @@
 /** @jsxImportSource preact */
 import { DomainError, MAX_STOCK, piecesLeft, type PutAwayRow } from "@tamia/domain";
 import { dueTag, formatAgo, localDay, stockLabel } from "../format.ts";
-import { cardForm, dayInWords, entryOf, newLot, parseTypedDay, typeDate, typedPieces, type CardDraft, type LotDraft, type PutAwayActions } from "../put-away.ts";
+import { cardForm, dayInWords, entryOf, hasTypedYear, newLot, parseTypedDay, typedPieces, type CardDraft, type LotDraft, type PutAwayActions } from "../put-away.ts";
+import { DateField } from "./date-field.tsx";
 import { ChevronRightIcon, CloseIcon } from "./icons.tsx";
 
 /** The count on the Home banner and under the title of the screen. */
@@ -158,25 +159,22 @@ export function PutAwaySheet({ row, today, actions, draft, onDraft, next, onNext
         >
           {draft.lots.map((lot, i) => {
             const day = parseTypedDay(lot.text, today);
-            const typedWrong = lot.text.trim() !== "" && day === null;
+            // Said only once day and month are both written: "03/0" is not wrong yet, only unfinished.
+            const typedWrong = lot.text.length >= 5 && day === null;
             return (
               <div key={i} class="putaway-lot">
                 {form.dates ? (
                   <div class="putaway-field">
                     <span class="putaway-label">{form.optionalDate && i === 0 ? "Scade il (facoltativo)" : "Scade il"}</span>
-                    <input
-                      class="putaway-date-input"
-                      inputMode="numeric"
-                      autoComplete="off"
-                      autoFocus={i === draft.lots.length - 1 && lot.text === ""}
-                      placeholder="gg/mm"
-                      aria-label={`Data di scadenza di ${label(i)}`}
-                      aria-invalid={typedWrong}
+                    <DateField
                       value={lot.text}
-                      onInput={(e) => onLot(i, { text: typeDate(lot.text, e.currentTarget.value) })}
+                      label={`Data di scadenza di ${label(i)}`}
+                      invalid={typedWrong}
+                      autoFocus={i === draft.lots.length - 1 && lot.text === ""}
+                      onChange={(text) => onLot(i, { text })}
                     />
                     <span class={typedWrong ? "putaway-hint is-wrong" : "putaway-hint"} aria-live="polite">
-                      {day !== null ? dayInWords(day) : typedWrong ? "Non è una data: scrivi giorno e mese, come 3/1" : "Come sulla confezione: giorno e mese"}
+                      {day !== null ? `${dayInWords(day)}${hasTypedYear(lot.text) ? "" : " · anno dedotto"}` : typedWrong ? "Non è una data: giorno e mese, come 0301" : "Giorno e mese, come sulla confezione"}
                     </span>
                   </div>
                 ) : null}

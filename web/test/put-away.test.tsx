@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { addInterval, lotsOf, putAwayView, type ItemEdit } from "@tamia/domain";
 import { PutAwayBanner, PutAwayBar, PutAwayItemRow, PutAwaySheet } from "../src/components/put-away-list.tsx";
 import { localDay } from "../src/format.ts";
-import { cardForm, dayInWords, entryOf, expiryLabel, initialDraft, parseTypedDay, putAwayActions, typeDate, putAwayLabel, typedDay, typedPieces, type CardDraft, type LotDraft } from "../src/put-away.ts";
+import { cardForm, dayInWords, entryOf, expiryLabel, initialDraft, hasTypedYear, parseTypedDay, putAwayActions, typeDate, putAwayLabel, typedDay, typedPieces, type CardDraft, type LotDraft } from "../src/put-away.ts";
 import { createMemoryPersistence, createStore, type Transport } from "../src/store/index.ts";
 import { collectNodes, textContent } from "./vnode.ts";
 
@@ -78,7 +78,7 @@ function card(ctx: ReturnType<typeof setup>, id: string, start: Partial<LotDraft
     sheetButtons: () => buttons(sheetNodes()).map((n) => textContent(n)),
     tap: (label: string) => press(sheetNodes(), label),
     type(index: number, text: string) {
-      const input = sheetNodes().filter((n) => n.type === "input" && n.props.inputMode === "numeric" && n.props.placeholder === "gg/mm")[index]!;
+      const input = sheetNodes().filter((n) => n.type === "input" && n.props.class === "putaway-date-input")[index]!;
       (input.props.onInput as (e: unknown) => void)({ currentTarget: { value: text } });
     },
     hint: () => textContent(sheetNodes().find((n) => n.props.class?.toString().startsWith("putaway-hint"))!),
@@ -118,25 +118,43 @@ describe("a date typed as on the pack", () => {
   });
 });
 
-describe("the slash that follows by itself", () => {
+describe("the date field fills as it is typed", () => {
   const typing = (keys: string) => [...keys].reduce((text, key) => typeDate(text, text + key), "");
 
-  test("after the two digits of the day and of the month, not after the year", () => {
-    expect(typing("31")).toBe("31/");
-    expect(typing("3112")).toBe("31/12/");
-    expect(typing("311227")).toBe("31/12/27");
-    expect(typing("3/1")).toBe("3/1");
-    expect(typing("3/12")).toBe("3/12/");
-    expect(typing("1/")).toBe("1/");
-    expect(parseTypedDay("31/12/", "2026-12-29")).toBe("2026-12-31");
+  test("four digits are enough: a slash follows each pair, then the year if there is one", () => {
+    expect(typing("0")).toBe("0");
+    expect(typing("03")).toBe("03/");
+    expect(typing("0301")).toBe("03/01/");
+    expect(typing("030127")).toBe("03/01/27");
+    expect(typing("03012027")).toBe("03/01/2027");
+    expect(typing("030120271")).toBe("03/01/2027");
+    expect(parseTypedDay(typing("0301"), "2026-12-29")).toBe("2027-01-03");
   });
 
-  test("a deletion, a paste or a replaced text is left as it is, so backspace goes back over the slash", () => {
-    expect(typeDate("31/", "31")).toBe("31");
-    expect(typeDate("31/1", "31/")).toBe("31/");
+  test("a slash after one digit pads it, so that 3/1 still works", () => {
+    expect(typing("3/")).toBe("03/");
+    expect(typing("3/1")).toBe("03/1");
+    expect(parseTypedDay(typing("3/1"), "2026-12-29")).toBe("2027-01-03");
+    expect(typing("3/1/")).toBe("03/01/");
+    expect(typing("/")).toBe("");
+  });
+
+  test("other characters are dropped", () => {
+    expect(typing("0a3")).toBe("03/");
+    expect(typeDate("", "ieri")).toBe("");
+  });
+
+  test("a deletion is left as it is, so backspace goes back over the slash; a paste is laid out without a slash at the end", () => {
+    expect(typeDate("03/", "03")).toBe("03");
+    expect(typeDate("03/0", "03/")).toBe("03/");
+    expect(typeDate("03", "030")).toBe("03/0");
+    expect(typeDate("", "3/1/2027")).toBe("03/01/2027");
+    expect(typeDate("", "0301")).toBe("03/01");
     expect(typeDate("", "31")).toBe("31");
-    expect(typeDate("3", "31/12")).toBe("31/12");
-    expect(typeDate("3", "21")).toBe("21");
+  });
+
+  test("the year is told apart from the one worked out", () => {
+    expect([hasTypedYear("03/01/"), hasTypedYear("03/01/27"), hasTypedYear("03/01")]).toEqual([false, true, false]);
   });
 });
 
@@ -175,11 +193,11 @@ describe("put away rows and sheets", () => {
     expect(c.entry()).toBeNull();
 
     c.type(0, "3/1");
-    expect(c.hint()).toBe(dayInWords(parseTypedDay("3/1", today)!));
+    expect(c.hint()).toBe(`${dayInWords(parseTypedDay("3/1", today)!)} · anno dedotto`);
     expect(c.entry()).toEqual({ itemId: id, lots: [{ expiresOn: parseTypedDay("3/1", today)!, pieces: undefined }] });
     expect(c.rowText()).not.toContain("Scrivi la data");
     // Something that is not a date is not ready, and says so.
-    c.type(0, "ieri");
+    c.type(0, "3213");
     expect(c.entry()).toBeNull();
     expect(c.hint()).toContain("Non è una data");
     expect(ctx.rows()).toHaveLength(1);

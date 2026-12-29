@@ -158,7 +158,7 @@ test("the date on the pack is written, the bar puts it away, and nothing is prop
   const sheet = await openRow(page, name);
   const field = sheet.getByLabel(`Data di scadenza di ${name}`, { exact: true });
   // Something that is not a date is said so, and does not make the row ready.
-  await field.fill("ieri");
+  await field.fill("3213");
   await expect(sheet).toContainText("Non è una data");
   // Typing: the "/" follows the day and the month by itself, and backspace goes back over it.
   await field.fill("");
@@ -385,7 +385,7 @@ test("a date written in the cart at the shop is there at home, and writing it is
   await expect(cart.getByRole("button", { name: `Scadenza di ${undated}` })).toBeVisible();
   await cart.getByRole("button", { name: `Scadenza di ${dated}` }).click();
   const sheet = page.getByRole("dialog", { name: `Scadenza di ${dated}` });
-  await sheet.getByLabel(`Data di scadenza di ${dated}`).fill("ieri");
+  await sheet.getByLabel(`Data di scadenza di ${dated}`).fill("3213");
   await expect(sheet.getByRole("button", { name: "Salva" })).toBeDisabled();
   await sheet.getByLabel(`Data di scadenza di ${dated}`).fill(onPack(9));
   await sheet.getByRole("button", { name: "Salva" }).click();

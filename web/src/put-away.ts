@@ -29,15 +29,37 @@ export function parseTypedDay(text: string, today: string): string | null {
   return nearest([0, 1, 2].map((k) => make(tm + k > 12 ? ty + 1 : ty, ((tm - 1 + k) % 12) + 1)));
 }
 
+/** What the field shows while empty and as it fills: the digits typed replace the zeros. */
+export const DATE_TEMPLATE = "00/00";
+
 /**
- * The field after a key: once the day or the month has its two digits, the "/" follows by itself. Only while typing forward one character:
- * a paste, a deletion or a date already written is left as it is, so backspace can go back over the "/".
+ * The field after a key. Day and month are always two digits, so "0301" is enough: a "/" follows each pair by itself, and a "/" typed
+ * after one digit pads it with a zero ("3/" is "03/"). What comes after is the year, two or four digits; anything else is dropped.
+ * The "/" is added at the end only when typing forward one character, so that backspace can go back over it; a deletion is left as it is,
+ * and a paste is laid out without one.
  */
 export function typeDate(before: string, after: string): string {
-  if (after.length !== before.length + 1 || !after.startsWith(before)) return after;
-  const parts = after.split("/");
-  return parts.length < 3 && /^\d{2}$/.test(parts[parts.length - 1]!) ? `${after}/` : after;
+  if (after.length < before.length) return after;
+  const limits = [2, 2, 4];
+  const segs = [""];
+  for (const ch of after) {
+    const i = segs.length - 1;
+    if (/\d/.test(ch)) {
+      if (segs[i]!.length < limits[i]!) segs[i] += ch;
+      else if (i < 2) segs.push(ch);
+    } else if (/[\/.\- ]/.test(ch) && i < 2 && segs[i] !== "") {
+      segs[i] = segs[i]!.padStart(2, "0");
+      segs.push("");
+    }
+  }
+  const typingForward = after.length === before.length + 1 && after.startsWith(before);
+  const last = segs.length - 1;
+  if (typingForward && last < 2 && segs[last]!.length === 2) segs.push("");
+  return segs.join("/");
 }
+
+/** Whether the typed date has a year of its own, and not the one the app works out. */
+export const hasTypedYear = (text: string): boolean => (text.trim().split(/[\/.\- ]+/)[2]?.length ?? 0) > 0;
 
 /** The date as it is typed back into the field: "3/1/2027". */
 export const typedDay = (isoDay: string): string => {

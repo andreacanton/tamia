@@ -2898,6 +2898,38 @@ input.qty-field-input {
 input[type="date"]::-webkit-date-and-time-value {
   text-align: left;
 }
+.lot-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lot-fields--many {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.lot-date {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lot-date input {
+  flex: 1;
+  min-width: 0;
+}
+button.lot-remove,
+button.lot-add {
+  flex: none;
+  min-height: 44px;
+  padding: 0 10px;
+  background: transparent;
+  color: var(--accent-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+button.lot-add {
+  align-self: flex-start;
+}
 .schedule-help,
 .schedule-done {
   margin: 0;
@@ -3180,6 +3212,16 @@ button.consume-confirm:disabled {
 }
 .putaway-date button.putaway-add {
   flex: 0 1 auto;
+}
+.putaway-lot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--pantry-border);
+}
+.putaway-lot > .putaway-quiet {
+  align-self: flex-end;
 }
 .putaway-error {
   margin: 0;

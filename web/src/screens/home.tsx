@@ -34,7 +34,7 @@ export function Home({ store }: { store: Store }) {
   const [sheetItemId, setSheetItemId] = useState<string | null>(null);
   const ids = (rows: { item: { id: string } }[]) => rows.map((r) => r.item.id).join();
   const motion = useListMotion(
-    [toPutAway > 0, ...[view.needed, view.watchlist, view.reminders, view.upcoming, homePantryRows(pantry)].map(ids)].join("|"),
+    [toPutAway > 0, ...[view.needed, view.watchlist, view.reminders, view.upcoming].map(ids), homePantryRows(pantry).map((r) => r.key).join()].join("|"),
   );
   const { error, toast, offer, undo, run, check, onSwipe } = useListActions(store, motion.markChecked);
 

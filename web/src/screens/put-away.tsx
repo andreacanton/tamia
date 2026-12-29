@@ -40,16 +40,17 @@ export function PutAway({ store }: { store: Store }) {
   const { toast, offer, undo } = useUndoToast(store);
   const actions = putAwayActions(store, offer);
 
-  /** What is chosen on each card; a card nobody touched has the proposal of last time. */
+  /** What is chosen on each card, for that purchase only; a card nobody touched has the proposal of last time. */
+  const cardKey = (row: (typeof rows)[number]) => `${row.item.id}|${row.boughtAt}`;
   const [drafts, setDrafts] = useState<Map<string, CardDraft>>(new Map());
-  const draftOf = (row: (typeof rows)[number]) => drafts.get(row.item.id) ?? initialDraft(row);
+  const draftOf = (row: (typeof rows)[number]) => drafts.get(cardKey(row)) ?? initialDraft(row);
   const ready = rows.flatMap((row) => entryOf(row, draftOf(row)) ?? []);
   const confirm = () => {
     const refused = actions.putAwayMany(ready);
     if (refused.size === 0) return;
     setDrafts((prev) => {
       const next = new Map(prev);
-      for (const row of rows) if (refused.has(row.item.id)) next.set(row.item.id, { ...draftOf(row), error: refused.get(row.item.id)! });
+      for (const row of rows) if (refused.has(row.item.id)) next.set(cardKey(row), { ...draftOf(row), error: refused.get(row.item.id)! });
       return next;
     });
   };
@@ -78,7 +79,7 @@ export function PutAway({ store }: { store: Store }) {
                   actions={actions}
                   onOpen={setSheetItemId}
                   draft={draftOf(row)}
-                  onDraft={(change) => setDrafts((prev) => new Map(prev).set(row.item.id, { ...(prev.get(row.item.id) ?? initialDraft(row)), ...change }))}
+                  onDraft={(change) => setDrafts((prev) => new Map(prev).set(cardKey(row), { ...(prev.get(cardKey(row)) ?? initialDraft(row)), ...change }))}
                 />
               ))}
               </ul>

@@ -1,9 +1,9 @@
 /** @jsxImportSource preact */
 import { describe, expect, test } from "bun:test";
-import { addInterval, DomainError, putAwayView, type Item } from "@tamia/domain";
+import { addInterval, lotsOf, putAwayView, type ItemEdit } from "@tamia/domain";
 import { PutAwayBanner, PutAwayBar, PutAwayCard } from "../src/components/put-away-list.tsx";
 import { localDay } from "../src/format.ts";
-import { cardForm, durationChoices, entryOf, expiryLabel, initialDraft, putAwayActions, putAwayLabel, typedPieces, type CardDraft } from "../src/put-away.ts";
+import { cardForm, durationChoices, entryOf, expiryLabel, initialDraft, newLot, putAwayActions, putAwayLabel, typedPieces, type CardDraft, type LotDraft } from "../src/put-away.ts";
 import { createMemoryPersistence, createStore, type Transport } from "../src/store/index.ts";
 import { collectNodes, textContent } from "./vnode.ts";
 
@@ -19,7 +19,7 @@ function setup() {
   const store = createStore({ clientId: "c1", transport: noopTransport, persistence: createMemoryPersistence() });
   const item = (id: string) => store.getState().domain.items.get(id)!;
   /** An item with these pantry fields, then bought. */
-  const bought = (name: string, fields: Partial<Item> = {}) => {
+  const bought = (name: string, fields: ItemEdit = {}) => {
     const id = store.dispatch({ type: "add", text: name })[0]!.entityId;
     if (Object.keys(fields).length > 0) store.dispatch({ type: "editItem", itemId: id, fields });
     store.dispatch({ type: "check", itemId: id });
@@ -32,9 +32,10 @@ function setup() {
 }
 
 /** The card of one purchase, with what it shows and what its buttons change in the draft. */
-function card(ctx: ReturnType<typeof setup>, id: string, start: Partial<CardDraft> = {}) {
+function card(ctx: ReturnType<typeof setup>, id: string, start: Partial<LotDraft> = {}) {
   const row = () => ctx.rows().find((r) => r.item.id === id)!;
-  let draft: CardDraft = { ...initialDraft(row()), ...start };
+  const initial = initialDraft(row());
+  let draft: CardDraft = { ...initial, lots: [{ ...initial.lots[0]!, ...start }] };
   const opened: string[] = [];
   const nodes = () =>
     collectNodes(
@@ -50,9 +51,10 @@ function card(ctx: ReturnType<typeof setup>, id: string, start: Partial<CardDraf
   const buttons = () => nodes().filter((n) => n.type === "button");
   return {
     opened,
-    draft: () => draft,
+    lots: () => draft.lots,
     entry: () => entryOf(row(), draft),
     text: () => textContent(nodes()[0]),
+    nodes,
     buttons: () => buttons().map((n) => textContent(n)),
     inputs: () => nodes().filter((n) => n.type === "input"),
     tap(label: string) {
@@ -106,9 +108,9 @@ describe("what a card asks", () => {
 
 test("a card with Data… open and no date is not ready, also with a duration of last time", () => {
   const row = { item: { id: "a", track: "expiry" }, boughtAt: 1, suggestedDays: 7 } as unknown as Parameters<typeof entryOf>[0];
-  expect(entryOf(row, initialDraft(row))).toMatchObject({ days: 7 });
-  expect(entryOf(row, { ...initialDraft(row), dateOpen: true })).toBeNull();
-  expect(entryOf(row, { ...initialDraft(row), dateOpen: true, date: "2026-03-10" })).toMatchObject({ expiresOn: "2026-03-10" });
+  expect(entryOf(row, initialDraft(row))).toEqual({ itemId: "a", lots: [{ days: 7, pieces: undefined }] });
+  expect(entryOf(row, { ...initialDraft(row), lots: [{ ...newLot(7), dateOpen: true }] })).toBeNull();
+  expect(entryOf(row, { ...initialDraft(row), lots: [{ ...newLot(7), dateOpen: true, date: "2026-03-10" }] })!.lots).toEqual([{ expiresOn: "2026-03-10", pieces: undefined }]);
 });
 
 describe("put away cards", () => {
@@ -116,7 +118,7 @@ describe("put away cards", () => {
     const ctx = setup();
     const id = ctx.bought("Panna");
     const c = card(ctx, id);
-    expect(c.buttons()).toEqual(["Panna", "3 giorni", "1 settimana", "2 settimane", "1 mese", "Data…", "Conta i pezzi", "Salta", "Non seguire"]);
+    expect(c.buttons()).toEqual(["Panna", "3 giorni", "1 settimana", "2 settimane", "1 mese", "Data…", "+ Altra scadenza", "Conta i pezzi", "Salta", "Non seguire"]);
     expect(c.text()).toContain("Comprato oggi");
     expect(c.inputs()).toHaveLength(0);
     c.tap("Panna");
@@ -124,8 +126,8 @@ describe("put away cards", () => {
     expect(c.entry()).toBeNull();
 
     c.tap("1 settimana");
-    expect(c.draft().days).toBe(7);
-    expect(c.entry()).toEqual({ itemId: id, days: 7, pieces: undefined });
+    expect(c.lots()[0]!.days).toBe(7);
+    expect(c.entry()).toEqual({ itemId: id, lots: [{ days: 7, pieces: undefined }] });
     // A tap on the chosen one takes it back, and a tap does not write anything.
     c.tap("1 settimana");
     expect(c.entry()).toBeNull();
@@ -141,42 +143,71 @@ describe("put away cards", () => {
     expect(ctx.item(id).track).toBeNull();
     c.tap("+");
     c.tap("+");
-    expect(c.entry()).toEqual({ itemId: id, pieces: 3 });
+    expect(c.entry()).toEqual({ itemId: id, lots: [{ pieces: 3 }] });
     expect(ctx.item(id).track).toBeNull();
     ctx.actions.putAwayMany([c.entry()!]);
-    expect(ctx.item(id)).toMatchObject({ track: "count", stock: 3, expiresOn: null });
+    expect(ctx.item(id)).toMatchObject({ track: "count", lots: [{ expiresOn: null, pieces: 3 }] });
     expect(ctx.offers[0]!.label).toBe("Messo via: Spugne · ne restano 3");
   });
 
   test("counted: says what is at home, and is ready with its pieces", () => {
     const ctx = setup();
-    const id = ctx.bought("Caffè", { track: "count", stock: 2 });
+    const id = ctx.bought("Caffè", { track: "count", lots: [{ expiresOn: null, pieces: 2 }] });
     const c = card(ctx, id, { pieces: "4" });
     expect(c.text()).toContain("Ne restano 2");
     expect(c.buttons()).toEqual(["Caffè", "−", "+", "Salta"]);
-    expect(c.entry()).toEqual({ itemId: id, pieces: 4 });
+    expect(c.entry()).toEqual({ itemId: id, lots: [{ pieces: 4 }] });
     ctx.actions.putAwayMany([c.entry()!]);
-    expect(ctx.item(id).stock).toBe(6);
+    expect(lotsOf(ctx.item(id))).toEqual([{ expiresOn: null, pieces: 6 }]);
   });
 
   test("both: a duration puts away pieces and date together", () => {
     const ctx = setup();
-    const id = ctx.bought("Yogurt", { track: "both", stock: 1, expiresOn: inDays(2) });
+    const id = ctx.bought("Yogurt", { track: "both", lots: [{ expiresOn: inDays(2), pieces: 1 }] });
     const c = card(ctx, id, { pieces: "3" });
     expect(c.entry()).toBeNull();
     c.tap("2 settimane");
-    expect(c.entry()).toEqual({ itemId: id, days: 14, pieces: 3 });
+    expect(c.entry()).toEqual({ itemId: id, lots: [{ days: 14, pieces: 3 }] });
     ctx.actions.putAwayMany([c.entry()!]);
-    // The nearer date at home stands, and the toast says so.
-    expect(ctx.item(id)).toMatchObject({ stock: 4, expiresOn: inDays(2), shelfDays: 14 });
+    // The toast says the nearest date at home, here that of the older piece.
+    expect(ctx.item(id)).toMatchObject({ lots: [{ expiresOn: inDays(2), pieces: 1 }, { expiresOn: inDays(14), pieces: 3 }], shelfDays: 14 });
     expect(ctx.offers[0]!.label).toBe(putAwayLabel(ctx.item(id), today));
     expect(ctx.offers[0]!.label).toContain(expiryLabel(inDays(2), today));
+  });
+
+  test("packs with different dates: each one is chosen before the card is ready", () => {
+    const ctx = setup();
+    const id = ctx.bought("Yogurt", { track: "both" });
+    const c = card(ctx, id, { days: 3 });
+    c.tap("+ Altra scadenza");
+    expect(c.entry()).toBeNull();
+    expect(c.buttons().filter((b) => b === "Togli")).toHaveLength(1);
+    const second = (label: string) => c.nodes().filter((n) => n.type === "button" && textContent(n) === label)[1]!;
+    (second("1 settimana").props.onClick as () => void)();
+    (second("+").props.onClick as () => void)();
+    expect(c.entry()).toEqual({ itemId: id, lots: [{ days: 3, pieces: 1 }, { days: 7, pieces: 2 }] });
+    ctx.actions.putAwayMany([c.entry()!]);
+    expect(lotsOf(ctx.item(id))).toEqual([{ expiresOn: inDays(3), pieces: 1 }, { expiresOn: inDays(7), pieces: 2 }]);
+    expect(ctx.offers[0]!.label).toContain("ne restano 3");
+    ctx.offers[0]!.undo();
+    c.tap("Togli");
+    expect(c.lots()).toHaveLength(1);
+  });
+
+  test("a date added before Conta i pezzi is left out", () => {
+    const ctx = setup();
+    const id = ctx.bought("Spugne");
+    const c = card(ctx, id);
+    c.tap("+ Altra scadenza");
+    c.tap("Conta i pezzi");
+    expect(c.entry()).toEqual({ itemId: id, lots: [{ pieces: 1 }] });
+    expect(c.buttons()).not.toContain("Togli");
   });
 
   test("a proposal stands first, with its day in words, and is already chosen", () => {
     const ctx = setup();
     const id = ctx.bought("Ricotta", { track: "expiry" });
-    ctx.actions.putAway(id, { days: 5 });
+    ctx.actions.putAwayMany([{ itemId: id, lots: [{ days: 5 }] }]);
     // Bought after it was last put away, not within the same millisecond.
     Bun.sleepSync(2);
     ctx.store.dispatch({ type: "setState", itemId: id, state: "needed" });
@@ -185,8 +216,8 @@ describe("put away cards", () => {
     const buttons = c.buttons();
     expect(buttons[1]).toStartWith("5 giorni");
     expect(buttons[1]).toEndWith(", come l'ultima volta");
-    expect(buttons.slice(2)).toEqual(["3 giorni", "1 settimana", "2 settimane", "1 mese", "Data…", "Salta"]);
-    expect(c.entry()).toEqual({ itemId: id, days: 5, pieces: undefined });
+    expect(buttons.slice(2)).toEqual(["3 giorni", "1 settimana", "2 settimane", "1 mese", "Data…", "+ Altra scadenza", "Salta"]);
+    expect(c.entry()).toEqual({ itemId: id, lots: [{ days: 5, pieces: undefined }] });
   });
 
   test("a typed date is ready once it is typed, and a refusal stays on the card", () => {
@@ -197,15 +228,15 @@ describe("put away cards", () => {
     expect(c.inputs()[0]!.props.type).toBe("date");
     expect(c.entry()).toBeNull();
     c.tap("1 mese");
-    expect(c.draft()).toMatchObject({ days: 30, dateOpen: false });
+    expect(c.lots()[0]).toMatchObject({ days: 30, dateOpen: false });
     c.tap("Data…");
     (c.inputs()[0]!.props.onInput as (e: unknown) => void)({ currentTarget: { value: inDays(40) } });
-    expect(c.entry()).toEqual({ itemId: id, expiresOn: inDays(40), pieces: undefined });
+    expect(c.entry()).toEqual({ itemId: id, lots: [{ expiresOn: inDays(40), pieces: undefined }] });
 
-    const bad = ctx.actions.putAwayMany([{ itemId: id, expiresOn: "ieri" }]);
+    const bad = ctx.actions.putAwayMany([{ itemId: id, lots: [{ expiresOn: "ieri" }] }]);
     expect(bad.get(id)).toBe("La data di scadenza non è valida.");
     expect(ctx.offers).toHaveLength(0);
-    expect(() => ctx.actions.putAway(id, { pieces: 0 })).toThrow(DomainError);
+    expect(ctx.actions.putAwayMany([{ itemId: id, lots: [{ pieces: 0 }] }]).get(id)).toBe("Il numero di pezzi non è valido.");
   });
 
   test("the cards ready are put away together, with one toast and one undo", () => {
@@ -213,7 +244,7 @@ describe("put away cards", () => {
     const a = ctx.bought("Latte");
     const b = ctx.bought("Ricotta");
     const left = ctx.bought("Hummus");
-    const caffe = ctx.bought("Caffè", { track: "count", stock: 1 });
+    const caffe = ctx.bought("Caffè", { track: "count", lots: [{ expiresOn: null, pieces: 1 }] });
     const entries = [
       card(ctx, a, { days: 7 }).entry(),
       card(ctx, b, { days: 14 }).entry(),
@@ -225,7 +256,7 @@ describe("put away cards", () => {
     expect(ctx.offers).toHaveLength(1);
     expect(ctx.offers[0]!.label).toBe("Messi via 3 articoli");
     expect(ctx.rows().map((r) => r.item.id)).toEqual([left]);
-    expect(ctx.item(a).expiresOn).toBe(inDays(7));
+    expect(lotsOf(ctx.item(a))).toEqual([{ expiresOn: inDays(7), pieces: 1 }]);
     ctx.offers[0]!.undo();
     expect(ctx.rows()).toHaveLength(4);
   });
@@ -235,8 +266,8 @@ describe("put away cards", () => {
     const ok = ctx.bought("Latte");
     const bad = ctx.bought("Burro");
     const refused = ctx.actions.putAwayMany([
-      { itemId: ok, days: 7 },
-      { itemId: bad, expiresOn: "ieri" },
+      { itemId: ok, lots: [{ days: 7 }] },
+      { itemId: bad, lots: [{ expiresOn: "ieri" }] },
     ]);
     expect([...refused.keys()]).toEqual([bad]);
     expect(ctx.offers[0]!.label).toStartWith("Messo via: Latte");

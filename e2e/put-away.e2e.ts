@@ -39,11 +39,14 @@ async function home(page: Page) {
   await expect(quickAdd(page)).toBeVisible();
 }
 
-async function expiryOf(page: Page, name: string, expected: string) {
-  await card(page, name).getByRole("button", { name, exact: true }).click();
+/** The dates in the sheet of an item, in order. */
+async function expiriesOf(page: Page, name: string, ...expected: string[]) {
+  await card(page, name).first().getByRole("button", { name, exact: true }).click();
   const sheet = page.getByRole("dialog", { name: `Articolo ${name}` });
   await sheet.getByRole("tab", { name: "Dispensa" }).click();
-  await expect(sheet.getByLabel("Scadenza", { exact: true })).toHaveValue(expected);
+  const dates = sheet.getByLabel(/^Scadenza( \d+)?$/);
+  await expect(dates).toHaveCount(expected.length);
+  for (const [i, day] of expected.entries()) await expect(dates.nth(i)).toHaveValue(day);
   await sheet.getByRole("button", { name: "Chiudi" }).click();
   await expect(sheet).toBeHidden();
 }
@@ -150,7 +153,7 @@ test("a duration is chosen, the bar puts it away, and the next time it is propos
   await expect(card(page, name)).toHaveCount(0);
 
   await page.goto("/#/dispensa");
-  await expiryOf(page, name, inDays(7));
+  await expiriesOf(page, name, inDays(7));
 
   await home(page);
   await buy(page, name);
@@ -162,10 +165,58 @@ test("a duration is chosen, the bar puts it away, and the next time it is propos
   await card(page, name).getByRole("button", { name: "Data…" }).click();
   await card(page, name).getByLabel(`Data di scadenza di ${name}`).fill(inDays(40));
   await confirm(page).click();
-  // The nearer date of the first purchase stands.
+  // Next to the date of the first purchase.
   await expect(card(page, name)).toHaveCount(0);
   await page.goto("/#/dispensa");
-  await expiryOf(page, name, inDays(7));
+  await expect(card(page, name)).toHaveCount(2);
+  await expiriesOf(page, name, inDays(7), inDays(40));
+  await waitSyncedAtHome(page);
+});
+
+test("three packs with three dates: put away at once, and the one eaten is consumed", async ({ page }) => {
+  const name = "Yogurt ai mirtilli";
+  await page.goto("/");
+  await buy(page, name);
+  await openPutAway(page);
+  const one = card(page, name);
+  await one.getByRole("button", { name: "3 giorni", exact: true }).click();
+  await one.getByRole("button", { name: `Altra scadenza di ${name}` }).click();
+  // The new date is still to choose: the card waits.
+  await expect(page.getByRole("button", { name: "Scegli le scadenze" })).toBeDisabled();
+  await one.getByRole("group", { name: `Scadenza di ${name}, scadenza 2` }).getByRole("button", { name: "1 settimana", exact: true }).click();
+  await one.getByRole("button", { name: `Altra scadenza di ${name}` }).click();
+  const third = one.getByRole("group", { name: `Scadenza di ${name}, scadenza 3` });
+  await third.getByRole("button", { name: "Data…" }).click();
+  await third.getByLabel(/^Data di scadenza/).fill(inDays(20));
+  await confirm(page).click();
+  await expect(card(page, name)).toHaveCount(0);
+
+  await page.goto("/#/dispensa");
+  const rows = card(page, name);
+  await expect(rows).toHaveCount(3);
+  await expect(page.getByRole("region", { name: /Da consumare/ }).getByRole("listitem").filter({ hasText: name })).toHaveCount(1);
+  // Not the nearest: the second.
+  await rows.nth(1).getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Consuma 1", exact: true }).click();
+  await expect(toast(page)).toContainText(`Consumato: ${name}`);
+  await expect(rows).toHaveCount(2);
+  await expiriesOf(page, name, inDays(3), inDays(20));
+  await undo(page);
+  await expect(rows).toHaveCount(3);
+
+  // Counted from now on: a date is corrected and a pack added in the sheet.
+  await rows.first().getByRole("button", { name, exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: `Articolo ${name}` });
+  await sheet.getByRole("tab", { name: "Dispensa" }).click();
+  await sheet.getByRole("button", { name: "Entrambe" }).click();
+  await sheet.getByLabel("Scadenza 2", { exact: true }).fill(inDays(8));
+  await sheet.getByRole("button", { name: "Un pezzo in più in casa 2" }).click();
+  await sheet.getByRole("button", { name: "Togli la scadenza 3" }).click();
+  await sheet.getByRole("button", { name: "Salva", exact: true }).click();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("1 di 3");
+  await expect(rows.nth(1)).toContainText("2 di 3");
+  await expiriesOf(page, name, inDays(3), inDays(8));
   await waitSyncedAtHome(page);
 });
 

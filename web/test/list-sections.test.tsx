@@ -30,12 +30,11 @@ function makeItem(overrides: Partial<Item> = {}): Item {
     doneOn: null,
     reminderSince: null,
     track: null,
-    expiresOn: null,
     expiryNoticeDays: 3,
-    stock: null,
     stockMin: null,
     shelfDays: null,
     putAwayAt: null,
+    lots: [],
     ...overrides,
   };
 }
@@ -191,12 +190,12 @@ describe("NeededSection", () => {
 });
 
 describe("what is left at home on the rows to buy", () => {
-  const counted = (id: string, stock: number | null, extra: Partial<Item> = {}) => ({
-    item: makeItem({ id, name: id, note: "Nota", track: "count", stock, ...extra }),
+  const counted = (id: string, pieces: number, extra: Partial<Item> = {}) => ({
+    item: makeItem({ id, name: id, note: "Nota", track: "count", lots: [{ expiresOn: null, pieces }], ...extra }),
     place: null,
     price: null,
   });
-  const rows = [counted("a", 1), counted("b", 3, { note: "", quantity: "2" }), counted("c", null), counted("d", 4, { track: "expiry" })];
+  const rows = [counted("a", 1), counted("b", 3, { note: "", quantity: "2" }), counted("c", 0), counted("d", 4, { track: "expiry" })];
   const watched = [counted("w", 2, { state: "watchlist" })];
   const base = { emptyMessage: "-", onCheck: () => {}, onOpen: () => {} };
   const metas = (...trees: unknown[]) =>

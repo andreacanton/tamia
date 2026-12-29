@@ -52,7 +52,7 @@ export function Pantry({ store, adding, onAdding }: { store: Store; adding: bool
     setSheetTab(tab);
     setSheetItemId(id);
   };
-  const motion = useListMotion([view.toConsume, view.stock, view.later].map((g) => g.map((r) => r.item.id).join()).join("|"));
+  const motion = useListMotion([view.toConsume, view.stock, view.later].map((g) => g.map((r) => r.key).join()).join("|"));
   const { error, toast, offer, undo, run } = useListActions(store, motion.markChecked);
   const { consume, rebuy } = pantryActions(store, run, offer);
 

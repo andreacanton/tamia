@@ -1,6 +1,6 @@
 /** @jsxImportSource preact */
 import { describe, expect, test } from "bun:test";
-import { pantryView, type Item, type PantryRow } from "@tamia/domain";
+import { lotKey, lotsOf, nextExpiry, pantryView, piecesLeft, type Item, type ItemEdit, type PantryRow } from "@tamia/domain";
 import { ConsumeBar, HomePantrySection, PantryList } from "../src/components/pantry-list.tsx";
 import { Toast } from "../src/components/toast.tsx";
 import { stockLabel } from "../src/format.ts";
@@ -29,7 +29,7 @@ function setup() {
   const store = createStore({ clientId: "c1", transport: noopTransport, persistence: createMemoryPersistence() });
   const item = (id: string) => store.getState().domain.items.get(id)!;
   /** An item in catalog with these pantry fields. */
-  const stored = (name: string, fields: Partial<Item>) => {
+  const stored = (name: string, fields: ItemEdit) => {
     const id = store.dispatch({ type: "add", text: name })[0]!.entityId;
     store.dispatch({ type: "editItem", itemId: id, fields: { state: "catalog", ...fields } });
     return id;
@@ -44,19 +44,21 @@ function setup() {
 }
 
 const selection = (...entries: [string, number][]): PantrySelection => new Map(entries);
+const DAY = "2026-12-30";
 
 describe("pantry selection", () => {
-  const row = (id: string, stock: number | null): PantryRow => ({ item: { id } as Item, stock, offersRebuy: false });
+  const row = (id: string, stock: number | null): PantryRow => ({ key: id, item: { id } as Item, expiresOn: null, stock, offersRebuy: false });
 
   test("toggles one piece in and out, and counts the pieces", () => {
-    const one = toggleSelected(selection(), "a");
-    expect([...one]).toEqual([["a", 1]]);
-    expect(toggleSelected(one, "a").size).toBe(0);
-    const two = setSelectedPieces(toggleSelected(one, "b"), "b", 3, 6);
+    const [a, b] = [lotKey("a", null), lotKey("a", DAY)];
+    const one = toggleSelected(selection(), a);
+    expect([...one]).toEqual([[a, 1]]);
+    expect(toggleSelected(one, a).size).toBe(0);
+    const two = setSelectedPieces(toggleSelected(one, b), b, 3, 6);
     expect(selectedPieces(two)).toBe(4);
     expect(consumeItems(two)).toEqual([
-      { itemId: "a", pieces: 1 },
-      { itemId: "b", pieces: 3 },
+      { itemId: "a", expiresOn: null, pieces: 1 },
+      { itemId: "a", expiresOn: DAY, pieces: 3 },
     ]);
   });
 
@@ -95,9 +97,9 @@ describe("pantry rows", () => {
 
   test("shows groups, tags, counts, and no empty group", () => {
     const s = setup();
-    const milk = s.stored("Latte", { track: "both", stock: 3, expiresOn: "2026-12-27" });
-    const soap = s.stored("Sapone", { track: "count", stock: 0 });
-    const jar = s.stored("Miele", { track: "expiry", expiresOn: "2027-06-01" });
+    const milk = s.stored("Latte", { track: "both", lots: [{ expiresOn: "2026-12-27", pieces: 3 }] });
+    const soap = s.stored("Sapone", { track: "count", lots: [] });
+    const jar = s.stored("Miele", { track: "expiry", lots: [{ expiresOn: "2027-06-01", pieces: 1 }] });
     const tree = render(s);
     expect(textContent(tree)).toContain("Da consumare");
     expect(textContent(tree)).toContain("Scorte");
@@ -110,18 +112,18 @@ describe("pantry rows", () => {
     expect(String(rowOf(tree, soap).props.class)).toContain("pantry-card--count");
     expect(String(rowOf(tree, milk).props.class)).not.toContain("pantry-card--count");
 
-    s.store.dispatch({ type: "consume", items: [{ itemId: jar, pieces: 1 }] });
+    s.store.dispatch({ type: "consume", items: [{ itemId: jar, expiresOn: "2027-06-01", pieces: 1 }] });
     expect(textContent(render(s))).not.toContain("Più avanti");
   });
 
   test("the stepper is only on a selected row with more than one piece", () => {
     const s = setup();
-    const many = s.stored("Yogurt", { track: "count", stock: 6 });
-    const last = s.stored("Caffè", { track: "count", stock: 1 });
-    const jar = s.stored("Miele", { track: "expiry", expiresOn: "2027-06-01" });
+    const many = s.stored("Yogurt", { track: "count", lots: [{ expiresOn: null, pieces: 6 }] });
+    const last = s.stored("Caffè", { track: "count", lots: [{ expiresOn: null, pieces: 1 }] });
+    const jar = s.stored("Miele", { track: "expiry", lots: [{ expiresOn: "2027-06-01", pieces: 1 }] });
     const stepper = (tree: unknown, id: string) => labels(rowOf(tree, id)).filter((l) => l.startsWith("Un pezzo"));
     expect(stepper(render(s), many)).toEqual([]);
-    const tree = render(s, selection([many, 2], [last, 1], [jar, 1]));
+    const tree = render(s, selection([lotKey(many, null), 2], [lotKey(last, null), 1], [lotKey(jar, "2027-06-01"), 1]));
     expect(stepper(tree, many)).toEqual(["Un pezzo in meno di Yogurt", "Un pezzo in più di Yogurt"]);
     expect(stepper(tree, last)).toEqual([]);
     expect(stepper(tree, jar)).toEqual([]);
@@ -129,11 +131,26 @@ describe("pantry rows", () => {
     expect(String(rowOf(tree, many).props.class)).toContain("is-selected");
   });
 
+  test("an item has a row for each date, told apart by its controls", () => {
+    const s = setup();
+    const id = s.stored("Yogurt", { track: "both", stockMin: 3, lots: [{ expiresOn: today, pieces: 1 }, { expiresOn: DAY, pieces: 2 }] });
+    const tree = render(s, selection([lotKey(id, DAY), 1]));
+    const rows = collectNodes(tree).filter((n) => n.props["data-item-id"] === id);
+    expect(rows.map((n) => box(n)["aria-label"])).toEqual(["Seleziona Yogurt, scade oggi", "Seleziona Yogurt, scade mer 30"]);
+    expect(rows.map((n) => box(n).checked)).toEqual([false, true]);
+    expect(textContent(rows[0])).toContain("1 di 3");
+    expect(textContent(rows[1])).toContain("2 di 3");
+    expect(labels(rows[1])).toContain("Un pezzo in più di Yogurt, scade mer 30");
+    // Bought again once.
+    expect(rows.map((n) => labels(n).includes("Ricompra Yogurt"))).toEqual([true, false]);
+    expect(new Set(rows.map((n) => n.props["data-motion"])).size).toBe(2);
+  });
+
   test("Ricompra where it is offered, In lista for what is already to buy", () => {
     const s = setup();
-    const low = s.stored("Carta", { track: "count", stock: 1, stockMin: 1 });
-    const enough = s.stored("Riso", { track: "count", stock: 4 });
-    const listed = s.stored("Olio", { track: "count", stock: 0, state: "needed" });
+    const low = s.stored("Carta", { track: "count", lots: [{ expiresOn: null, pieces: 1 }], stockMin: 1 });
+    const enough = s.stored("Riso", { track: "count", lots: [{ expiresOn: null, pieces: 4 }] });
+    const listed = s.stored("Olio", { track: "count", lots: [], state: "needed" });
     const tree = render(s);
     expect(labels(rowOf(tree, low))).toContain("Ricompra Carta");
     expect(labels(rowOf(tree, enough))).not.toContain("Ricompra Riso");
@@ -152,39 +169,47 @@ describe("pantry rows", () => {
 describe("pantry actions", () => {
   test("consuming writes one batch, and its undo brings all back", () => {
     const s = setup();
-    const yogurt = s.stored("Yogurt", { track: "both", stock: 6, expiresOn: "2026-12-30" });
-    const jar = s.stored("Miele", { track: "expiry", expiresOn: "2026-12-29" });
+    const yogurt = s.stored("Yogurt", { track: "both", lots: [{ expiresOn: "2026-12-30", pieces: 6 }] });
+    const jar = s.stored("Miele", { track: "expiry", lots: [{ expiresOn: "2026-12-29", pieces: 1 }] });
     const before = s.store.getState().dispatchCount;
     let done = 0;
-    s.actions.consume(selection([yogurt, 4], [jar, 1]), () => done++);
+    s.actions.consume(selection([lotKey(yogurt, "2026-12-30"), 4], [lotKey(jar, "2026-12-29"), 1]), () => done++);
     expect(done).toBe(1);
     expect(s.store.getState().dispatchCount).toBe(before + 1);
     expect(s.offers[0]).toMatchObject({ label: "Consumati 2 articoli", action: undefined });
-    expect(s.item(yogurt).stock).toBe(2);
-    expect(s.item(jar).expiresOn).toBeNull();
+    expect(piecesLeft(s.item(yogurt))).toBe(2);
+    expect(nextExpiry(s.item(jar))).toBeNull();
     s.offers[0]!.undo();
-    expect(s.item(yogurt).stock).toBe(6);
-    expect(s.item(jar).expiresOn).toBe("2026-12-29");
+    expect(piecesLeft(s.item(yogurt))).toBe(6);
+    expect(nextExpiry(s.item(jar))).toBe("2026-12-29");
+  });
+
+  test("two dates of one item are one item in the toast", () => {
+    const s = setup();
+    const id = s.stored("Yogurt", { track: "both", lots: [{ expiresOn: today, pieces: 1 }, { expiresOn: DAY, pieces: 2 }] });
+    s.actions.consume(selection([lotKey(id, today), 1], [lotKey(id, DAY), 1]), noop);
+    expect(s.offers[0]!.label).toBe("Consumato: Yogurt");
+    expect(lotsOf(s.item(id))).toEqual([{ expiresOn: DAY, pieces: 1 }]);
   });
 
   test("offers Ricompra for the consumed items now low, added together and undone together", () => {
     const s = setup();
-    const coffee = s.stored("Caffè", { track: "count", stock: 2, stockMin: 1 });
-    const paper = s.stored("Carta", { track: "count", stock: 1, state: "watchlist" });
-    const rice = s.stored("Riso", { track: "count", stock: 9 });
-    s.actions.consume(selection([coffee, 1], [paper, 1], [rice, 1]), noop);
+    const coffee = s.stored("Caffè", { track: "count", lots: [{ expiresOn: null, pieces: 2 }], stockMin: 1 });
+    const paper = s.stored("Carta", { track: "count", lots: [{ expiresOn: null, pieces: 1 }], state: "watchlist" });
+    const rice = s.stored("Riso", { track: "count", lots: [{ expiresOn: null, pieces: 9 }] });
+    s.actions.consume(selection(...[coffee, paper, rice].map((id): [string, number] => [lotKey(id, null), 1])), noop);
     s.offers[0]!.action!.run();
     expect(s.offers[1]).toMatchObject({ label: "Da comprare: 2 articoli" });
     expect([coffee, paper, rice].map((id) => s.item(id).state)).toEqual(["needed", "needed", "catalog"]);
     s.offers[1]!.undo();
     expect([coffee, paper, rice].map((id) => s.item(id).state)).toEqual(["catalog", "watchlist", "catalog"]);
-    expect(s.item(coffee).stock).toBe(1);
+    expect(piecesLeft(s.item(coffee))).toBe(1);
   });
 
   test("Ricompra leaves out what no longer offers it", () => {
     const s = setup();
-    const coffee = s.stored("Caffè", { track: "count", stock: 1, stockMin: 1 });
-    s.actions.consume(selection([coffee, 1]), noop);
+    const coffee = s.stored("Caffè", { track: "count", lots: [{ expiresOn: null, pieces: 1 }], stockMin: 1 });
+    s.actions.consume(selection([lotKey(coffee, null), 1]), noop);
     expect(s.offers[0]!.label).toBe("Consumato: Caffè");
     s.store.dispatch({ type: "setState", itemId: coffee, state: "needed" });
     s.offers[0]!.action!.run();
@@ -198,8 +223,8 @@ describe("Da consumare on Home", () => {
 
   test("lists only what to consume, with the link to the pantry", () => {
     const { stored, view } = setup();
-    stored("Yogurt", { track: "expiry", expiresOn: today });
-    stored("Riso", { track: "count", stock: 2 });
+    stored("Yogurt", { track: "expiry", lots: [{ expiresOn: today, pieces: 1 }] });
+    stored("Riso", { track: "count", lots: [{ expiresOn: null, pieces: 2 }] });
     const tree = render(view());
     const nodes = collectNodes(tree);
     expect(textContent(tree)).toContain("Yogurt");
@@ -209,8 +234,8 @@ describe("Da consumare on Home", () => {
 
   test("with nothing to consume, lists what is at home, dated or not", () => {
     const { stored, view } = setup();
-    stored("Riso", { track: "count", stock: 2 });
-    stored("Miele", { track: "expiry", expiresOn: "2030-01-01" });
+    stored("Riso", { track: "count", lots: [{ expiresOn: null, pieces: 2 }] });
+    stored("Miele", { track: "expiry", lots: [{ expiresOn: "2030-01-01", pieces: 1 }] });
     const tree = render(view());
     expect(textContent(tree)).toContain("In dispensa");
     expect(textContent(tree)).toContain("Riso");

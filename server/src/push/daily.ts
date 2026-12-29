@@ -57,7 +57,8 @@ export function dueNames(events: readonly DomainEvent[], today: string): Due {
       .filter((item) => item.dueOn !== null)
       .sort((a, b) => a.dueOn!.localeCompare(b.dueOn!) || a.name.localeCompare(b.name, "it"))
       .map((item) => item.name),
-    expiring: pantryView(state, today).toConsume.map((r) => r.item.name),
+    // An item with several dates is named once, at its first.
+    expiring: [...new Set(pantryView(state, today).toConsume.map((r) => r.item))].map((item) => item.name),
   };
 }
 

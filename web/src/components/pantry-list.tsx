@@ -1,7 +1,8 @@
 /** @jsxImportSource preact */
-import { tracksExpiry, type PantryRow, type PantryView } from "@tamia/domain";
+import { lotsOf, piecesLeft, type PantryRow, type PantryView } from "@tamia/domain";
 import type { ComponentChildren } from "preact";
 import { dueTag, stockLabel } from "../format.ts";
+import { expiryLabel } from "../put-away.ts";
 import { canConsume, type PantrySelection } from "../pantry-selection.ts";
 import { CloseIcon } from "./icons.tsx";
 import { SectionHeader } from "./list-sections.tsx";
@@ -10,29 +11,33 @@ export interface PantryRowControls {
   /** The local day, for the expiry tags. */
   today: string;
   selection: PantrySelection;
-  onToggle(itemId: string): void;
-  onPieces(itemId: string, pieces: number, stock: number): void;
+  onToggle(key: string): void;
+  onPieces(key: string, pieces: number, stock: number): void;
   onOpen(itemId: string): void;
   onRebuy(itemId: string): void;
 }
 
+/** The pieces of a row: what is left of the item, or how many of them when they are on several rows. */
+const piecesLabel = (stock: number, total: number): string => (stock === total ? stockLabel(stock) : `${stock} di ${total}`);
+
 /**
- * A pantry row: the checkbox only selects, the wide part opens the item. Under them, the pieces to consume of a
+ * A pantry row, one for each date of an item: the checkbox only selects, the wide part opens the item. Under them, the pieces to consume of a
  * selected row with more than one, and "Ricompra" or "In lista". No swipe and no drag: nothing is consumed by a gesture.
  */
 function PantryItem({ row, today, selection, onToggle, onPieces, onOpen, onRebuy }: PantryRowControls & { row: PantryRow }) {
-  const { item, stock } = row;
-  const pieces = selection.get(item.id);
+  const { key, item, expiresOn, stock } = row;
+  const pieces = selection.get(key);
   const selected = pieces !== undefined;
-  // With no piece left a date says nothing.
-  const tag = tracksExpiry(item.track) && item.expiresOn !== null && stock !== 0 ? dueTag(item.expiresOn, today) : null;
+  const tag = expiresOn === null ? null : dueTag(expiresOn, today);
+  /** What the controls act on: with several rows of the item, the date says which. */
+  const label = lotsOf(item).length < 2 ? item.name : `${item.name}, ${expiresOn === null ? "senza data" : expiryLabel(expiresOn, today)}`;
   const stepper = selected && stock !== null && stock > 1;
   const inList = item.state === "needed";
   return (
     // Its own motion key: on Home the same item can also have a row to buy.
     <li
       data-item-id={item.id}
-      data-motion={`pantry:${item.id}`}
+      data-motion={`pantry:${key}`}
       class={["item-card pantry-card", item.track === "count" ? "pantry-card--count" : "", selected ? "is-selected" : ""].filter(Boolean).join(" ")}
     >
       <input
@@ -40,14 +45,14 @@ function PantryItem({ row, today, selection, onToggle, onPieces, onOpen, onRebuy
         class="item-check item-check--pantry"
         checked={selected}
         disabled={!canConsume(row)}
-        aria-label={`Seleziona ${item.name}`}
-        onChange={() => onToggle(item.id)}
+        aria-label={`Seleziona ${label}`}
+        onChange={() => onToggle(key)}
       />
       <div class="item-body">
         <button type="button" class="item-main name" onClick={() => onOpen(item.id)}>
           {item.name}
         </button>
-        {stock !== null ? <span class="item-meta">{stockLabel(stock)}</span> : null}
+        {stock !== null ? <span class="item-meta">{piecesLabel(stock, piecesLeft(item)!)}</span> : null}
       </div>
       {tag ? <span class={`due-tag expiry-tag--${tag.tone}`}>{tag.text}</span> : null}
       {inList ? (
@@ -59,13 +64,13 @@ function PantryItem({ row, today, selection, onToggle, onPieces, onOpen, onRebuy
       ) : null}
       {stepper ? (
         <div class="pantry-actions">
-          <div class="pantry-stepper" role="group" aria-label={`Pezzi da consumare di ${item.name}`}>
+          <div class="pantry-stepper" role="group" aria-label={`Pezzi da consumare di ${label}`}>
             <button
               type="button"
               class="qty-field-btn"
-              aria-label={`Un pezzo in meno di ${item.name}`}
+              aria-label={`Un pezzo in meno di ${label}`}
               disabled={pieces <= 1}
-              onClick={() => onPieces(item.id, pieces - 1, stock)}
+              onClick={() => onPieces(key, pieces - 1, stock)}
             >
               −
             </button>
@@ -73,9 +78,9 @@ function PantryItem({ row, today, selection, onToggle, onPieces, onOpen, onRebuy
             <button
               type="button"
               class="qty-field-btn"
-              aria-label={`Un pezzo in più di ${item.name}`}
+              aria-label={`Un pezzo in più di ${label}`}
               disabled={pieces >= stock}
-              onClick={() => onPieces(item.id, pieces + 1, stock)}
+              onClick={() => onPieces(key, pieces + 1, stock)}
             >
               +
             </button>
@@ -101,7 +106,7 @@ export function PantrySection({
       {rows.length === 0 ? null : (
         <ul class="cards-list">
           {rows.map((row) => (
-            <PantryItem key={row.item.id} row={row} {...controls} />
+            <PantryItem key={row.key} row={row} {...controls} />
           ))}
         </ul>
       )}

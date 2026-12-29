@@ -1,5 +1,5 @@
 import { brandKey, priceKey, routeKey, type DomainEvent, type PriceValue } from "./model.ts";
-import { PUT_AWAY_MS, offersRebuy, piecesLeft, tracksCount, tracksExpiry } from "./pantry.ts";
+import { PUT_AWAY_MS, byExpiry, lotKey, lotsOf, offersRebuy, tracksCount, tracksExpiry } from "./pantry.ts";
 import type { DomainState, Item, Place } from "./project.ts";
 import { isDue, noticeStart } from "./schedule.ts";
 import { compareByName, normalizeText } from "./text.ts";
@@ -142,17 +142,22 @@ export function homeView(state: DomainState, today: string): HomeView {
   };
 }
 
+/** One lot: an item has a row for each date, so that what is consumed is exactly what is chosen. */
 export interface PantryRow {
+  /** `lotKey` of the lot. */
+  key: string;
   item: Item;
-  /** See `piecesLeft`. */
+  expiresOn: string | null;
+  /** Pieces of the lot; 0 on the only row of a counted item with nothing at home, null when it is not counted. */
   stock: number | null;
+  /** On the first row of the item only: it is bought again once. */
   offersRebuy: boolean;
 }
 
 export interface PantryView {
   /** Expired or within its notice, by date. */
   toConsume: PantryRow[];
-  /** The counted items with no date to wait for, by name. */
+  /** The counted pieces with no date, and the counted items with none left, by name. */
   stock: PantryRow[];
   /** With a date not yet within notice, counted or not, by date. */
   later: PantryRow[];
@@ -160,24 +165,28 @@ export interface PantryView {
   tracked: number;
 }
 
-const byExpiry = (a: Item, b: Item) => (a.expiresOn! < b.expiresOn! ? -1 : a.expiresOn! > b.expiresOn! ? 1 : compareByName(a, b));
-
 export function pantryView(state: DomainState, today: string): PantryView {
   const tracked = [...state.items.values()]
     .filter((i) => i.state !== "reminder" && (tracksExpiry(i.track) || tracksCount(i.track)))
     .sort(compareByName);
-  const row = (item: Item): PantryRow => ({ item, stock: piecesLeft(item), offersRebuy: offersRebuy(item) });
-  // A date left on an item with no piece at home (two phones at once) says nothing.
-  const dated = tracked.filter((i) => tracksExpiry(i.track) && i.expiresOn !== null && piecesLeft(i) !== 0).sort(byExpiry);
-  const toConsume = dated.filter((i) => today >= noticeStart(i.expiresOn!, i.expiryNoticeDays));
-  const soon = new Set(toConsume);
-  const later = new Set(dated.filter((i) => !soon.has(i)));
-  return {
-    toConsume: toConsume.map(row),
-    stock: tracked.filter((i) => tracksCount(i.track) && !soon.has(i) && !later.has(i)).map(row),
-    later: [...later].map(row),
-    tracked: tracked.length,
-  };
+  const rows = tracked.flatMap((item): PantryRow[] => {
+    const lots = lotsOf(item);
+    const counted = tracksCount(item.track);
+    if (lots.length === 0 && counted) lots.push({ expiresOn: null, pieces: 0 });
+    return lots.map(({ expiresOn, pieces }) => ({ key: lotKey(item.id, expiresOn), item, expiresOn, stock: counted ? pieces : null, offersRebuy: false }));
+  });
+  // Already by name, which the sort keeps within a day.
+  const dated = rows.filter((r) => r.expiresOn !== null).sort(byExpiry);
+  const isSoon = (r: PantryRow) => today >= noticeStart(r.expiresOn!, r.item.expiryNoticeDays);
+  const toConsume = dated.filter(isSoon);
+  const stock = rows.filter((r) => r.expiresOn === null);
+  const later = dated.filter((r) => !isSoon(r));
+  const seen = new Set<string>();
+  for (const r of [...toConsume, ...stock, ...later]) {
+    r.offersRebuy = !seen.has(r.item.id) && offersRebuy(r.item);
+    seen.add(r.item.id);
+  }
+  return { toConsume, stock, later, tracked: tracked.length };
 }
 
 export interface PutAwayRow {

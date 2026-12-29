@@ -30,10 +30,11 @@ export function pantryActions(store: Store, run: Run, offer: OfferUndo) {
   function consume(selection: PantrySelection, done: () => void) {
     run(() => {
       const items = consumeItems(selection);
-      const names = items.map(({ itemId }) => item(itemId)?.name ?? "");
+      const ids = [...new Set(items.map((i) => i.itemId))];
+      const names = ids.map((id) => item(id)?.name ?? "");
       const events = store.dispatch({ type: "consume", items });
       done();
-      const low = items.map((i) => i.itemId).filter((id) => offersRebuy(item(id)!));
+      const low = ids.filter((id) => offersRebuy(item(id)!));
       offer(named("Consumato", "Consumati", names), events, low.length > 0 ? { label: "Ricompra", run: () => rebuy(low) } : undefined);
       return events;
     });

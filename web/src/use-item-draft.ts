@@ -9,6 +9,7 @@ import {
   isCalendarDay,
   isStock,
   linkedPlaces,
+  lotsOf,
   plan,
   priceKey,
   pricesAt,
@@ -21,6 +22,7 @@ import {
   type DomainState,
   type Intent,
   type Item,
+  type Lot,
   type ItemState,
   type Place,
   type PlaceChange,
@@ -75,9 +77,9 @@ type ScheduleFields = Pick<SheetFields, "dueOn" | "repeat" | "noticeDays">;
 const sheetSchedule = ({ state, dueOn, repeat, noticeDays }: Item): ScheduleFields =>
   state === "reminder" ? { dueOn, repeat, noticeDays } : { dueOn: null, repeat: null, noticeDays: 0 };
 
-type PantryFields = Pick<SheetFields, "track" | "expiresOn" | "expiryNoticeDays" | "stock" | "stockMin">;
+type PantryFields = Pick<SheetFields, "track" | "expiryNoticeDays" | "stockMin" | "lots">;
 
-const sheetPantry = ({ track, expiresOn, expiryNoticeDays, stock, stockMin }: Item): PantryFields => ({ track, expiresOn, expiryNoticeDays, stock, stockMin });
+const sheetPantry = (item: Item): PantryFields => ({ track: item.track, expiryNoticeDays: item.expiryNoticeDays, stockMin: item.stockMin, lots: lotsOf(item) });
 
 const sheetFields = (item: Item): SheetFields => {
   const { name, quantity, unit, state, threshold, note } = item;
@@ -182,35 +184,53 @@ export function scheduleFields(schedule: ScheduleDraft, stored: number): Schedul
   return { dueOn, repeat: kind === "repeat" ? { every: every!, unit, from } : null, noticeDays: effectiveNotice(schedule, stored) };
 }
 
-/** The pantry of an item as the sheet edits it. What a choice does not use is kept, to come back with it. */
-export interface PantryDraft {
-  /** Null until something is chosen. */
-  track: Track | null;
+/** One expiry date of an item as the sheet edits it, with its pieces. */
+export interface LotFields {
   /** Value of the date input, "" when empty. */
   expiresOn: string;
   /** True while the date input holds part of a date, which its value does not show. */
   halfDate: boolean;
+  /** As typed. Used only when the pieces are counted. */
+  pieces: string;
+}
+
+export const NEW_LOT: LotFields = { expiresOn: "", halfDate: false, pieces: "1" };
+
+/** The pantry of an item as the sheet edits it. What a choice does not use is kept, to come back with it. */
+export interface PantryDraft {
+  /** Null until something is chosen. */
+  track: Track | null;
+  /** At least one, edited while the dates are followed. */
+  lots: readonly LotFields[];
   noticeDays: number;
-  /** Pieces at home, as typed. */
+  /** Pieces at home, as typed, edited while only they are followed. */
   stock: string;
   /** As typed, "" for none. */
   stockMin: string;
 }
 
-export const openPantry = (item: Item): PantryDraft => ({
-  track: item.track,
-  expiresOn: item.expiresOn ?? "",
-  halfDate: false,
-  noticeDays: item.expiryNoticeDays,
-  stock: String(item.stock ?? ""),
-  stockMin: String(item.stockMin ?? ""),
-});
+export function openPantry(item: Item): PantryDraft {
+  const lots = lotsOf(item).map(({ expiresOn, pieces }) => ({ expiresOn: expiresOn ?? "", halfDate: false, pieces: String(pieces) }));
+  if (lots.length === 0) lots.push({ ...NEW_LOT, pieces: tracksCount(item.track) ? "0" : "1" });
+  return { track: item.track, lots, noticeDays: item.expiryNoticeDays, stock: totalOf(lots), stockMin: String(item.stockMin ?? "") };
+}
 
-/** Switches what to follow, proposing one piece at home when counting is turned on with no number. */
+/** The pieces of all the dates; what is typed in the first while one of them is not a number. */
+function totalOf(lots: readonly LotFields[]): string {
+  const pieces = lots.map((lot) => parseStock(lot.pieces));
+  return lots.length === 1 || pieces.includes(undefined) ? lots[0]!.pieces : String(pieces.reduce((sum: number, n) => sum + n!, 0));
+}
+
+/** Switches what to follow. The number typed goes from the pieces alone to the dates and back. */
 export function chooseTrack(pantry: PantryDraft, track: Track): PantryDraft {
-  const stock = tracksCount(track) && !tracksCount(pantry.track) && pantry.stock === "" ? "1" : pantry.stock;
+  const total = totalOf(pantry.lots);
+  const next = { ...pantry, track };
+  if (tracksExpiry(pantry.track)) next.stock = total;
+  // Another number is no longer that of these dates: the first keeps it all.
+  else if (tracksCount(pantry.track) && pantry.stock !== total) next.lots = [{ ...pantry.lots[0]!, pieces: pantry.stock }];
   // A date input that comes back comes back empty of what was half typed.
-  return { ...pantry, track, stock, halfDate: tracksExpiry(pantry.track) && pantry.halfDate };
+  if (!tracksExpiry(pantry.track)) next.lots = next.lots.map((lot) => ({ ...lot, halfDate: false }));
+  return next;
 }
 
 /** "3" -> 3; anything but a whole number of pieces -> undefined. */
@@ -225,38 +245,51 @@ export function stepStock(text: string, delta: 1 | -1): string | undefined {
   return n !== undefined && isStock(n + delta) ? String(n + delta) : undefined;
 }
 
-/** True when both follow and count with no piece left: there is nothing to expire. */
-export const nothingToExpire = ({ track, stock }: PantryDraft): boolean => tracksCount(track) && parseStock(stock) === 0;
+/** True for a date whose counted pieces are none: there is nothing to expire. */
+export const nothingToExpire = (track: Track | null, lot: LotFields): boolean => tracksCount(track) && parseStock(lot.pieces) === 0;
 
-const samePantry = (a: PantryDraft, b: PantryDraft): boolean =>
-  (Object.keys(a) as (keyof PantryDraft)[]).every((key) => a[key] === b[key]);
+const samePantry = (a: PantryDraft, b: PantryDraft): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+const NOT_WHOLE = `I pezzi in casa devono essere un numero intero da 0 a ${MAX_STOCK}.`;
+
+/** The lots an edited pantry saves, or why it cannot be saved. */
+function savedLots({ track, lots, stock }: PantryDraft, opened: Item): Lot[] | string {
+  const counted = tracksCount(track);
+  const typed = tracksExpiry(track) ? lots : [{ ...NEW_LOT, pieces: stock }];
+  const out: Lot[] = [];
+  for (const lot of typed) {
+    const pieces = counted ? parseStock(lot.pieces) : 1;
+    if (counted && lot.pieces.trim() === "") return "Scrivi quanti pezzi ci sono in casa.";
+    if (pieces === undefined) return NOT_WHOLE;
+    if (pieces === 0) continue;
+    if (lot.halfDate) return "La data di scadenza è incompleta: riscrivila o lasciala vuota.";
+    const day = lot.expiresOn || null;
+    if (day !== null && !opened.lots.some((l) => l.expiresOn === day) && !(isCalendarDay(day) && day >= "2000-01-01" && day <= "2100-12-31")) {
+      return "La data di scadenza deve essere tra il 2000 e il 2100.";
+    }
+    // Not counted, no date is nothing at home.
+    if (counted || day !== null) out.push({ expiresOn: day, pieces });
+  }
+  return out;
+}
 
 /** The fields an edited pantry saves, or why it cannot be saved. What the choice does not use stays as stored. */
 export function pantryFields(pantry: PantryDraft, opened: Item): PantryFields | string {
   const stored = sheetPantry(opened);
   // Untouched goes back as opened, so that a change made meanwhile elsewhere is not written over.
   if (samePantry(pantry, openPantry(opened))) return stored;
-  const fields: PantryFields = { ...stored, track: pantry.track };
-  if (tracksCount(pantry.track)) {
-    const stock = parseStock(pantry.stock);
-    if (pantry.stock.trim() === "") return "Scrivi quanti pezzi ci sono in casa.";
-    if (stock === undefined) return `I pezzi in casa devono essere un numero intero da 0 a ${MAX_STOCK}.`;
+  const { track } = pantry;
+  const fields: PantryFields = { ...stored, track };
+  if (!tracksCount(track) && !tracksExpiry(track)) return fields;
+  const lots = savedLots(pantry, opened);
+  if (typeof lots === "string") return lots;
+  fields.lots = lots;
+  if (tracksCount(track)) {
     const min = pantry.stockMin.trim() === "" ? null : parseStock(pantry.stockMin);
     if (min === undefined) return `La soglia dei pezzi deve essere un numero intero da 0 a ${MAX_STOCK}, o vuota.`;
-    Object.assign(fields, { stock, stockMin: min });
+    fields.stockMin = min;
   }
-  if (tracksExpiry(pantry.track)) {
-    fields.expiryNoticeDays = pantry.noticeDays;
-    if (nothingToExpire(pantry)) fields.expiresOn = null;
-    else {
-      if (pantry.halfDate) return "La data di scadenza è incompleta: riscrivila o lasciala vuota.";
-      const day = pantry.expiresOn || null;
-      if (day !== null && day !== opened.expiresOn && !(isCalendarDay(day) && day >= "2000-01-01" && day <= "2100-12-31")) {
-        return "La data di scadenza deve essere tra il 2000 e il 2100.";
-      }
-      fields.expiresOn = day;
-    }
-  }
+  if (tracksExpiry(track)) fields.expiryNoticeDays = pantry.noticeDays;
   return fields;
 }
 

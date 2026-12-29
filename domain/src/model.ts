@@ -1,11 +1,11 @@
 /**
- * The event log is the only stored state of Tamia. Every change to an item, a place,
- * a price or a route position is one event that sets one field. Items, places, prices
+ * The event log is the only stored state of Tamia. Every change to an item, a lot, a place,
+ * a price or a route position is one event that sets one field. Items, lots, places, prices
  * and routes are derived from the log by the domain module, the same way on the server
  * and on the phones.
  */
 
-import { TRACKS, isShelfDays, isStock, type Track } from "./pantry.ts";
+import { TRACKS, isShelfDays, isStock, parseLotKey, type Track } from "./pantry.ts";
 import { isCalendarDay, isNoticeDays, isRepeat, type Repeat } from "./schedule.ts";
 import { normalizeText } from "./text.ts";
 
@@ -70,12 +70,8 @@ export interface ItemFields {
   reminderSince: number | null;
   /** What the pantry follows of the item; null when never chosen. */
   track: Track | null;
-  /** The nearest expiry date of what is at home, `YYYY-MM-DD`; null when none. */
-  expiresOn: string | null;
-  /** Days before `expiresOn` from which it is to consume; 0 is the day itself. */
+  /** Days before an expiry date from which it is to consume; 0 is the day itself. */
   expiryNoticeDays: number;
-  /** Pieces at home, apart from the free-text `quantity` to buy; null when not counted. */
-  stock: number | null;
   /** Pieces at or under which buying it again is offered; null when none. */
   stockMin: number | null;
   /** Days it lasted when last put away, to suggest the next date. */
@@ -104,6 +100,11 @@ export interface PlaceLogFields extends PlaceFields {
   deleted: boolean;
 }
 
+/** Keyed by `lotKey(itemId, expiresOn)`: the pieces at home that expire that day, apart from the `quantity` to buy; 0 when none. */
+export interface LotFields {
+  pieces: number;
+}
+
 /** Keyed by `priceKey(itemId, placeId, brand)`. Null clears the price. */
 export interface PriceFields {
   price: PriceValue | null;
@@ -121,6 +122,7 @@ export interface AvailabilityFields {
 
 export interface EntityFields {
   item: ItemLogFields;
+  lot: LotFields;
   place: PlaceLogFields;
   price: PriceFields;
   route: RouteFields;
@@ -128,7 +130,7 @@ export interface EntityFields {
 }
 
 export type Entity = keyof EntityFields;
-export const ENTITIES = ["item", "place", "price", "route", "availability"] as const satisfies readonly Entity[];
+export const ENTITIES = ["item", "lot", "place", "price", "route", "availability"] as const satisfies readonly Entity[];
 
 export const DEFAULT_RADIUS_M = 100;
 /** Radii offered by the place editor, in metres. Validation still accepts any radius from 10 to 5000. */
@@ -226,14 +228,13 @@ const FIELD_CHECKS: { [E in Entity]: { [F in keyof EntityFields[E]]: (v: unknown
     doneOn: nullable(isCalendarDay),
     reminderSince: nullable(isTime),
     track: nullable(oneOf(TRACKS)),
-    expiresOn: nullable(isCalendarDay),
     expiryNoticeDays: isNoticeDays,
-    stock: nullable(isStock),
     stockMin: nullable(isStock),
     shelfDays: nullable(isShelfDays),
     putAwayAt: nullable(isTime),
     deleted: (v) => typeof v === "boolean",
   },
+  lot: { pieces: isStock },
   place: {
     name: (v) => isText(v, 1),
     position: nullable(isPosition),
@@ -259,6 +260,12 @@ const LEGACY_FIELD_CHECKS: { [E in Entity]?: Record<string, (v: unknown) => bool
   place: { kind: oneOf(["store", "other"]) },
 };
 
+function isEntityId(entity: unknown, id: unknown): boolean {
+  if (entity === "price") return isText(id, 1) && id.length <= MAX_PRICE_KEY;
+  if (entity === "lot") return isText(id, 1) && isId(parseLotKey(id)?.itemId);
+  return isId(id);
+}
+
 /**
  * Checks an event received from outside (a client, a file). Returns the event without
  * `author` and `seq`, which only the server sets, or an error message.
@@ -267,8 +274,7 @@ export function validateEvent(input: unknown): { event: DomainEvent } | { error:
   if (!isObj(input)) return { error: "event must be an object" };
   const { id, entity, entityId, field, value, prev, at, clientId } = input;
   if (!isId(id)) return { error: "invalid id" };
-  const isEntityId = entity === "price" ? isText(entityId, 1) && entityId.length <= MAX_PRICE_KEY : isId(entityId);
-  if (!isEntityId) return { error: "invalid entityId" };
+  if (!isEntityId(entity, entityId)) return { error: "invalid entityId" };
   if (!isId(clientId)) return { error: "invalid clientId" };
   if (!Number.isInteger(at) || (at as number) <= 0) return { error: "invalid at" };
   if (!oneOf(ENTITIES)(entity)) return { error: "unknown entity" };

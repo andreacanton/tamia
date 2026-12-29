@@ -295,13 +295,14 @@ test("the longest payload fits in one push", async () => {
 });
 
 /** A tracked item of the catalog: what the pantry holds. */
-const pantryItem = (name: string, fields: Record<string, unknown>) => addItem(db, name, { state: "catalog", track: "expiry", ...fields });
+const pantryItem = (name: string, lots: Record<string, number>, fields: Record<string, unknown> = {}) =>
+  addItem(db, name, { state: "catalog", track: "expiry", ...fields }, lots);
 
 describe("expiry dates", () => {
   beforeEach(() => addDevice(db, "a"));
 
   test("something to consume notifies on its own, and again each day until consumed", async () => {
-    pantryItem("Yogurt", { expiresOn: "2026-12-01" });
+    pantryItem("Yogurt", { "2026-12-01": 1 });
     await run(NINE);
     await run(NINE + 60_000);
     expect(calls).toHaveLength(1);
@@ -311,15 +312,15 @@ describe("expiry dates", () => {
 
   test("memos and expiry dates make one notification a day", async () => {
     due();
-    pantryItem("Yogurt", { expiresOn: TODAY });
+    pantryItem("Yogurt", { [TODAY]: 1 });
     await run(NINE);
     await run(NINE + 3600_000);
     expect(calls).toHaveLength(1);
   });
 
   test("it notifies from the first day of the notice, 3 days unless changed", async () => {
-    pantryItem("Yogurt", { expiresOn: "2027-01-01" });
-    pantryItem("Pesto", { expiresOn: "2026-12-30", expiryNoticeDays: 0 });
+    pantryItem("Yogurt", { "2027-01-01": 1 });
+    pantryItem("Pesto", { "2026-12-30": 1 }, { expiryNoticeDays: 0 });
     await run(NINE);
     expect(calls).toHaveLength(0);
     expect(day()).toBe(TODAY);
@@ -329,19 +330,19 @@ describe("expiry dates", () => {
   });
 
   test("a count, a threshold, a purchase to put away and what is used up never notify", async () => {
-    pantryItem("Caffè", { track: "count", stock: 0, stockMin: 2 });
-    pantryItem("Ricotta", { track: "both", stock: 0, expiresOn: TODAY });
-    pantryItem("Burro", { track: "none", expiresOn: TODAY });
-    pantryItem("Latte", { boughtAt: NINE - 3600_000 });
+    pantryItem("Caffè", {}, { track: "count", stockMin: 2 });
+    pantryItem("Ricotta", { [TODAY]: 0 }, { track: "both" });
+    pantryItem("Burro", { [TODAY]: 1 }, { track: "none" });
+    pantryItem("Latte", {}, { boughtAt: NINE - 3600_000 });
     await run(NINE);
     expect(calls).toHaveLength(0);
     expect(day()).toBe(TODAY);
   });
 
-  test("earliest date first, then by name, apart from the memos", () => {
-    pantryItem("Yogurt", { expiresOn: TODAY });
-    pantryItem("Pesto", { track: "both", stock: 2, state: "needed", expiresOn: "2026-12-01" });
-    pantryItem("Burro", { expiresOn: TODAY });
+  test("earliest date first, then by name, once each, apart from the memos", () => {
+    pantryItem("Yogurt", { [TODAY]: 1 });
+    pantryItem("Pesto", { "2026-12-01": 1, [TODAY]: 1, "": 1 }, { track: "both", state: "needed" });
+    pantryItem("Burro", { [TODAY]: 1 });
     addItem(db, "Pulire i filtri", { dueOn: TODAY });
     expect(dueNames(allEvents(db), TODAY)).toEqual({ memos: ["Pulire i filtri"], expiring: ["Pesto", "Burro", "Yogurt"] });
   });

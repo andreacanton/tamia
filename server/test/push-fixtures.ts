@@ -1,6 +1,6 @@
 // The values of the RFC 8291 example (section 5 and appendix A), and a database with push devices.
 import type { Database } from "bun:sqlite";
-import type { DomainEvent } from "@tamia/domain";
+import { lotKey, type DomainEvent } from "@tamia/domain";
 import { appendEvents } from "../src/db/events.ts";
 import { upsertUser } from "../src/db/users.ts";
 import { saveDevice } from "../src/push/devices.ts";
@@ -27,14 +27,16 @@ export function addDevice(db: Database, name: string, firstDay: string | null = 
 }
 
 let n = 0;
-export function addItem(db: Database, name: string, fields: Record<string, unknown>): void {
+/** `lots` are the pieces at home by day, "" for no date. */
+export function addItem(db: Database, name: string, fields: Record<string, unknown>, lots: Record<string, number> = {}): void {
   const id = `item-${++n}`;
-  const events = Object.entries({ name, state: "reminder", ...fields }).map(([field, value]) => ({
-    id: `${id}-${field}`,
-    entity: "item",
-    entityId: id,
-    field,
-    value,
+  const changes = [
+    ...Object.entries({ name, state: "reminder", ...fields }).map(([field, value]) => ({ entity: "item", entityId: id, field, value })),
+    ...Object.entries(lots).map(([day, value]) => ({ entity: "lot", entityId: lotKey(id, day || null), field: "pieces", value })),
+  ];
+  const events = changes.map((change, i) => ({
+    id: `${id}-${i}`,
+    ...change,
     at: 1_700_000_000_000 + n,
     clientId: "phone-1",
   }));

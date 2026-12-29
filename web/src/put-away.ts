@@ -1,5 +1,5 @@
 /** "Metti via la spesa": what each card asks, and what its buttons write. */
-import { addInterval, DomainError, tracksCount, tracksExpiry, type DomainEvent, type Item, type PutAwayRow, type Track } from "@tamia/domain";
+import { addInterval, DomainError, nextExpiry, piecesLeft, tracksCount, tracksExpiry, type DomainEvent, type Item, type PutAwayRow, type Track } from "@tamia/domain";
 import { dueTag, localDay, stockLabel } from "./format.ts";
 import type { Store } from "./store/index.ts";
 import type { OfferUndo } from "./use-undo-toast.ts";
@@ -39,45 +39,60 @@ export function cardForm(track: Track | null, counting: boolean) {
   };
 }
 
-/** What is chosen and typed on a card, not written anywhere until "Metti via". */
-export interface CardDraft {
-  counting: boolean;
+/** One date of a card, with its pieces. */
+export interface LotDraft {
   dateOpen: boolean;
   date: string;
   pieces: string;
-  /** The duration chosen; the one of last time to begin with. */
+  /** The duration chosen. */
   days: number | null;
+}
+
+/** What is chosen and typed on a card, not written anywhere until "Metti via". */
+export interface CardDraft {
+  counting: boolean;
+  /** One to begin with; "Altra scadenza" adds one. */
+  lots: readonly LotDraft[];
   error: string | null;
 }
 
-export const initialDraft = (row: Pick<PutAwayRow, "suggestedDays">): CardDraft => ({
-  counting: false,
-  dateOpen: false,
-  date: "",
-  pieces: "1",
-  days: row.suggestedDays,
-  error: null,
-});
+export const newLot = (days: number | null = null): LotDraft => ({ dateOpen: false, date: "", pieces: "1", days });
 
-export interface PutAwayEntry {
-  itemId: string;
+/** The first date starts from the duration of last time. */
+export const initialDraft = (row: Pick<PutAwayRow, "suggestedDays">): CardDraft => ({ counting: false, lots: [newLot(row.suggestedDays)], error: null });
+
+/** The dates a card shows: one only when it asks none, whatever was added before "Conta i pezzi". */
+export const shownLots = (row: PutAwayRow, draft: CardDraft): readonly LotDraft[] =>
+  cardForm(row.item.track, draft.counting).dates ? draft.lots : draft.lots.slice(0, 1);
+
+/** `days` counts from the day of the tap; `expiresOn` is a date typed by hand. */
+export interface EntryLot {
   days?: number;
   expiresOn?: string;
   pieces?: number;
 }
 
+export interface PutAwayEntry {
+  itemId: string;
+  lots: EntryLot[];
+}
+
 /**
- * What a card writes at "Metti via", or null while it is not ready: a card that asks a date needs one chosen; one that
+ * What a card writes at "Metti via", or null while it is not ready: a card that asks dates needs each one chosen; one that
  * only counts is ready with its pieces, which the domain refuses if they are not a number.
  */
 export function entryOf(row: PutAwayRow, draft: CardDraft): PutAwayEntry | null {
   const form = cardForm(row.item.track, draft.counting);
-  const pieces = form.pieces ? typedPieces(draft.pieces) : undefined;
-  if (!form.dates) return form.pieces ? { itemId: row.item.id, pieces } : null;
-  // "Data…" open is the choice shown: with no date yet, the duration of last time must not be written in its place.
-  if (draft.dateOpen) return draft.date === "" ? null : { itemId: row.item.id, expiresOn: draft.date, pieces };
-  if (draft.days !== null) return { itemId: row.item.id, days: draft.days, pieces };
-  return null;
+  const lots: EntryLot[] = [];
+  for (const { pieces: typed, dateOpen, date, days } of shownLots(row, draft)) {
+    const pieces = form.pieces ? typedPieces(typed) : undefined;
+    if (!form.dates) lots.push({ pieces });
+    // "Data…" open is the choice shown: with no date yet, the duration of last time must not be written in its place.
+    else if (dateOpen && date !== "") lots.push({ expiresOn: date, pieces });
+    else if (!dateOpen && days !== null) lots.push({ days, pieces });
+    else return null;
+  }
+  return { itemId: row.item.id, lots };
 }
 
 /** The typed number of pieces; NaN, which the domain refuses, for anything else. */
@@ -89,12 +104,14 @@ export function expiryLabel(expiresOn: string, today: string): string {
   return `${tone === "late" ? "scaduto" : "scade"} ${text.toLowerCase()}`;
 }
 
-/** The toast of a put away. Read `item` after it: an older, nearer date stands, and pieces add up. */
+/** The toast of a put away. Read `item` after it: the date is the nearest at home, and pieces add up. */
 export function putAwayLabel(item: Item, today: string): string {
+  const left = piecesLeft(item);
+  const next = nextExpiry(item);
   return [
     `Messo via: ${item.name}`,
-    tracksCount(item.track) ? stockLabel(item.stock ?? 0).toLowerCase() : null,
-    tracksExpiry(item.track) && item.expiresOn !== null ? expiryLabel(item.expiresOn, today) : null,
+    left === null ? null : stockLabel(left).toLowerCase(),
+    next === null ? null : expiryLabel(next, today),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -104,23 +121,16 @@ export function putAwayLabel(item: Item, today: string): string {
 export function putAwayActions(store: Store, offer: OfferUndo) {
   const item = (id: string) => store.getState().domain.items.get(id)!;
   return {
-    /** `days` counts from the day of the tap; `expiresOn` is a date typed by hand. */
-    putAway(itemId: string, { days, expiresOn, pieces }: { days?: number; expiresOn?: string; pieces?: number }) {
-      const today = localDay();
-      const date = days === undefined ? expiresOn : addInterval(today, days, "day");
-      const events = store.dispatch({ type: "putAway", itemId, expiresOn: date, pieces });
-      offer(putAwayLabel(item(itemId), today), events);
-    },
     /** Every ready card at once, with one toast and one undo. A card the domain refuses stays, with its message. */
     putAwayMany(entries: PutAwayEntry[]): Map<string, string> {
       const today = localDay();
       const refused = new Map<string, string>();
       const done: string[] = [];
       const events: DomainEvent[] = [];
-      for (const { itemId, days, expiresOn, pieces } of entries) {
+      for (const { itemId, lots } of entries) {
         try {
-          const date = days === undefined ? expiresOn : addInterval(today, days, "day");
-          events.push(...store.dispatch({ type: "putAway", itemId, expiresOn: date, pieces }));
+          const dated = lots.map(({ days, expiresOn, pieces }) => ({ expiresOn: days === undefined ? expiresOn : addInterval(today, days, "day"), pieces }));
+          events.push(...store.dispatch({ type: "putAway", itemId, lots: dated }));
           done.push(itemId);
         } catch (err) {
           refused.set(itemId, err instanceof DomainError ? err.message : "Operazione non riuscita.");

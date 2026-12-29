@@ -88,7 +88,9 @@ export function ItemSheet({ store, item, onClose, onSaved, onDeleted, initialTab
 
   function openTab(next: typeof tab) {
     // The date input is mounted anew, without what was half typed in it.
-    if (next === "pantry" && tab !== "pantry" && draft.pantry.halfDate) set("pantry", { ...draft.pantry, halfDate: false });
+    if (next === "pantry" && tab !== "pantry" && draft.pantry.lots.some((lot) => lot.halfDate)) {
+      set("pantry", { ...draft.pantry, lots: draft.pantry.lots.map((lot) => ({ ...lot, halfDate: false })) });
+    }
     setTab(next);
   }
 

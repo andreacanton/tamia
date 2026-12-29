@@ -453,11 +453,12 @@ describe("pantryView", () => {
     h.edit("Filtri", { track: "count", stock: 1, state: "reminder" });
     const view = pantryView(h.state, TODAY);
     expect(names(view.toConsume)).toEqual(["Latte", "Uova", "Yogurt"]);
-    expect(names(view.stock)).toEqual(["Caffè", "Riso"]);
-    expect(names(view.later)).toEqual(["Burro"]);
+    // A counted item with a date still to come is "later", like one followed only by date.
+    expect(names(view.stock)).toEqual(["Riso"]);
+    expect(names(view.later)).toEqual(["Burro", "Caffè"]);
     expect(view.tracked).toBe(7);
     expect(view.toConsume.map((r) => r.stock)).toEqual([null, 6, null]);
-    expect(view.stock.map((r) => r.offersRebuy)).toEqual([false, true]);
+    expect(view.stock.map((r) => r.offersRebuy)).toEqual([true]);
   });
 
   test("buying again is offered at the threshold, unless already to buy", () => {

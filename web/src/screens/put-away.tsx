@@ -53,11 +53,14 @@ export function PutAway({ store }: { store: Store }) {
               Tutto a posto. <a href="#/dispensa">Vai alla dispensa</a>
             </div>
           ) : (
-            <ul class="cards-list">
+            <>
+              <p class="putaway-intro">Tocca quando scade: l'articolo va subito in dispensa e sparisce da qui. «Salta» lo lascia fuori.</p>
+              <ul class="cards-list">
               {rows.map((row) => (
                 <PutAwayCard key={row.item.id} row={row} today={today} actions={actions} onOpen={setSheetItemId} />
               ))}
-            </ul>
+              </ul>
+            </>
           )}
           <div class="row-ghosts" ref={motion.layerRef} aria-hidden="true" />
         </div>

@@ -1,8 +1,7 @@
 /** @jsxImportSource preact */
 import { addInterval, DomainError, MAX_STOCK, type PutAwayRow } from "@tamia/domain";
-import { useState } from "preact/hooks";
 import { dueTag, formatAgo, localDay, stockLabel } from "../format.ts";
-import { cardForm, durationChoices, typedPieces, type PutAwayActions } from "../put-away.ts";
+import { cardForm, durationChoices, typedPieces, type CardDraft, type PutAwayActions } from "../put-away.ts";
 import { ChevronRightIcon } from "./icons.tsx";
 
 /** The count on the Home banner and under the title of the screen. */
@@ -20,36 +19,20 @@ export function PutAwayBanner({ count }: { count: number }) {
   );
 }
 
-/** What is typed and opened on a card, not written anywhere. */
-export interface CardDraft {
-  counting: boolean;
-  dateOpen: boolean;
-  date: string;
-  pieces: string;
-  error: string | null;
-}
-
-export const EMPTY_DRAFT: CardDraft = { counting: false, dateOpen: false, date: "", pieces: "1", error: null };
-
 export interface PutAwayCardProps {
   row: PutAwayRow;
   today: string;
-  actions: PutAwayActions;
+  actions: Pick<PutAwayActions, "skip" | "stop">;
   onOpen(itemId: string): void;
+  draft: CardDraft;
+  onDraft(change: Partial<CardDraft>): void;
 }
 
-export function PutAwayCardView({
-  row,
-  today,
-  actions,
-  onOpen,
-  draft,
-  onDraft,
-}: PutAwayCardProps & { draft: CardDraft; onDraft(change: Partial<CardDraft>): void }) {
+/** One purchase: it chooses how long it lasts or how many pieces; "Metti via" below writes every ready card at once. */
+export function PutAwayCard({ row, today, actions, onOpen, draft, onDraft }: PutAwayCardProps) {
   const { item, boughtAt, suggestedDays } = row;
   const form = cardForm(item.track, draft.counting);
   const typed = typedPieces(draft.pieces);
-  const pieces = form.pieces ? typed : undefined;
   const valid = typed >= 1 && typed <= MAX_STOCK;
 
   const act = (action: () => void) => {
@@ -61,6 +44,8 @@ export function PutAwayCardView({
     }
   };
   const step = (delta: 1 | -1) => onDraft({ pieces: String(valid ? typed + delta : 1), error: null });
+  /** A tap on the chosen duration takes it back: the card is then left out. */
+  const choose = (days: number) => onDraft({ days: draft.days === days && !draft.dateOpen ? null : days, dateOpen: false, date: "", error: null });
 
   return (
     <li
@@ -98,33 +83,37 @@ export function PutAwayCardView({
               +
             </button>
           </div>
-          {form.dates ? null : (
-            <button type="button" class="putaway-add" onClick={() => act(() => actions.putAway(item.id, { pieces }))}>
-              {valid ? `Aggiungi ${typed}` : "Aggiungi"}
-            </button>
-          )}
         </div>
       ) : null}
 
       {form.dates ? (
         <div class="putaway-durations" role="group" aria-label={`Scadenza di ${item.name}`}>
           <span class="putaway-label">Scade tra</span>
-          {durationChoices(suggestedDays).map(({ days, label, proposed }) => (
-            <button
-              key={days}
-              type="button"
-              class={proposed ? "putaway-duration is-proposed" : "putaway-duration"}
-              onClick={() => act(() => actions.putAway(item.id, { days, pieces }))}
-            >
-              <span>{label}</span>
-              {proposed ? (
-                <span class="putaway-proposal">
-                  {dueTag(addInterval(today, days, "day"), today).text.toLowerCase()}, come l'ultima volta
-                </span>
-              ) : null}
-            </button>
-          ))}
-          <button type="button" class="putaway-duration" aria-expanded={draft.dateOpen} onClick={() => onDraft({ dateOpen: !draft.dateOpen, error: null })}>
+          {durationChoices(suggestedDays).map(({ days, label, proposed }) => {
+            const chosen = draft.days === days && !draft.dateOpen;
+            return (
+              <button
+                key={days}
+                type="button"
+                aria-pressed={chosen}
+                class={["putaway-duration", proposed ? "is-proposed" : "", chosen ? "is-selected" : ""].filter(Boolean).join(" ")}
+                onClick={() => choose(days)}
+              >
+                <span>{label}</span>
+                {proposed ? (
+                  <span class="putaway-proposal">
+                    {dueTag(addInterval(today, days, "day"), today).text.toLowerCase()}, come l'ultima volta
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            class={draft.dateOpen ? "putaway-duration is-selected" : "putaway-duration"}
+            aria-expanded={draft.dateOpen}
+            onClick={() => onDraft({ dateOpen: !draft.dateOpen, error: null })}
+          >
             Data…
           </button>
           {draft.dateOpen ? (
@@ -135,9 +124,6 @@ export function PutAwayCardView({
                 value={draft.date}
                 onInput={(e) => onDraft({ date: e.currentTarget.value, error: null })}
               />
-              <button type="button" class="putaway-add" onClick={() => act(() => actions.putAway(item.id, { expiresOn: draft.date, pieces }))}>
-                Metti via
-              </button>
             </div>
           ) : null}
         </div>
@@ -168,8 +154,13 @@ export function PutAwayCardView({
   );
 }
 
-/** One purchase. Keyed by item id, so what is typed stays with its item through a sync. */
-export function PutAwayCard(props: PutAwayCardProps) {
-  const [draft, setDraft] = useState(EMPTY_DRAFT);
-  return <PutAwayCardView {...props} draft={draft} onDraft={(change) => setDraft((d) => ({ ...d, ...change }))} />;
+/** The bar at the bottom: how many cards are ready, and the one button that puts them away. */
+export function PutAwayBar({ ready, onConfirm }: { ready: number; onConfirm(): void }) {
+  return (
+    <div class="putaway-bar">
+      <button type="button" class="consume-confirm" disabled={ready === 0} onClick={onConfirm}>
+        {ready === 0 ? "Scegli le scadenze" : `Metti ${ready} in dispensa`}
+      </button>
+    </div>
+  );
 }

@@ -35,7 +35,7 @@ function setup() {
 function card(ctx: ReturnType<typeof setup>, id: string, start: Partial<LotDraft> = {}) {
   const row = () => ctx.rows().find((r) => r.item.id === id)!;
   const initial = initialDraft(row());
-  let draft: CardDraft = { ...initial, lots: [{ ...initial.lots[0]!, ...start }] };
+  let draft: CardDraft = { ...initial, lots: initial.lots.map((lot, i) => (i === 0 ? { ...lot, ...start } : lot)) };
   const opened: string[] = [];
   const closed: string[] = [];
   const rowNodes = () =>
@@ -235,12 +235,39 @@ describe("put away rows and sheets", () => {
     ctx.store.dispatch({ type: "setState", itemId: id, state: "needed" });
     ctx.store.dispatch({ type: "checkAt", itemId: id, placeId: ctx.store.dispatch({ type: "addPlace", name: "Negozio" })[0]!.entityId, index: 0 });
     expect(card(ctx, id).entry()).toBeNull();
-    ctx.store.dispatch({ type: "setBoughtExpiry", itemId: id, expiresOn: inDays(6) });
+    ctx.store.dispatch({ type: "setBoughtExpiry", itemId: id, lots: [{ expiresOn: inDays(6), pieces: 1 }] });
     const c = card(ctx, id, {});
     expect(c.lots()[0]!.text).toBe(typedDay(inDays(6)));
     expect(c.entry()).toEqual({ itemId: id, lots: [{ expiresOn: inDays(6), pieces: undefined }] });
     ctx.actions.putAwayMany([c.entry()!]);
     expect(ctx.item(id).boughtExpiry).toBeNull();
+  });
+
+  test("two yogurts with one date and one with another, written at the shop, are there at home with their pieces", () => {
+    const ctx = setup();
+    const id = ctx.bought("Yogurt", { track: "both" });
+    ctx.store.dispatch({ type: "setBoughtExpiry", itemId: id, lots: [{ expiresOn: inDays(10), pieces: 1 }, { expiresOn: inDays(4), pieces: 2 }] });
+    const c = card(ctx, id);
+    expect(c.lots()).toEqual([
+      { text: typedDay(inDays(4)), pieces: "2" },
+      { text: typedDay(inDays(10)), pieces: "1" },
+    ]);
+    expect(c.entry()).toEqual({ itemId: id, lots: [{ expiresOn: inDays(4), pieces: 2 }, { expiresOn: inDays(10), pieces: 1 }] });
+    ctx.actions.putAwayMany([c.entry()!]);
+    expect(lotsOf(ctx.item(id))).toEqual([{ expiresOn: inDays(4), pieces: 2 }, { expiresOn: inDays(10), pieces: 1 }]);
+    expect(ctx.item(id).boughtExpiry).toBeNull();
+  });
+
+  test("pieces written at the shop for an item never chosen are counted, so they are not lost", () => {
+    const ctx = setup();
+    const id = ctx.bought("Budino");
+    ctx.store.dispatch({ type: "setBoughtExpiry", itemId: id, lots: [{ expiresOn: inDays(4), pieces: 3 }] });
+    expect(initialDraft(ctx.rows()[0]!).counting).toBe(true);
+    ctx.actions.putAwayMany([card(ctx, id, {}).entry()!]);
+    expect(ctx.item(id)).toMatchObject({ track: "both", lots: [{ expiresOn: inDays(4), pieces: 3 }] });
+    const single = ctx.bought("Panna");
+    ctx.store.dispatch({ type: "setBoughtExpiry", itemId: single, lots: [{ expiresOn: inDays(4), pieces: 1 }] });
+    expect(initialDraft(ctx.rows().find((r) => r.item.id === single)!).counting).toBe(false);
   });
 
   test("counting writes nothing until the pieces are put away", () => {

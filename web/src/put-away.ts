@@ -112,12 +112,19 @@ export interface CardDraft {
 
 export const newLot = (text = ""): LotDraft => ({ text, pieces: "1" });
 
-/** The first date is the one written at the shop, if any; nothing else is proposed: the date is on the pack. */
-export const initialDraft = (row: Pick<PutAwayRow, "item">): CardDraft => ({
-  counting: false,
-  lots: [newLot(row.item.boughtExpiry === null ? "" : typedDay(row.item.boughtExpiry))],
-  error: null,
-});
+/**
+ * The dates written at the shop are there, each with its pieces; nothing else is proposed: the date is on the pack. Pieces written for an
+ * item never chosen mean it is counted too, or they would be lost.
+ */
+export function initialDraft(row: Pick<PutAwayRow, "item">): CardDraft {
+  const bought = row.item.boughtExpiry;
+  if (bought === null) return { counting: false, lots: [newLot()], error: null };
+  return {
+    counting: row.item.track === null && bought.some((l) => l.pieces > 1),
+    lots: bought.map((l) => ({ text: typedDay(l.expiresOn!), pieces: String(l.pieces) })),
+    error: null,
+  };
+}
 
 export interface EntryLot {
   expiresOn?: string;

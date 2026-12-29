@@ -20,6 +20,7 @@ import {
 } from "./model.ts";
 import {
   DEFAULT_EXPIRY_NOTICE_DAYS,
+  MAX_BOUGHT_LOTS,
   MAX_STOCK,
   TRACKS,
   byExpiry,
@@ -102,8 +103,11 @@ export type Intent =
    * both, which also says what to follow.
    */
   | { type: "putAway"; itemId: string; lots: readonly { expiresOn?: string; pieces?: number }[] }
-  /** The expiry date of what was just bought, written at the shop for "Metti via" to take; null takes it back. */
-  | { type: "setBoughtExpiry"; itemId: string; expiresOn: string | null }
+  /**
+   * The dates of what was just bought, written at the shop for "Metti via" to take, each with its pieces; none takes them back. A day
+   * written twice is one date with the pieces added.
+   */
+  | { type: "setBoughtExpiry"; itemId: string; lots: readonly { expiresOn: string; pieces: number }[] }
   /** Leaves a purchase out of what is to put away, this time only. */
   | { type: "skipPutAway"; itemId: string }
   /** Nothing to follow of this item, now and after the next purchases. */
@@ -907,9 +911,16 @@ export function plan(state: DomainState, intent: Intent, ctx: PlanContext): Doma
       return putAway(state, ctx, intent);
     case "setBoughtExpiry": {
       const item = itemOf(state, intent.itemId);
-      if (intent.expiresOn !== null) checkExpiry(intent.expiresOn);
+      if (intent.lots.length > MAX_BOUGHT_LOTS) throw new DomainError("Troppe date: ne bastano poche.");
+      for (const { expiresOn, pieces } of intent.lots) {
+        checkExpiry(expiresOn);
+        checkPieces(pieces);
+        if (pieces < 1) throw new DomainError("Il numero di pezzi non è valido.");
+      }
+      const merged = fitLots(intent.lots, "both");
+      if (total(merged) > MAX_STOCK) throw new DomainError(MAX_STOCK_ERROR);
       const out = new Emitter(state, ctx);
-      out.setIfChanged("item", item.id, "boughtExpiry", intent.expiresOn, item.boughtExpiry);
+      out.setIfChanged("item", item.id, "boughtExpiry", merged.length === 0 ? null : merged, item.boughtExpiry);
       return out.events;
     }
     case "skipPutAway": {

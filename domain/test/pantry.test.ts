@@ -14,6 +14,7 @@ import {
   plan,
   project,
   putAwayView,
+  readBoughtLots,
   validateEvent,
   type DomainEvent,
   type Intent,
@@ -219,24 +220,37 @@ describe("checking", () => {
     expect(names(putAwayView(h.state, h.now))).toEqual(["Latte", "Yogurt"]);
   });
 
-  test("a date written at the shop waits on the item until it is put away, and a new purchase does not inherit it", () => {
-    const h = household("Latte");
-    h.checkAt("Latte");
-    h.step({ type: "setBoughtExpiry", itemId: h.id("Latte"), expiresOn: "2026-03-12" });
-    expect(h.item("Latte").boughtExpiry).toBe("2026-03-12");
-    h.refused({ type: "setBoughtExpiry", itemId: h.id("Latte"), expiresOn: "2026-13-40" }, "La data di scadenza non è valida.");
-    h.step({ type: "setBoughtExpiry", itemId: h.id("Latte"), expiresOn: null });
-    expect(h.item("Latte").boughtExpiry).toBeNull();
-    h.step({ type: "setBoughtExpiry", itemId: h.id("Latte"), expiresOn: "2026-03-12" });
-    h.putAway("Latte", { expiresOn: "2026-03-12" });
-    expect(h.item("Latte").boughtExpiry).toBeNull();
-    h.edit("Latte", { state: "needed" });
-    h.checkAt("Latte");
-    h.step({ type: "setBoughtExpiry", itemId: h.id("Latte"), expiresOn: "2026-03-20" });
-    h.edit("Latte", { state: "needed" });
-    h.checkAt("Latte");
-    expect(h.item("Latte").boughtExpiry).toBeNull();
-    expect(() => h.edit("Latte", { boughtExpiry: "2026-03-12" })).toThrow();
+  test("the dates written at the shop wait on the item until it is put away, and a new purchase does not inherit them", () => {
+    const h = household("Yogurt");
+    h.checkAt("Yogurt");
+    const set = (...lots: { expiresOn: string; pieces: number }[]) => h.step({ type: "setBoughtExpiry", itemId: h.id("Yogurt"), lots });
+    // Two with one date, one with another; a day written twice is one date.
+    set({ expiresOn: "2026-03-20", pieces: 1 }, { expiresOn: "2026-03-12", pieces: 1 }, { expiresOn: "2026-03-12", pieces: 1 });
+    expect(h.item("Yogurt").boughtExpiry).toEqual([
+      { expiresOn: "2026-03-12", pieces: 2 },
+      { expiresOn: "2026-03-20", pieces: 1 },
+    ]);
+    h.refused({ type: "setBoughtExpiry", itemId: h.id("Yogurt"), lots: [{ expiresOn: "2026-13-40", pieces: 1 }] }, "La data di scadenza non è valida.");
+    h.refused({ type: "setBoughtExpiry", itemId: h.id("Yogurt"), lots: [{ expiresOn: "2026-03-12", pieces: 0 }] }, "Il numero di pezzi non è valido.");
+    h.refused({ type: "setBoughtExpiry", itemId: h.id("Yogurt"), lots: Array.from({ length: 13 }, (_, i) => ({ expiresOn: `2026-04-${String(i + 1).padStart(2, "0")}`, pieces: 1 })) }, "Troppe date: ne bastano poche.");
+    set();
+    expect(h.item("Yogurt").boughtExpiry).toBeNull();
+    set({ expiresOn: "2026-03-12", pieces: 2 });
+    h.putAway("Yogurt", { expiresOn: "2026-03-12", pieces: 2 });
+    expect(h.item("Yogurt").boughtExpiry).toBeNull();
+    h.edit("Yogurt", { state: "needed" });
+    h.checkAt("Yogurt");
+    set({ expiresOn: "2026-03-20", pieces: 1 });
+    h.edit("Yogurt", { state: "needed" });
+    h.checkAt("Yogurt");
+    expect(h.item("Yogurt").boughtExpiry).toBeNull();
+    expect(() => h.edit("Yogurt", { boughtExpiry: [{ expiresOn: "2026-03-12", pieces: 1 }] })).toThrow();
+  });
+
+  test("a single day written by the earlier version is read as one piece", () => {
+    expect(readBoughtLots("2026-03-12")).toEqual([{ expiresOn: "2026-03-12", pieces: 1 }]);
+    expect(readBoughtLots(null)).toBeNull();
+    for (const bad of ["ieri", [], [{ expiresOn: "2026-03-12", pieces: 0 }], [{ expiresOn: "2026-03-12", pieces: 1 }, { expiresOn: "2026-03-12", pieces: 1 }], 3]) expect(readBoughtLots(bad)).toBeUndefined();
   });
 
   test("put back and undo restore a first purchase to none and a later one to the earlier", () => {

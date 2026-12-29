@@ -1,7 +1,13 @@
 /** @jsxImportSource preact */
-import type { CartRow } from "@tamia/domain";
+import type { CartRow, Lot } from "@tamia/domain";
 import { dueTag, formatUnitPrice } from "../format.ts";
 import { CalendarIcon, CartIcon, CheckIcon, ChevronDownIcon } from "./icons.tsx";
+
+/** What the button of a row says of the dates written: the nearest, and how many when there are more. */
+export function expiryTagOf(lots: readonly Lot[], today: string): string {
+  const first = dueTag(lots[0]!.expiresOn!, today).text;
+  return lots.length === 1 ? first : `${first} · ${lots.length} date`;
+}
 
 /**
  * "Nel carrello" in Store mode: what has been checked at this place during the current visit, by anyone.
@@ -49,11 +55,11 @@ export function CartSection({
               <button
                 type="button"
                 class={row.item.boughtExpiry === null ? "cart-expiry" : "cart-expiry has-date"}
-                aria-label={row.item.boughtExpiry === null ? `Scadenza di ${row.item.name}` : `Scadenza di ${row.item.name}: ${dueTag(row.item.boughtExpiry, today).text}`}
+                aria-label={row.item.boughtExpiry === null ? `Scadenza di ${row.item.name}` : `Scadenza di ${row.item.name}: ${expiryTagOf(row.item.boughtExpiry, today)}`}
                 onClick={() => onExpiry(row)}
               >
                 <CalendarIcon size={14} />
-                {row.item.boughtExpiry === null ? "Scadenza" : dueTag(row.item.boughtExpiry, today).text}
+                {row.item.boughtExpiry === null ? "Scadenza" : expiryTagOf(row.item.boughtExpiry, today)}
               </button>
             )}
           </li>

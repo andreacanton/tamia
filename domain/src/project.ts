@@ -1,5 +1,5 @@
 import { DEFAULT_RADIUS_M, ENTITIES, currentPrice, type DomainEvent, type Entity, type ItemFields, type PlaceFields, type PriceValue } from "./model.ts";
-import { DEFAULT_EXPIRY_NOTICE_DAYS, byExpiry, parseLotKey, type Lot } from "./pantry.ts";
+import { DEFAULT_EXPIRY_NOTICE_DAYS, byExpiry, parseLotKey, readBoughtLots, type Lot } from "./pantry.ts";
 
 /** `lots` is what the log says is at home; `lotsOf` reads it by what is followed of the item. */
 export type Item = ItemFields & { id: string; lots: readonly Lot[] };
@@ -103,7 +103,7 @@ export class DomainState {
             stockMin: (f.stockMin as number | null) ?? null,
             shelfDays: (f.shelfDays as number | null) ?? null,
             putAwayAt: (f.putAwayAt as number | null) ?? null,
-            boughtExpiry: (f.boughtExpiry as string | null) ?? null,
+            boughtExpiry: readBoughtLots(f.boughtExpiry) ?? null,
             lots: lots.get(id) ?? NO_LOTS,
           }
         : undefined,

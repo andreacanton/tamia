@@ -21,7 +21,7 @@ export function PutAwayBanner({ count }: { count: number }) {
 }
 
 /** What a stepper of pieces shows and does; a typed text that is not a number starts again from 1. */
-function PiecesStepper({ value, label, onChange }: { value: string; label: string; onChange(pieces: string): void }) {
+export function PiecesStepper({ value, label, onChange }: { value: string; label: string; onChange(pieces: string): void }) {
   const typed = typedPieces(value);
   const valid = typed >= 1 && typed <= MAX_STOCK;
   const step = (delta: 1 | -1) => onChange(String(valid ? typed + delta : 1));

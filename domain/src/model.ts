@@ -5,7 +5,7 @@
  * and on the phones.
  */
 
-import { TRACKS, isShelfDays, isStock, parseLotKey, type Track } from "./pantry.ts";
+import { TRACKS, isShelfDays, isStock, parseLotKey, readBoughtLots, type Lot, type Track } from "./pantry.ts";
 import { isCalendarDay, isNoticeDays, isRepeat, type Repeat } from "./schedule.ts";
 import { normalizeText } from "./text.ts";
 
@@ -78,8 +78,8 @@ export interface ItemFields {
   shelfDays: number | null;
   /** When a purchase was last put away or skipped (ms since epoch). */
   putAwayAt: number | null;
-  /** The expiry date written at the shop when the item was checked, for "Metti via" to take; null when none. */
-  boughtExpiry: string | null;
+  /** The dates written at the shop when the item was checked, each with its pieces, for "Metti via" to take; null when none. */
+  boughtExpiry: readonly Lot[] | null;
 }
 
 /** What the log holds for an item: its fields, plus the mark that hides it for good (`deleteItem`). */
@@ -234,7 +234,7 @@ const FIELD_CHECKS: { [E in Entity]: { [F in keyof EntityFields[E]]: (v: unknown
     stockMin: nullable(isStock),
     shelfDays: nullable(isShelfDays),
     putAwayAt: nullable(isTime),
-    boughtExpiry: nullable(isCalendarDay),
+    boughtExpiry: (v) => readBoughtLots(v) !== undefined,
     deleted: (v) => typeof v === "boolean",
   },
   lot: { pieces: isStock },

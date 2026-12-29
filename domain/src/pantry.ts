@@ -18,6 +18,27 @@ export const DEFAULT_EXPIRY_NOTICE_DAYS = 3;
 export const PUT_AWAY_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const isStock = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_STOCK;
+/** Dates a purchase can be written with at the shop; more would be a typing slip. */
+export const MAX_BOUGHT_LOTS = 12;
+
+/**
+ * The dates written at the shop for what was just bought: each with its pieces (1 to MAX_STOCK), one per day. A single date from before
+ * the pieces were written, a bare day, is read as one piece.
+ */
+export function readBoughtLots(v: unknown): Lot[] | null | undefined {
+  if (v === null) return null;
+  if (typeof v === "string") return isCalendarDay(v) ? [{ expiresOn: v, pieces: 1 }] : undefined;
+  if (!Array.isArray(v) || v.length < 1 || v.length > MAX_BOUGHT_LOTS) return undefined;
+  const days = new Set<string>();
+  for (const lot of v) {
+    if (typeof lot !== "object" || lot === null) return undefined;
+    const { expiresOn, pieces } = lot as Record<string, unknown>;
+    if (!isCalendarDay(expiresOn) || !Number.isInteger(pieces) || (pieces as number) < 1 || (pieces as number) > MAX_STOCK || days.has(expiresOn)) return undefined;
+    days.add(expiresOn);
+  }
+  return v.map((l) => ({ expiresOn: (l as Lot).expiresOn, pieces: (l as Lot).pieces }));
+}
+
 export const isShelfDays = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= MAX_SHELF_DAYS;
 
 export const tracksExpiry = (track: Track | null): boolean => track === "expiry" || track === "both";

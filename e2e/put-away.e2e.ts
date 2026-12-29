@@ -391,19 +391,27 @@ test("a date written in the cart at the shop is there at home, and writing it is
   const sheet = page.getByRole("dialog", { name: `Scadenza di ${dated}` });
   await sheet.getByLabel(`Data di scadenza di ${dated}`).fill("3213");
   await expect(sheet.getByRole("button", { name: "Salva" })).toBeDisabled();
-  await sheet.getByLabel(`Data di scadenza di ${dated}`).fill(onPack(9));
+  await sheet.getByLabel(`Data di scadenza di ${dated}`, { exact: true }).fill(onPack(9));
+  // Two with this date, one with another.
+  await sheet.getByRole("button", { name: `Un pezzo in più di ${dated}`, exact: true }).click();
+  await sheet.getByRole("button", { name: `Altra data di ${dated}` }).click();
+  await sheet.getByLabel(`Data di scadenza di ${dated}, data 2`, { exact: true }).fill(onPack(15));
+  await expect(sheet).toContainText("Totale: 3 pezzi");
   await sheet.getByRole("button", { name: "Salva" }).click();
-  await expect(cart.getByRole("button", { name: new RegExp(`^Scadenza di ${dated}: `) })).toBeVisible();
+  await expect(cart.getByRole("button", { name: new RegExp(`^Scadenza di ${dated}: .* · 2 date$`) })).toBeVisible();
   await chips.getByRole("button", { name: "Casa" }).click();
 
   await openPutAway(page);
-  // The one written at the shop is read and ready; the other asks for its date.
+  // The ones written at the shop are read and ready, with their pieces; the other asks for its date.
   await expect(row(page, dated)).not.toContainText("Scrivi la data");
+  await expect(row(page, dated)).toContainText("2 ·");
+  await expect(row(page, dated)).toContainText("1 ·");
   await expect(row(page, undated)).toContainText("Scrivi la data");
   await confirm(page).click();
   await expect(row(page, dated)).toHaveCount(0);
   await expect(row(page, undated)).toBeVisible();
   await page.goto("/#/dispensa");
-  await expiriesOf(page, dated, inDays(9));
+  await expiriesOf(page, dated, inDays(9), inDays(15));
+  await expect(card(page, dated)).toContainText("3 in casa · 2 date");
   await waitSyncedAtHome(page);
 });

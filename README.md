@@ -411,6 +411,35 @@ Set it up once, with the service above already installed; until then the job fai
 
 To revoke the pipeline's access, delete the line in `authorized_keys` and the Tailscale credential.
 
+### Staging
+
+A second deployment, on the same host or another one, to try a branch on a real phone before merging it. It holds one branch at a time and invented data only (`scripts/staging-seed.ts`). From your computer, with the branch pushed:
+
+```bash
+scripts/staging.sh [branch]           # default: the current branch
+scripts/staging.sh --reset [branch]   # same, from an empty database
+```
+
+The database is kept between deploys, so a phone stays in step with it. Use `--reset` when the new branch has fewer migrations than the last one, since the server refuses a newer database. After a reset, clear the site's data on each phone too: it still holds the old log and its position in it, and would skip the new events.
+
+*Why the image is built on the host:* it needs no registry tag, no CI secret and no second way for the pipeline to reach the host, and unfinished branches can be tried without a pull request. *Why behind Tailscale like production:* staging runs the same image with the same identity check, so `DEV_USER` stays refused. As in production, a tagged device has no user, and its API calls get a 401.
+
+Staging uses host networking, so its code can reach the production server on localhost and send any identity header: deploy only branches you trust, and do not open it to the Internet.
+
+Set it up once, on the host:
+
+1. Clone and configure. The script refuses to run with other values of `TAMIA_IMAGE` and `DATA_DIR`, or on port 3200:
+   ```bash
+   git clone https://github.com/andreacanton/tamia ~/tamia-staging
+   cd ~/tamia-staging
+   printf '%s\n' PORT=3201 TAMIA_IMAGE=tamia:staging DATA_DIR=./data > .env
+   ```
+2. Give it its own HTTPS origin, as a [Tailscale Service](https://tailscale.com/kb/1552/tailscale-services) approved in the admin console (the host must have a tag):
+   ```bash
+   tailscale serve --service=svc:tamia-staging --https=443 http://127.0.0.1:3201
+   ```
+3. On your computer, set `STAGING_HOST` in `.env` to the host's SSH destination.
+
 ## License
 
 [MIT](LICENSE)

@@ -441,7 +441,7 @@ A branch can still reach the Internet (push notifications need it) and the local
 
 *Why the image is built on the host:* it needs no registry tag. *Why behind Tailscale like production:* the identity check is the same, so `DEV_USER` stays refused. As in production, a tagged device has no user, and its API calls get a 401.
 
-Set it up once. Without steps 4 to 6 only the manual script works:
+Set it up once. Until steps 4 to 6 are done the `deploy` job fails, and only the manual script works:
 
 1. On the host, clone the repository in its own folder. It needs no `.env`, and stays on `main`:
    ```bash
@@ -466,10 +466,7 @@ Set it up once. Without steps 4 to 6 only the manual script works:
    ```
    restrict,from="100.64.0.0/10,fd7a:115c:a1e0::/48",command="$HOME/tamia-staging/scripts/staging-deploy.sh" ssh-ed25519 AAAA... tamia-ci-staging
    ```
-6. On GitHub, repeat step 5 with `staging` in place of `production` and the new key and credential. The environment still allows `main` only, because the workflow runs from there. Then turn it on; `false` stops it:
-   ```bash
-   gh variable set STAGING_ENABLED --body true
-   ```
+6. On GitHub, repeat step 5 with `staging` in place of `production` and the new key and credential. The environment still allows `main` only, because the workflow runs from there.
 
 ## License
 

@@ -13,10 +13,8 @@ permissions: {}
 
 jobs:
   gate:
-    # STAGING_ENABLED is a repository variable: the switch for the whole workflow.
     if: >-
-      vars.STAGING_ENABLED == 'true'
-      && github.event.workflow_run.event == 'pull_request'
+      github.event.workflow_run.event == 'pull_request'
       && github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5

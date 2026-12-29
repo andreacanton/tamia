@@ -1,13 +1,24 @@
 /** @jsxImportSource preact */
 import type { CartRow } from "@tamia/domain";
-import { formatUnitPrice } from "../format.ts";
-import { CartIcon, CheckIcon, ChevronDownIcon } from "./icons.tsx";
+import { dueTag, formatUnitPrice } from "../format.ts";
+import { CalendarIcon, CartIcon, CheckIcon, ChevronDownIcon } from "./icons.tsx";
 
 /**
  * "Nel carrello" in Store mode: what has been checked at this place during the current visit, by anyone.
  * Tapping a row puts the item back in the section it came from. Hidden while the cart is empty.
  */
-export function CartSection({ rows, onPutBack }: { rows: CartRow[]; onPutBack(row: CartRow): void }) {
+export function CartSection({
+  rows,
+  today,
+  onPutBack,
+  onExpiry,
+}: {
+  rows: CartRow[];
+  today: string;
+  onPutBack(row: CartRow): void;
+  /** Opens the date written on the pack, there for what the pantry follows or has not been asked about, never for a memo. */
+  onExpiry(row: CartRow): void;
+}) {
   if (rows.length === 0) return null;
   return (
     <details class="cart-box" open data-motion="cart">
@@ -20,7 +31,7 @@ export function CartSection({ rows, onPutBack }: { rows: CartRow[]; onPutBack(ro
       </summary>
       <ul class="cart-list">
         {rows.map((row) => (
-          <li key={row.item.id}>
+          <li key={row.item.id} class="cart-item">
             <button
               type="button"
               class="cart-row"
@@ -34,6 +45,17 @@ export function CartSection({ rows, onPutBack }: { rows: CartRow[]; onPutBack(ro
               <span class="cart-name">{row.item.name}</span>
               {row.price ? <span class="cart-price">{formatUnitPrice(row.price.cents, row.item.unit)}</span> : null}
             </button>
+            {row.item.state === "reminder" || row.item.track === "none" ? null : (
+              <button
+                type="button"
+                class={row.item.boughtExpiry === null ? "cart-expiry" : "cart-expiry has-date"}
+                aria-label={row.item.boughtExpiry === null ? `Scadenza di ${row.item.name}` : `Scadenza di ${row.item.name}: ${dueTag(row.item.boughtExpiry, today).text}`}
+                onClick={() => onExpiry(row)}
+              >
+                <CalendarIcon size={14} />
+                {row.item.boughtExpiry === null ? "Scadenza" : dueTag(row.item.boughtExpiry, today).text}
+              </button>
+            )}
           </li>
         ))}
       </ul>

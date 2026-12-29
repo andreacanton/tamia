@@ -10,11 +10,25 @@ const banner = (page: Page) => page.getByRole("link", { name: /Metti via la spes
 const card = (page: Page, name: string) =>
   page.getByRole("main").getByRole("listitem").filter({ has: page.getByRole("button", { name, exact: true }) });
 
+/** The row of a purchase on the "Metti via la spesa" screen. */
+const row = (page: Page, name: string) =>
+  page.getByRole("main").getByRole("listitem").filter({ has: page.getByRole("button", { name: `Apri ${name}`, exact: true }) });
+const sheetOf = (page: Page, name: string) => page.getByRole("dialog", { name: `Metti via ${name}` });
+const openRow = async (page: Page, name: string) => {
+  await row(page, name).getByRole("button", { name: `Apri ${name}`, exact: true }).click();
+  return sheetOf(page, name);
+};
+
 /** The local day `days` from today, as the date input and the app write it. */
 const inDays = (days: number) => {
   const d = new Date();
   d.setDate(d.getDate() + days);
   return d.toLocaleDateString("sv");
+};
+/** The same day as it is written on a pack: "3/1/2027". */
+const onPack = (days: number) => {
+  const [y, m, d] = inDays(days).split("-").map(Number);
+  return `${d}/${m}/${y}`;
 };
 
 async function add(page: Page, name: string) {
@@ -69,10 +83,11 @@ test.beforeEach(async ({ page }) => {
   await waitSynced(page);
   if ((await banner(page).count()) === 0) return;
   await openPutAway(page);
-  const skip = page.getByRole("button", { name: /^Salta / });
-  for (let left = await skip.count(); left > 0; left--) {
-    await skip.first().click();
-    await expect(skip).toHaveCount(left - 1);
+  const open = page.getByRole("button", { name: /^Apri / });
+  for (let left = await open.count(); left > 0; left--) {
+    await open.first().click();
+    await page.getByRole("dialog").getByRole("button", { name: /^Salta / }).click();
+    await expect(open).toHaveCount(left - 1);
   }
   await waitSyncedAtHome(page);
 });
@@ -98,7 +113,7 @@ test("checks on Home and in Store mode arrive, also live; archiving and undone c
 
   await buy(page, "Latte d'avena");
   await expect(banner(page)).toContainText(/\d+ articol/);
-  await expect(card(other, "Latte d'avena")).toContainText("Comprato oggi");
+  await expect(row(other, "Latte d'avena")).toContainText("Comprato oggi");
 
   await add(page, "Farina di riso");
   await add(page, "Candele lunghe");
@@ -109,21 +124,21 @@ test("checks on Home and in Store mode arrive, also live; archiving and undone c
   const chips = page.getByRole("group", { name: "Modalità e luoghi" });
   await chips.getByRole("button", { name: "Store Metti Via" }).click();
   await needed(page).getByRole("checkbox", { name: "Spunta Farina di riso" }).click();
-  await expect(card(other, "Farina di riso")).toBeVisible();
+  await expect(row(other, "Farina di riso")).toBeVisible();
   await expect(banner(page)).toHaveCount(0);
   await chips.getByRole("button", { name: "Casa" }).click();
 
   await buy(page, "Senape antica");
-  await expect(card(other, "Senape antica")).toBeVisible();
+  await expect(row(other, "Senape antica")).toBeVisible();
   await undo(page);
-  await expect(card(other, "Senape antica")).toHaveCount(0);
+  await expect(row(other, "Senape antica")).toHaveCount(0);
   // Back to buy, it is not to put away.
   await add(page, "Latte d'avena");
-  await expect(card(other, "Latte d'avena")).toHaveCount(0);
+  await expect(row(other, "Latte d'avena")).toHaveCount(0);
 
   await openPutAway(page);
-  await expect(card(page, "Farina di riso")).toBeVisible();
-  await expect(card(page, "Candele lunghe")).toHaveCount(0);
+  await expect(row(page, "Farina di riso")).toBeVisible();
+  await expect(row(page, "Candele lunghe")).toHaveCount(0);
   await waitSyncedAtHome(page);
 });
 
@@ -133,24 +148,30 @@ async function waitSyncedAtHome(page: Page) {
   await waitSynced(page);
 }
 
-test("a duration is chosen, the bar puts it away, and the next time it is proposed and already chosen", async ({ page }) => {
+test("the date on the pack is written, the bar puts it away, and nothing is proposed the next time", async ({ page }) => {
   const name = "Stracchino fresco";
   await page.goto("/");
   await buy(page, name);
   await openPutAway(page);
-  await expect(page.getByRole("button", { name: "Scegli le scadenze" })).toBeDisabled();
-  const week = card(page, name).getByRole("button", { name: "1 settimana", exact: true });
-  await week.click();
-  // Choosing writes nothing: the card stays.
-  await expect(week).toHaveAttribute("aria-pressed", "true");
-  await expect(card(page, name)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Scrivi le date" })).toBeDisabled();
+  await expect(row(page, name)).toContainText("Scrivi la data");
+  const sheet = await openRow(page, name);
+  const field = sheet.getByLabel(`Data di scadenza di ${name}`, { exact: true });
+  // Something that is not a date is said so, and does not make the row ready.
+  await field.fill("ieri");
+  await expect(sheet).toContainText("Non è una data");
+  await field.fill(onPack(7));
+  await expect(sheet.getByText(/^(Dom|Lun|Mar|Mer|Gio|Ven|Sab) \d+ \w+ \d{4}$/)).toBeVisible();
+  await sheet.getByRole("button", { name: "Fatto" }).click();
+  // Writing writes nothing: the row stays, ready.
+  await expect(row(page, name)).not.toContainText("Scrivi la data");
   await confirm(page).click();
-  await expect(card(page, name)).toHaveCount(0);
+  await expect(row(page, name)).toHaveCount(0);
   await expect(toast(page)).toContainText(`Messo via: ${name} · scade`);
   await undo(page);
-  await expect(week).toHaveAttribute("aria-pressed", "true");
+  await expect(row(page, name)).not.toContainText("Scrivi la data");
   await confirm(page).click();
-  await expect(card(page, name)).toHaveCount(0);
+  await expect(row(page, name)).toHaveCount(0);
 
   await page.goto("/#/dispensa");
   await expiriesOf(page, name, inDays(7));
@@ -158,19 +179,42 @@ test("a duration is chosen, the bar puts it away, and the next time it is propos
   await home(page);
   await buy(page, name);
   await openPutAway(page);
-  const proposal = card(page, name).getByRole("button", { name: /^1 settimana.*come l'ultima volta$/ });
-  await expect(proposal).toBeVisible();
-  await expect(proposal).toHaveAttribute("aria-pressed", "true");
-  await expect(card(page, name).getByRole("button", { name: /^1 settimana/ })).toHaveCount(1);
-  await card(page, name).getByRole("button", { name: "Data…" }).click();
-  await card(page, name).getByLabel(`Data di scadenza di ${name}`).fill(inDays(40));
+  // The date is on the pack: the one of last time is not proposed.
+  await expect(row(page, name)).toContainText("Scrivi la data");
+  await expect(page.getByRole("button", { name: "Scrivi le date" })).toBeDisabled();
+  const again = await openRow(page, name);
+  await again.getByLabel(`Data di scadenza di ${name}`, { exact: true }).fill(onPack(40));
+  await again.getByRole("button", { name: "Fatto" }).click();
   await confirm(page).click();
-  // Next to the date of the first purchase.
-  await expect(card(page, name)).toHaveCount(0);
+  await expect(row(page, name)).toHaveCount(0);
+  // Next to the date of the first purchase, on the same row.
   await page.goto("/#/dispensa");
-  await expect(card(page, name)).toHaveCount(2);
+  await expect(card(page, name)).toHaveCount(1);
+  await expect(card(page, name)).toContainText("2 date");
   await expiriesOf(page, name, inDays(7), inDays(40));
   await waitSyncedAtHome(page);
+});
+
+test("a purchase left without a date stays, and the others are put away", async ({ page }) => {
+  const [done, waiting] = ["Panna da cucina", "Crescenza"];
+  await page.goto("/");
+  await buy(page, done);
+  await buy(page, waiting);
+  await openPutAway(page);
+  const sheet = await openRow(page, done);
+  await sheet.getByLabel(`Data di scadenza di ${done}`, { exact: true }).fill(onPack(10));
+  await sheet.getByRole("button", { name: /^Avanti · / }).click();
+  await expect(sheetOf(page, waiting)).toBeVisible();
+  await sheetOf(page, waiting).getByRole("button", { name: "Chiudi" }).click();
+  await expect(page.getByText("1 articolo resta qui finché non scrivi la data")).toBeVisible();
+  await confirm(page).click();
+  await expect(row(page, done)).toHaveCount(0);
+  await expect(row(page, waiting)).toContainText("Scrivi la data");
+  await waitSyncedAtHome(page);
+  // Still there when the screen is opened again.
+  await openPutAway(page);
+  await expect(row(page, waiting)).toBeVisible();
+  await expect(banner(page)).toBeHidden();
 });
 
 test("three packs with three dates: put away at once, and the one eaten is consumed", async ({ page }) => {
@@ -178,44 +222,51 @@ test("three packs with three dates: put away at once, and the one eaten is consu
   await page.goto("/");
   await buy(page, name);
   await openPutAway(page);
-  const one = card(page, name);
-  await one.getByRole("button", { name: "3 giorni", exact: true }).click();
-  await one.getByRole("button", { name: `Altra scadenza di ${name}` }).click();
-  // The new date is still to choose: the card waits.
-  await expect(page.getByRole("button", { name: "Scegli le scadenze" })).toBeDisabled();
-  await one.getByRole("group", { name: `Scadenza di ${name}, scadenza 2` }).getByRole("button", { name: "1 settimana", exact: true }).click();
-  await one.getByRole("button", { name: `Altra scadenza di ${name}` }).click();
-  const third = one.getByRole("group", { name: `Scadenza di ${name}, scadenza 3` });
-  await third.getByRole("button", { name: "Data…" }).click();
-  await third.getByLabel(/^Data di scadenza/).fill(inDays(20));
+  const sheet = await openRow(page, name);
+  const date = (n: number) => sheet.getByLabel(`Data di scadenza di ${name}${n === 1 ? "" : `, data ${n}`}`, { exact: true });
+  await date(1).fill(onPack(3));
+  await sheet.getByRole("button", { name: `Altra data di ${name}` }).click();
+  // The new date is still to write: the row waits.
+  await sheet.getByRole("button", { name: "Chiudi" }).click();
+  await expect(page.getByRole("button", { name: "Scrivi le date" })).toBeDisabled();
+  await openRow(page, name);
+  await date(2).fill(onPack(7));
+  await sheet.getByRole("button", { name: `Altra data di ${name}` }).click();
+  await date(3).fill(onPack(20));
+  await sheet.getByRole("button", { name: "Fatto" }).click();
   await confirm(page).click();
-  await expect(card(page, name)).toHaveCount(0);
+  await expect(row(page, name)).toHaveCount(0);
 
   await page.goto("/#/dispensa");
-  const rows = card(page, name);
-  await expect(rows).toHaveCount(3);
+  // One row for the item, in "Da consumare" for its nearest date.
+  await expect(card(page, name)).toHaveCount(1);
   await expect(page.getByRole("region", { name: /Da consumare/ }).getByRole("listitem").filter({ hasText: name })).toHaveCount(1);
+  await expect(card(page, name)).toContainText("3 date");
   // Not the nearest: the second.
-  await rows.nth(1).getByRole("checkbox").check();
+  await card(page, name).getByRole("checkbox").check();
+  await expect(card(page, name)).toContainText("1 ×");
+  await card(page, name).getByRole("button", { name: `Scegli quali di ${name}` }).click();
+  const which = page.getByRole("dialog", { name: `Quali di ${name}` });
+  await which.getByRole("button", { name: /^Un pezzo in meno di / }).nth(0).click();
+  await which.getByRole("button", { name: /^Un pezzo in più di / }).nth(1).click();
+  await which.getByRole("button", { name: /^Fatto/ }).click();
   await page.getByRole("button", { name: "Consuma 1", exact: true }).click();
   await expect(toast(page)).toContainText(`Consumato: ${name}`);
-  await expect(rows).toHaveCount(2);
+  await expect(card(page, name)).toContainText("2 date");
   await expiriesOf(page, name, inDays(3), inDays(20));
   await undo(page);
-  await expect(rows).toHaveCount(3);
+  await expect(card(page, name)).toContainText("3 date");
 
   // Counted from now on: a date is corrected and a pack added in the sheet.
-  await rows.first().getByRole("button", { name, exact: true }).click();
-  const sheet = page.getByRole("dialog", { name: `Articolo ${name}` });
-  await sheet.getByRole("tab", { name: "Dispensa" }).click();
-  await sheet.getByRole("button", { name: "Entrambe" }).click();
-  await sheet.getByLabel("Scadenza 2", { exact: true }).fill(inDays(8));
-  await sheet.getByRole("button", { name: "Un pezzo in più in casa 2" }).click();
-  await sheet.getByRole("button", { name: "Togli la scadenza 3" }).click();
-  await sheet.getByRole("button", { name: "Salva", exact: true }).click();
-  await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0)).toContainText("1 di 3");
-  await expect(rows.nth(1)).toContainText("2 di 3");
+  await card(page, name).getByRole("button", { name, exact: true }).click();
+  const edit = page.getByRole("dialog", { name: `Articolo ${name}` });
+  await edit.getByRole("tab", { name: "Dispensa" }).click();
+  await edit.getByRole("button", { name: "Entrambe" }).click();
+  await edit.getByLabel("Scadenza 2", { exact: true }).fill(inDays(8));
+  await edit.getByRole("button", { name: "Un pezzo in più in casa 2" }).click();
+  await edit.getByRole("button", { name: "Togli la scadenza 3" }).click();
+  await edit.getByRole("button", { name: "Salva", exact: true }).click();
+  await expect(card(page, name)).toContainText("3 in casa · 2 date");
   await expiriesOf(page, name, inDays(3), inDays(8));
   await waitSyncedAtHome(page);
 });
@@ -225,39 +276,50 @@ test("the first time, pieces and dates are chosen together", async ({ page }) =>
   await page.goto("/");
   await buy(page, name);
   await openPutAway(page);
-  const one = card(page, name);
-  await one.getByRole("button", { name: "Conta i pezzi" }).click();
-  await one.getByRole("button", { name: `Un pezzo in più di ${name}`, exact: true }).click();
-  await one.getByRole("button", { name: "1 settimana", exact: true }).click();
-  await one.getByRole("button", { name: `Altra scadenza di ${name}` }).click();
-  await one.getByRole("group", { name: `Scadenza di ${name}, scadenza 2` }).getByRole("button", { name: "2 settimane", exact: true }).click();
+  const sheet = await openRow(page, name);
+  await sheet.getByRole("button", { name: "Conta i pezzi" }).click();
+  await sheet.getByRole("button", { name: `Un pezzo in più di ${name}`, exact: true }).click();
+  await sheet.getByLabel(`Data di scadenza di ${name}`, { exact: true }).fill(onPack(7));
+  await sheet.getByRole("button", { name: `Altra data di ${name}` }).click();
+  await sheet.getByLabel(`Data di scadenza di ${name}, data 2`, { exact: true }).fill(onPack(14));
+  await sheet.getByRole("button", { name: "Fatto" }).click();
   await confirm(page).click();
   await expect(toast(page)).toContainText(`Messo via: ${name} · ne restano 3`);
   await page.goto("/#/dispensa");
-  await expect(card(page, name).nth(0)).toContainText("2 di 3");
-  await expect(card(page, name).nth(1)).toContainText("1 di 3");
+  await expect(card(page, name)).toContainText("3 in casa · 2 date");
   await expiriesOf(page, name, inDays(7), inDays(14));
   await waitSyncedAtHome(page);
 });
 
-test("pieces are counted and added", async ({ page }) => {
+test("pieces are counted and added, with − and + on the row once they are counted", async ({ page }) => {
   const name = "Lamette di ricambio";
   await page.goto("/");
   await buy(page, name);
   await openPutAway(page);
-  await card(page, name).getByRole("button", { name: "Conta i pezzi" }).click();
-  await card(page, name).getByLabel(`Quanti di ${name}`).fill("3");
+  const sheet = await openRow(page, name);
+  await sheet.getByRole("button", { name: "Conta i pezzi" }).click();
+  await sheet.getByLabel(`Quanti di ${name}`, { exact: true }).fill("3");
+  await sheet.getByRole("button", { name: "Fatto" }).click();
   await confirm(page).click();
   await expect(toast(page)).toContainText(`Messo via: ${name} · ne restano 3`);
-  await expect(card(page, name)).toHaveCount(0);
+  await expect(row(page, name)).toHaveCount(0);
 
   await home(page);
   await buy(page, name);
   await openPutAway(page);
-  await expect(card(page, name)).toContainText("Ne restano 3");
-  await card(page, name).getByRole("button", { name: `Un pezzo in più di ${name}` }).click();
+  await expect(row(page, name)).toContainText("Ne restano 3");
+  await row(page, name).getByRole("button", { name: `Un pezzo in più di ${name}` }).click();
   await confirm(page).click();
   await expect(toast(page)).toContainText("ne restano 5");
+
+  // On the pantry screen: one tap takes one away, one adds one.
+  await page.goto("/#/dispensa");
+  const counted = card(page, name);
+  await counted.getByRole("button", { name: `Un pezzo in meno di ${name}` }).click();
+  await expect(toast(page)).toContainText(`Consumato: ${name}`);
+  await expect(counted).toContainText("Ne restano 4");
+  await counted.getByRole("button", { name: `Un pezzo in più di ${name}` }).click();
+  await expect(counted).toContainText("Ne restano 5");
   await waitSyncedAtHome(page);
 });
 
@@ -268,20 +330,68 @@ test("a skipped purchase is asked again next time, a not followed item never", a
   await buy(page, skipped);
   await buy(page, stopped);
   await openPutAway(page);
-  await card(page, skipped).getByRole("button", { name: `Salta ${skipped}` }).click();
+  await (await openRow(page, skipped)).getByRole("button", { name: `Salta ${skipped}` }).click();
   await expect(toast(page)).toContainText(`Saltato: ${skipped}`);
-  await expect(card(page, skipped)).toHaveCount(0);
-  await card(page, stopped).getByRole("button", { name: `Non seguire ${stopped}` }).click();
+  await expect(row(page, skipped)).toHaveCount(0);
+  await (await openRow(page, stopped)).getByRole("button", { name: `Non seguire ${stopped}` }).click();
   await expect(toast(page)).toContainText(`Non seguito: ${stopped}`);
   await undo(page);
-  await card(page, stopped).getByRole("button", { name: `Non seguire ${stopped}` }).click();
-  await expect(card(page, stopped)).toHaveCount(0);
+  await (await openRow(page, stopped)).getByRole("button", { name: `Non seguire ${stopped}` }).click();
+  await expect(row(page, stopped)).toHaveCount(0);
 
   await home(page);
   await buy(page, skipped);
   await buy(page, stopped);
   await openPutAway(page);
-  await expect(card(page, skipped)).toBeVisible();
-  await expect(card(page, stopped)).toHaveCount(0);
+  await expect(row(page, skipped)).toBeVisible();
+  await expect(row(page, stopped)).toHaveCount(0);
+  await waitSyncedAtHome(page);
+});
+
+test("a date written in the cart at the shop is there at home, and writing it is optional", async ({ page }) => {
+  const [dated, undated] = ["Ricotta romana", "Pasta sfoglia"];
+  await page.goto("/");
+  const res = await page.request.post("/api/events", {
+    data: {
+      events: [["name", "Store Scadenze"], ["position", { lat: 44.5, lon: 8.5 }], ["radius", 150], ["favorite", false]].map(([field, value], i) => ({
+        id: crypto.randomUUID(),
+        entity: "place",
+        entityId: "e2e-put-away-expiry-place",
+        field,
+        value,
+        at: Date.now() + i,
+        clientId: "e2e-seed",
+      })),
+    },
+  });
+  expect(res.ok()).toBe(true);
+  await page.reload();
+  await add(page, dated);
+  await add(page, undated);
+  const chips = page.getByRole("group", { name: "Modalità e luoghi" });
+  await chips.getByRole("button", { name: "Store Scadenze" }).click();
+  await needed(page).getByRole("checkbox", { name: `Spunta ${dated}` }).click();
+  await needed(page).getByRole("checkbox", { name: `Spunta ${undated}` }).click();
+  // One tap checks; the date is a button on the row in the cart, and nothing asks for it.
+  const cart = page.getByRole("group", { name: /Nel carrello/ }).or(page.locator("details.cart-box"));
+  await expect(cart.getByRole("button", { name: `Scadenza di ${undated}` })).toBeVisible();
+  await cart.getByRole("button", { name: `Scadenza di ${dated}` }).click();
+  const sheet = page.getByRole("dialog", { name: `Scadenza di ${dated}` });
+  await sheet.getByLabel(`Data di scadenza di ${dated}`).fill("ieri");
+  await expect(sheet.getByRole("button", { name: "Salva" })).toBeDisabled();
+  await sheet.getByLabel(`Data di scadenza di ${dated}`).fill(onPack(9));
+  await sheet.getByRole("button", { name: "Salva" }).click();
+  await expect(cart.getByRole("button", { name: new RegExp(`^Scadenza di ${dated}: `) })).toBeVisible();
+  await chips.getByRole("button", { name: "Casa" }).click();
+
+  await openPutAway(page);
+  // The one written at the shop is read and ready; the other asks for its date.
+  await expect(row(page, dated)).not.toContainText("Scrivi la data");
+  await expect(row(page, undated)).toContainText("Scrivi la data");
+  await confirm(page).click();
+  await expect(row(page, dated)).toHaveCount(0);
+  await expect(row(page, undated)).toBeVisible();
+  await page.goto("/#/dispensa");
+  await expiriesOf(page, dated, inDays(9));
   await waitSyncedAtHome(page);
 });

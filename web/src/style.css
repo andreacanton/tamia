@@ -999,6 +999,59 @@ button.push-switch[aria-checked="true"] .push-switch-knob {
   /* Under the name: past the checkbox and the gap. */
   padding-left: 39px;
 }
+/* A counted item has no checkbox: its pieces stay on the row, after the name. */
+.pantry-card--count .pantry-actions {
+  flex-basis: auto;
+  margin-left: auto;
+  padding-left: 0;
+}
+/* Which dates a selected item is eaten from, under its name. */
+.pantry-choice {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-left: 39px;
+  font-size: 13px;
+}
+button.pantry-choose {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  min-height: 44px;
+  padding: 0 10px;
+  background: transparent;
+  color: var(--accent-text);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.pantry-choose-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 20px 24px;
+}
+.pantry-choose-help {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.pantry-choose-lot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--pantry-border);
+  border-radius: 14px;
+}
+.pantry-choose-when {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
 .pantry-stepper {
   position: relative;
   z-index: 1;
@@ -3055,6 +3108,37 @@ button.cart-row {
   text-align: left;
   cursor: pointer;
 }
+.cart-item {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+.cart-item button.cart-row {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+/* Optional, after the tick: the check stays one tap. */
+button.cart-expiry {
+  flex: none;
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  border: 1.5px dashed var(--accent-border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--accent-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+button.cart-expiry.has-date {
+  border-style: solid;
+  background: var(--accent-soft);
+  font-variant-numeric: tabular-nums;
+}
 .cart-tick {
   flex: none;
   width: 24px;
@@ -3107,17 +3191,6 @@ button.cart-row {
   font-weight: 500;
   white-space: nowrap;
 }
-.item-card.putaway-card {
-  flex-direction: column;
-  flex-wrap: nowrap;
-  align-items: stretch;
-  padding: 10px 12px;
-}
-/* The name opens the sheet from the head of the card only: the rest holds the buttons. */
-.putaway-card .item-body {
-  position: relative;
-  justify-content: center;
-}
 .putaway-label {
   font-size: 13px;
   color: var(--muted);
@@ -3137,91 +3210,112 @@ input.putaway-pieces-input {
   width: 6ch;
   background: var(--card);
 }
-button.putaway-add {
-  flex: 1;
-  min-height: 44px;
-  border-radius: 10px;
-  background: var(--pantry);
-  color: var(--on-pantry);
-  font-weight: 700;
-  white-space: nowrap;
-}
-.putaway-durations {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.putaway-durations .putaway-label {
-  flex-basis: 100%;
-  margin-bottom: -4px;
-}
-button.putaway-duration {
-  flex: 1 0 auto;
-  min-height: 44px;
-  padding: 0 12px;
-  border-radius: 10px;
-  background: var(--card);
-  color: var(--text);
-  border: 1px solid var(--pantry-border);
-  font-weight: 500;
-  white-space: nowrap;
-}
-button.putaway-duration.is-proposed {
-  flex-basis: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 6px 12px;
-  line-height: 1.3;
-}
-button.putaway-duration.is-selected {
-  background: var(--pantry);
-  color: var(--on-pantry);
-  border-color: var(--pantry);
-  font-weight: 700;
-}
 button.consume-confirm:disabled {
   opacity: 0.5;
 }
-/* Room for the bar below the last card. */
-.putaway-card:last-child {
-  margin-bottom: 72px;
-}
-.putaway-proposal {
-  font-size: 13px;
-  font-weight: 500;
-  white-space: normal;
-}
-.putaway-date {
-  display: flex;
-  flex-basis: 100%;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.putaway-date input {
-  flex: 1;
-  min-width: 10rem;
-  height: 44px;
-  padding: 0 10px;
-  border: 1px solid var(--pantry-border);
-  border-radius: 10px;
-  background: var(--card);
-  color: var(--text);
-  font: inherit;
-}
-.putaway-date button.putaway-add {
-  flex: 0 1 auto;
+/* Room for the bar below the last row. */
+.putaway-row:last-child {
+  margin-bottom: 96px;
 }
 .putaway-lot {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-top: 10px;
-  border-top: 1px dashed var(--pantry-border);
+  padding: 12px 0;
+  border-bottom: 1px dashed var(--pantry-border);
 }
 .putaway-lot > .putaway-quiet {
   align-self: flex-end;
+}
+/* A purchase is a row: the tap opens its sheet. One still to do has the dashed edge of a memo. */
+.item-card.putaway-row {
+  padding: 0;
+  gap: 0;
+  align-items: stretch;
+}
+.putaway-row.is-todo {
+  border-style: dashed;
+  border-color: var(--memo-border);
+}
+button.putaway-open {
+  flex: 1;
+  min-width: 0;
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.putaway-row .putaway-stepper {
+  flex: none;
+  padding-right: 10px;
+}
+.putaway-todo {
+  flex: none;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1.5px dashed var(--pantry-border);
+  font-size: 13px;
+  font-weight: 700;
+}
+.putaway-dates {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.putaway-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+input.putaway-date-input {
+  min-height: 56px;
+  padding: 0 14px;
+  border: 2px solid var(--accent);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.putaway-hint {
+  font-size: 13px;
+  color: var(--muted);
+}
+.putaway-hint.is-wrong {
+  color: var(--danger);
+}
+.putaway-sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 20px 24px;
+}
+.putaway-total {
+  margin: 4px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.putaway-next {
+  width: 100%;
+  margin-top: 12px;
+  background: var(--accent);
+}
+.putaway-bar {
+  flex-direction: column;
+  align-items: stretch;
+}
+.putaway-bar-note {
+  margin: 0;
+  font-size: 12.5px;
+  text-align: center;
+  color: var(--muted);
 }
 .putaway-error {
   margin: 0;

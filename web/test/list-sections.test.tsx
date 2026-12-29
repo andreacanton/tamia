@@ -34,6 +34,7 @@ function makeItem(overrides: Partial<Item> = {}): Item {
     stockMin: null,
     shelfDays: null,
     putAwayAt: null,
+    boughtExpiry: null,
     lots: [],
     ...overrides,
   };

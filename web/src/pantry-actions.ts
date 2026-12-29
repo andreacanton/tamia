@@ -1,4 +1,4 @@
-import { offersRebuy, type DomainEvent } from "@tamia/domain";
+import { lotsOf, MAX_STOCK, offersRebuy, piecesLeft, type DomainEvent, type Lot } from "@tamia/domain";
 import { consumeItems, type PantrySelection } from "./pantry-selection.ts";
 import type { Store } from "./store/index.ts";
 import type { OfferUndo } from "./use-undo-toast.ts";
@@ -28,8 +28,11 @@ export function pantryActions(store: Store, run: Run, offer: OfferUndo) {
 
   /** Consumes the selection in one batch; `done` runs once it is written. */
   function consume(selection: PantrySelection, done: () => void) {
+    consumeLots(consumeItems(selection), done);
+  }
+
+  function consumeLots(items: readonly ({ itemId: string } & Lot)[], done: () => void = () => {}) {
     run(() => {
-      const items = consumeItems(selection);
       const ids = [...new Set(items.map((i) => i.itemId))];
       const names = ids.map((id) => item(id)?.name ?? "");
       const events = store.dispatch({ type: "consume", items });
@@ -40,5 +43,28 @@ export function pantryActions(store: Store, run: Run, offer: OfferUndo) {
     });
   }
 
-  return { consume, rebuy };
+  /**
+   * One piece more or less of a counted item with no dates, from its row: taking one away is a consume (with its "Ricompra"), no
+   * selection needed, since there is no date to choose.
+   */
+  function step(itemId: string, delta: 1 | -1) {
+    const found = item(itemId);
+    if (!found) return;
+    if (delta < 0) {
+      consumeLots([{ itemId, expiresOn: null, pieces: 1 }]);
+      return;
+    }
+    run(() => {
+      const lots = lotsOf(found);
+      const next = lots.some((l) => l.expiresOn === null)
+        ? lots.map((l) => (l.expiresOn === null ? { ...l, pieces: Math.min(MAX_STOCK, l.pieces + 1) } : l))
+        : [...lots, { expiresOn: null, pieces: 1 }];
+      const events = store.dispatch({ type: "editItem", itemId, fields: { lots: next } });
+      const left = piecesLeft(item(itemId)!)!;
+      offer(`${found.name}: ne restano ${left}`, events);
+      return events;
+    });
+  }
+
+  return { consume, rebuy, step };
 }

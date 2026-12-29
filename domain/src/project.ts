@@ -103,6 +103,7 @@ export class DomainState {
             stockMin: (f.stockMin as number | null) ?? null,
             shelfDays: (f.shelfDays as number | null) ?? null,
             putAwayAt: (f.putAwayAt as number | null) ?? null,
+            boughtExpiry: (f.boughtExpiry as string | null) ?? null,
             lots: lots.get(id) ?? NO_LOTS,
           }
         : undefined,

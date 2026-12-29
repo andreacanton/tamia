@@ -88,6 +88,7 @@ const PANTRY_DEFAULTS = {
   stockMin: null,
   shelfDays: null,
   putAwayAt: null,
+  boughtExpiry: null,
   lots: [],
 };
 
@@ -216,6 +217,26 @@ describe("checking", () => {
     h.check("Filtri");
     expect([h.item("Pane").boughtAt, h.item("Filtri").boughtAt]).toEqual([null, null]);
     expect(names(putAwayView(h.state, h.now))).toEqual(["Latte", "Yogurt"]);
+  });
+
+  test("a date written at the shop waits on the item until it is put away, and a new purchase does not inherit it", () => {
+    const h = household("Latte");
+    h.checkAt("Latte");
+    h.step({ type: "setBoughtExpiry", itemId: h.id("Latte"), expiresOn: "2026-03-12" });
+    expect(h.item("Latte").boughtExpiry).toBe("2026-03-12");
+    h.refused({ type: "setBoughtExpiry", itemId: h.id("Latte"), expiresOn: "2026-13-40" }, "La data di scadenza non è valida.");
+    h.step({ type: "setBoughtExpiry", itemId: h.id("Latte"), expiresOn: null });
+    expect(h.item("Latte").boughtExpiry).toBeNull();
+    h.step({ type: "setBoughtExpiry", itemId: h.id("Latte"), expiresOn: "2026-03-12" });
+    h.putAway("Latte", { expiresOn: "2026-03-12" });
+    expect(h.item("Latte").boughtExpiry).toBeNull();
+    h.edit("Latte", { state: "needed" });
+    h.checkAt("Latte");
+    h.step({ type: "setBoughtExpiry", itemId: h.id("Latte"), expiresOn: "2026-03-20" });
+    h.edit("Latte", { state: "needed" });
+    h.checkAt("Latte");
+    expect(h.item("Latte").boughtExpiry).toBeNull();
+    expect(() => h.edit("Latte", { boughtExpiry: "2026-03-12" })).toThrow();
   });
 
   test("put back and undo restore a first purchase to none and a later one to the earlier", () => {

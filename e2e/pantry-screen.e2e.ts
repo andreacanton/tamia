@@ -124,8 +124,10 @@ test("Ricompra from the row and from the toast puts it in Da comprare and can be
   const rebuy = capsules.getByRole("button", { name: "Ricompra Capsule di orzo" });
   await expect(rebuy).toHaveCount(0);
 
-  await select(page, "Capsule di orzo").check();
-  await consume(page, 1).click();
+  // A counted item with no dates has − and + on its row: taking one away is a consume, with no selection.
+  const less = capsules.getByRole("button", { name: "Un pezzo in meno di Capsule di orzo" });
+  await expect(select(page, "Capsule di orzo")).toHaveCount(0);
+  await less.click();
   await expect(toast(page)).toContainText("Consumato: Capsule di orzo");
   await toast(page).getByRole("button", { name: "Ricompra", exact: true }).click();
   await expect(toast(page)).toContainText("Da comprare: Capsule di orzo");
@@ -149,18 +151,17 @@ test("Ricompra from the row and from the toast puts it in Da comprare and can be
   await inList(page, "Capsule di orzo", false);
 
   // The toast of a consume, undone at its second step.
-  await select(page, "Capsule di orzo").check();
-  await consume(page, 1).click();
+  await less.click();
   await toast(page).getByRole("button", { name: "Ricompra", exact: true }).click();
   await undo(page);
   await expect(rebuy).toBeVisible();
   await expect(capsules).toContainText("Finito");
-  await expect(select(page, "Capsule di orzo")).toBeDisabled();
+  await expect(less).toBeDisabled();
   await synced(page);
 });
 
 test("what another phone consumes leaves the selection", async ({ page, browser }) => {
-  await stored(page, "Succo di pera", { stock: 3 });
+  await stored(page, "Succo di pera", { stock: 3, expiresOn: "2030-01-01" });
   await stored(page, "Ricotta fresca", { expiresOn: "2020-01-01" });
   await openPantry(page);
   await select(page, "Succo di pera").check();

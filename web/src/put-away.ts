@@ -1,31 +1,45 @@
 /** "Metti via la spesa": what each card asks, and what its buttons write. */
-import { addInterval, DomainError, nextExpiry, piecesLeft, tracksCount, tracksExpiry, type DomainEvent, type Item, type PutAwayRow, type Track } from "@tamia/domain";
+import { DomainError, isCalendarDay, nextExpiry, piecesLeft, tracksCount, tracksExpiry, type DomainEvent, type Item, type PutAwayRow, type Track } from "@tamia/domain";
 import { dueTag, localDay, stockLabel } from "./format.ts";
 import type { Store } from "./store/index.ts";
 import type { OfferUndo } from "./use-undo-toast.ts";
 
-/** One week, two weeks and a fixed 30 days for "1 mese", so that the same choice is proposed next time. */
-const DURATIONS = [3, 7, 14, 30] as const;
-const DURATION_LABELS = new Map<number, string>([
-  [3, "3 giorni"],
-  [7, "1 settimana"],
-  [14, "2 settimane"],
-  [30, "1 mese"],
-]);
-
-export interface DurationChoice {
-  days: number;
-  label: string;
-  /** The one of last time. */
-  proposed: boolean;
+/**
+ * A date as typed on the pack: "3", "3/1", "3/1/27" or "3/1/2027", with "/", "." "-" or a space between the parts. What is missing
+ * is the nearest day to come: no month is this month or the next, no year is this year or the next. Null for anything else.
+ */
+export function parseTypedDay(text: string, today: string): string | null {
+  const parts = text.trim().split(/[\/.\- ]+/);
+  if (parts.length < 1 || parts.length > 3 || parts.some((p) => !/^\d{1,4}$/.test(p))) return null;
+  const [dd, mm, yy] = parts as [string, string | undefined, string | undefined];
+  const [ty, tm] = today.split("-").map(Number) as [number, number];
+  const day = Number(dd);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const make = (y: number, m: number): string | null => {
+    const iso = `${y}-${pad(m)}-${pad(day)}`;
+    return m >= 1 && m <= 12 && day >= 1 && isCalendarDay(iso) && new Date(`${iso}T00:00:00Z`).getUTCDate() === day ? iso : null;
+  };
+  if (yy !== undefined) {
+    if (yy.length === 3) return null;
+    return make(yy.length === 2 ? 2000 + Number(yy) : Number(yy), Number(mm));
+  }
+  const nearest = (candidates: (string | null)[]) => candidates.find((c) => c !== null && c >= today) ?? null;
+  if (mm !== undefined) return nearest([make(ty, Number(mm)), make(ty + 1, Number(mm))]);
+  return nearest([0, 1, 2].map((k) => make(tm + k > 12 ? ty + 1 : ty, ((tm - 1 + k) % 12) + 1)));
 }
 
-export const durationLabel = (days: number): string => DURATION_LABELS.get(days) ?? (days === 1 ? "1 giorno" : `${days} giorni`);
+/** The date as it is typed back into the field: "3/1/2027". */
+export const typedDay = (isoDay: string): string => {
+  const [y, m, d] = isoDay.split("-").map(Number) as [number, number, number];
+  return `${d}/${m}/${y}`;
+};
 
-/** The duration buttons of a card: the proposed one first, then the other usual ones. */
-export function durationChoices(suggestedDays: number | null): DurationChoice[] {
-  const days = suggestedDays === null ? [...DURATIONS] : [suggestedDays, ...DURATIONS.filter((d) => d !== suggestedDays)];
-  return days.map((d) => ({ days: d, label: durationLabel(d), proposed: d === suggestedDays }));
+/** "Dom 3 gen 2027": the day of the week under the field, to check what was read. */
+export function dayInWords(isoDay: string): string {
+  const [y, m, d] = isoDay.split("-").map(Number) as [number, number, number];
+  const weekday = ["Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"][new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  const month = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"][m - 1];
+  return `${weekday} ${d} ${month} ${y}`;
 }
 
 /**
@@ -44,31 +58,30 @@ export function cardForm(track: Track | null, counting: boolean) {
   };
 }
 
-/** One date of a card, with its pieces. */
+/** One date of a card, with its pieces; the date is as typed. */
 export interface LotDraft {
-  dateOpen: boolean;
-  date: string;
+  text: string;
   pieces: string;
-  /** The duration chosen. */
-  days: number | null;
 }
 
 /** What is chosen and typed on a card, not written anywhere until "Metti via". */
 export interface CardDraft {
   counting: boolean;
-  /** One to begin with; "Altra scadenza" adds one. */
+  /** One to begin with; "Altra data" adds one. */
   lots: readonly LotDraft[];
   error: string | null;
 }
 
-export const newLot = (days: number | null = null): LotDraft => ({ dateOpen: false, date: "", pieces: "1", days });
+export const newLot = (text = ""): LotDraft => ({ text, pieces: "1" });
 
-/** The first date starts from the duration of last time. */
-export const initialDraft = (row: Pick<PutAwayRow, "suggestedDays">): CardDraft => ({ counting: false, lots: [newLot(row.suggestedDays)], error: null });
+/** The first date is the one written at the shop, if any; nothing else is proposed: the date is on the pack. */
+export const initialDraft = (row: Pick<PutAwayRow, "item">): CardDraft => ({
+  counting: false,
+  lots: [newLot(row.item.boughtExpiry === null ? "" : typedDay(row.item.boughtExpiry))],
+  error: null,
+});
 
-/** `days` counts from the day of the tap; `expiresOn` is a date typed by hand. */
 export interface EntryLot {
-  days?: number;
   expiresOn?: string;
   pieces?: number;
 }
@@ -79,19 +92,20 @@ export interface PutAwayEntry {
 }
 
 /**
- * What a card writes at "Metti via", or null while it is not ready: a card that asks dates needs each one chosen, but for the first
- * where it is optional; one that only counts is ready with its pieces, which the domain refuses if they are not a number.
+ * What a card writes at "Metti via", or null while it is not ready: a card that asks dates needs each one written and read, but for the
+ * first where it is optional; one that only counts is ready with its pieces, which the domain refuses if they are not a number.
  */
-export function entryOf(row: PutAwayRow, draft: CardDraft): PutAwayEntry | null {
+export function entryOf(row: PutAwayRow, draft: CardDraft, today: string = localDay()): PutAwayEntry | null {
   const form = cardForm(row.item.track, draft.counting);
   const lots: EntryLot[] = [];
-  for (const [i, { pieces: typed, dateOpen, date, days }] of draft.lots.entries()) {
+  for (const [i, { pieces: typed, text }] of draft.lots.entries()) {
     const pieces = form.pieces ? typedPieces(typed) : undefined;
     if (!form.dates) lots.push({ pieces });
-    // "Data…" open is the choice shown: with no date yet, the duration of last time must not be written in its place.
-    else if (dateOpen && date !== "") lots.push({ expiresOn: date, pieces });
-    else if (!dateOpen && days !== null) lots.push({ days, pieces });
-    else if (!dateOpen && form.optionalDate && i === 0) lots.push({ pieces });
+    else if (text.trim() !== "") {
+      const day = parseTypedDay(text, today);
+      if (day === null) return null;
+      lots.push({ expiresOn: day, pieces });
+    } else if (form.optionalDate && i === 0) lots.push({ pieces });
     else return null;
   }
   return { itemId: row.item.id, lots };
@@ -131,8 +145,7 @@ export function putAwayActions(store: Store, offer: OfferUndo) {
       const events: DomainEvent[] = [];
       for (const { itemId, lots } of entries) {
         try {
-          const dated = lots.map(({ days, expiresOn, pieces }) => ({ expiresOn: days === undefined ? expiresOn : addInterval(today, days, "day"), pieces }));
-          events.push(...store.dispatch({ type: "putAway", itemId, lots: dated }));
+          events.push(...store.dispatch({ type: "putAway", itemId, lots }));
           done.push(itemId);
         } catch (err) {
           refused.set(itemId, err instanceof DomainError ? err.message : "Operazione non riuscita.");

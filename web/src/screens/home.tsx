@@ -9,12 +9,12 @@ import {
   UpcomingMemos,
 } from "../components/list-sections.tsx";
 import { useListMotion } from "../components/list-motion.ts";
-import { ConsumeBar, HomePantrySection, homePantryRows } from "../components/pantry-list.tsx";
+import { allPantryRows, ChooseLotsSheet, ConsumeBar, HomePantrySection, homePantryRows } from "../components/pantry-list.tsx";
 import { PutAwayBanner } from "../components/put-away-list.tsx";
 import { QuickAdd } from "../components/quick-add.tsx";
 import { useRowSwipe } from "../components/row-swipe.ts";
 import { pantryActions } from "../pantry-actions.ts";
-import { selectedPieces, usePantrySelection } from "../pantry-selection.ts";
+import { lotsOfItem, selectedPieces, usePantrySelection } from "../pantry-selection.ts";
 import { useStore, type Store } from "../store/index.ts";
 import { useHomeDrag, useListActions } from "../use-list-actions.ts";
 import { useToday } from "../use-today.ts";
@@ -25,7 +25,9 @@ export function Home({ store }: { store: Store }) {
   const today = useToday();
   const view = useMemo(() => homeView(domain, today), [domain, today]);
   const pantry = useMemo(() => pantryView(domain, today), [domain, today]);
-  const { selection, toggle, setPieces, clear } = usePantrySelection(homePantryRows(pantry));
+  // Over every row, not the ones shown: what an item has later is eaten after what expires first.
+  const { selection, setItemPieces, setLot, clear } = usePantrySelection(allPantryRows(pantry));
+  const [choosingId, setChoosingId] = useState<string | null>(null);
   const pieces = selectedPieces(selection);
 
   // Not memoised: it depends on the time of day, and is cheap.
@@ -43,7 +45,7 @@ export function Home({ store }: { store: Store }) {
   const watchlistDrag = useHomeDrag(store, view.watchlist, run);
   const reminderDrag = useHomeDrag(store, view.reminders, run);
   const swipe = useRowSwipe(onSwipe);
-  const { consume, rebuy } = pantryActions(store, run, offer);
+  const { consume, rebuy, step } = pantryActions(store, run, offer);
 
   const sheetItem = sheetItemId ? domain.items.get(sheetItemId) : undefined;
 
@@ -85,8 +87,9 @@ export function Home({ store }: { store: Store }) {
             view={pantry}
             today={today}
             selection={selection}
-            onToggle={toggle}
-            onPieces={setPieces}
+            onSelect={setItemPieces}
+            onChoose={setChoosingId}
+            onStock={step}
             onOpen={setSheetItemId}
             onRebuy={(id) => rebuy([id])}
           />
@@ -110,6 +113,17 @@ export function Home({ store }: { store: Store }) {
       )}
 
       <ConsumeBar pieces={pieces} onConsume={() => consume(selection, clear)} onClear={clear} />
+
+      {choosingId ? (
+        <ChooseLotsSheet
+          name={domain.items.get(choosingId)?.name ?? ""}
+          lots={lotsOfItem(allPantryRows(pantry), choosingId)}
+          today={today}
+          selection={selection}
+          onSet={setLot}
+          onClose={() => setChoosingId(null)}
+        />
+      ) : null}
 
       {sheetItem ? (
         <ItemSheet

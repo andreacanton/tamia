@@ -10,6 +10,7 @@ import {
   WatchlistSection,
 } from "../components/list-sections.tsx";
 import { useListMotion } from "../components/list-motion.ts";
+import { ExpirySheet } from "../components/expiry-sheet.tsx";
 import { QuickAdd } from "../components/quick-add.tsx";
 import { QuickPriceSheet } from "../components/quick-price-sheet.tsx";
 import { useRowDrag } from "../components/row-drag.ts";
@@ -38,7 +39,7 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
 
   const [error, setError] = useState<string | null>(null);
   const { toast, offer, undo } = useUndoToast(store);
-  const [sheet, setSheet] = useState<{ kind: "detail" | "price"; itemId: string } | null>(null);
+  const [sheet, setSheet] = useState<{ kind: "detail" | "price" | "expiry"; itemId: string } | null>(null);
   function run(action: () => DomainEvent[], undoLabel?: string) {
     try {
       const events = action();
@@ -100,7 +101,7 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
       dragRowProps={drag.rowProps}
       dragHandleProps={drag.handleProps}
     >
-      <CartSection rows={cart} onPutBack={putBack} />
+      <CartSection rows={cart} today={today} onPutBack={putBack} onExpiry={(row) => setSheet({ kind: "expiry", itemId: row.item.id })} />
     </NeededSection>
   );
   const watchlistEl = (
@@ -150,6 +151,10 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
             if (replacedPrevious) offer(`${i.name}: prezzo salvato`, events);
           }}
         />
+      ) : null}
+
+      {sheetItem && sheet?.kind === "expiry" ? (
+        <ExpirySheet key={sheetItem.id} store={store} item={sheetItem} today={today} onClose={() => setSheet(null)} />
       ) : null}
 
       {sheetItem && sheet?.kind === "detail" ? (

@@ -102,6 +102,8 @@ export type Intent =
    * both, which also says what to follow.
    */
   | { type: "putAway"; itemId: string; lots: readonly { expiresOn?: string; pieces?: number }[] }
+  /** The expiry date of what was just bought, written at the shop for "Metti via" to take; null takes it back. */
+  | { type: "setBoughtExpiry"; itemId: string; expiresOn: string | null }
   /** Leaves a purchase out of what is to put away, this time only. */
   | { type: "skipPutAway"; itemId: string }
   /** Nothing to follow of this item, now and after the next purchases. */
@@ -201,6 +203,8 @@ function checkEvents(state: DomainState, ctx: PlanContext, itemId: string): Emit
   else if (item.state !== "catalog") {
     if (item.state === "needed") setItemState(out, item, "catalog");
     out.set("item", itemId, "boughtAt", ctx.now);
+    // A new purchase: the date of the last one is not its date.
+    out.setIfChanged("item", itemId, "boughtExpiry", null, item.boughtExpiry);
   }
   return out;
 }
@@ -380,7 +384,10 @@ function consume(state: DomainState, ctx: PlanContext, items: Extract<Intent, { 
 }
 
 /** The last purchase is dealt with, also when the phone that bought it has its clock ahead of this one. */
-const setPutAway = (out: Emitter, item: Item): void => out.set("item", item.id, "putAwayAt", Math.max(out.ctx.now, item.boughtAt ?? 0));
+const setPutAway = (out: Emitter, item: Item): void => {
+  out.set("item", item.id, "putAwayAt", Math.max(out.ctx.now, item.boughtAt ?? 0));
+  out.setIfChanged("item", item.id, "boughtExpiry", null, item.boughtExpiry);
+};
 
 function putAway(state: DomainState, ctx: PlanContext, { itemId, lots }: Extract<Intent, { type: "putAway" }>): DomainEvent[] {
   const item = itemOf(state, itemId);
@@ -501,7 +508,7 @@ function editItem(state: DomainState, ctx: PlanContext, itemId: string, fields: 
       pantryEdit[field] = pantryValue(field as keyof Pantry, raw);
       continue;
     }
-    if (field === "shelfDays" || field === "putAwayAt") throw new DomainError("Questo dato si scrive solo mettendo via la spesa.");
+    if (field === "shelfDays" || field === "putAwayAt" || field === "boughtExpiry") throw new DomainError("Questo dato si scrive solo mettendo via la spesa.");
     if (field === "doneOn") throw new DomainError("L'ultima volta si scrive solo spuntando il memo.");
     if (field === "reminderSince") throw new DomainError("La data di creazione del memo non si può modificare.");
     if (field === "checkPlace") throw new DomainError("Il luogo della spunta si scrive solo spuntando in un luogo.");
@@ -690,7 +697,7 @@ function undo(state: DomainState, ctx: PlanContext, events: DomainEvent[]): Doma
     else if (e.entity === "item" && e.field === "noticeDays" && e.value !== 0) out.set("item", e.entityId, e.field, 0);
     else if (
       e.entity === "item" &&
-      (e.field === "track" || e.field === "stockMin" || e.field === "shelfDays" || e.field === "putAwayAt") &&
+      (e.field === "track" || e.field === "stockMin" || e.field === "shelfDays" || e.field === "putAwayAt" || e.field === "boughtExpiry") &&
       e.value !== null
     )
       out.set("item", e.entityId, e.field, null);
@@ -898,6 +905,13 @@ export function plan(state: DomainState, intent: Intent, ctx: PlanContext): Doma
       return consume(state, ctx, intent.items);
     case "putAway":
       return putAway(state, ctx, intent);
+    case "setBoughtExpiry": {
+      const item = itemOf(state, intent.itemId);
+      if (intent.expiresOn !== null) checkExpiry(intent.expiresOn);
+      const out = new Emitter(state, ctx);
+      out.setIfChanged("item", item.id, "boughtExpiry", intent.expiresOn, item.boughtExpiry);
+      return out.events;
+    }
     case "skipPutAway": {
       const out = new Emitter(state, ctx);
       setPutAway(out, itemOf(state, intent.itemId));

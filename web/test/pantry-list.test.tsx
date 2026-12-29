@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
 import { describe, expect, test } from "bun:test";
 import { lotKey, lotsOf, nextExpiry, pantryView, piecesLeft, type Item, type ItemEdit, type PantryRow } from "@tamia/domain";
-import { ConsumeBar, HomePantrySection, PantryList } from "../src/components/pantry-list.tsx";
+import { ChooseLotsSheet, ConsumeBar, HomePantrySection, PantryList, whenLabel, type PantryRowControls } from "../src/components/pantry-list.tsx";
 import { Toast } from "../src/components/toast.tsx";
 import { stockLabel } from "../src/format.ts";
 import { pantryActions } from "../src/pantry-actions.ts";
@@ -9,6 +9,8 @@ import {
   consumeItems,
   pruneSelection,
   selectedPieces,
+  selectFirst,
+  setLotPieces,
   setSelectedPieces,
   toggleSelected,
   type PantrySelection,
@@ -19,6 +21,7 @@ import { collectNodes, textContent } from "./vnode.ts";
 
 const today = "2026-12-28";
 const noop = () => {};
+const controls: PantryRowControls = { today: "2026-12-28", selection: new Map(), onSelect: noop, onChoose: noop, onStock: noop, onOpen: noop, onRebuy: noop };
 
 const noopTransport: Transport = {
   push: async () => {},
@@ -80,13 +83,59 @@ describe("pantry selection", () => {
   });
 });
 
+describe("what is eaten first", () => {
+  const row = (day: string | null, stock: number | null): PantryRow => ({ key: lotKey("a", day), item: { id: "a" } as Item, expiresOn: day, stock, offersRebuy: false });
+  const lots = [row("2026-12-30", 2), row("2027-01-05", 1), row(null, 3)];
+
+  test("the pieces come from the earliest date on, then the next, then the ones with no date", () => {
+    expect([...selectFirst(selection(), lots, 1)]).toEqual([[lotKey("a", "2026-12-30"), 1]]);
+    expect([...selectFirst(selection(), lots, 3)]).toEqual([[lotKey("a", "2026-12-30"), 2], [lotKey("a", "2027-01-05"), 1]]);
+    expect(selectedPieces(selectFirst(selection(), lots, 99))).toBe(6);
+    expect(selectFirst(selection(), lots, 0).size).toBe(0);
+  });
+
+  test("choosing again replaces what was chosen of the item and keeps the others", () => {
+    const other = lotKey("b", null);
+    const held = selection([other, 2], [lotKey("a", null), 3]);
+    expect([...selectFirst(held, lots, 1)]).toEqual([[other, 2], [lotKey("a", "2026-12-30"), 1]]);
+  });
+
+  test("a date set by hand, between 0 and what it holds", () => {
+    const one = lots[1]!;
+    expect(setLotPieces(selection(), one, 5).get(one.key)).toBe(1);
+    expect(setLotPieces(selection([one.key, 1]), one, 0).size).toBe(0);
+    expect(setLotPieces(selection(), lots[0]!, 2).get(lots[0]!.key)).toBe(2);
+  });
+
+  test("words for a date", () => {
+    expect([whenLabel(today, today), whenLabel("2026-12-29", today), whenLabel("2026-12-30", today), whenLabel("2027-02-01", today), whenLabel("2026-12-20", today), whenLabel(null, today)]).toEqual([
+      "oggi",
+      "domani",
+      "mer 30",
+      "1 feb 2027",
+      "20 dic",
+      "senza data",
+    ]);
+  });
+
+  test("the sheet shows each date with what is chosen of it", () => {
+    const sets: [string, number][] = [];
+    const tree = ChooseLotsSheet({ name: "Yogurt", lots, today, selection: selection([lots[0]!.key, 2]), onSet: (r: PantryRow, n: number) => void sets.push([r.key, n]), onClose: noop });
+    expect(textContent(tree)).toContain("Yogurt · quali?");
+    expect(textContent(tree)).toContain("Fatto · 2 pezzi");
+    const plus = collectNodes(tree).find((n) => n.props["aria-label"] === "Un pezzo in più di Yogurt, 5 gen 2027");
+    (plus!.props.onClick as () => void)();
+    expect(sets).toEqual([[lots[1]!.key, 1]]);
+  });
+});
+
 test("what is left of a counted item", () => {
   expect([0, 1, 3].map(stockLabel)).toEqual(["Finito", "Ne resta 1", "Ne restano 3"]);
 });
 
 describe("pantry rows", () => {
-  const render = (s: ReturnType<typeof setup>, held: PantrySelection = selection()) =>
-    PantryList({ view: s.view(), today, selection: held, onToggle: noop, onPieces: noop, onOpen: noop, onRebuy: noop });
+  const render = (s: ReturnType<typeof setup>, held: PantrySelection = selection(), calls: Partial<PantryRowControls> = {}) =>
+    PantryList({ view: s.view(), ...controls, selection: held, ...calls });
   const rowOf = (tree: unknown, id: string) => collectNodes(tree).find((n) => n.props["data-item-id"] === id)!;
   const labels = (node: unknown) => collectNodes(node).flatMap((n) => (n.props["aria-label"] ? [String(n.props["aria-label"])] : []));
   const box = (node: unknown) => collectNodes(node).find((n) => n.props.type === "checkbox")!.props;
@@ -108,7 +157,9 @@ describe("pantry rows", () => {
     expect(textContent(rowOf(tree, milk))).toContain("Da 1 giorno");
     expect(textContent(rowOf(tree, jar))).toContain("1 giu");
     expect(textContent(rowOf(tree, soap))).toContain("Finito");
-    expect(box(rowOf(tree, soap))).toMatchObject({ disabled: true, checked: false, "aria-label": "Seleziona Sapone" });
+    // A counted item with no dates has its pieces on the row, not a checkbox.
+    expect(collectNodes(rowOf(tree, soap)).some((n) => n.props.type === "checkbox")).toBe(false);
+    expect(labels(rowOf(tree, soap))).toContain("Un pezzo in più di Sapone");
     expect(String(rowOf(tree, soap).props.class)).toContain("pantry-card--count");
     expect(String(rowOf(tree, milk).props.class)).not.toContain("pantry-card--count");
 
@@ -118,32 +169,57 @@ describe("pantry rows", () => {
 
   test("the stepper is only on a selected row with more than one piece", () => {
     const s = setup();
-    const many = s.stored("Yogurt", { track: "count", lots: [{ expiresOn: null, pieces: 6 }] });
-    const last = s.stored("Caffè", { track: "count", lots: [{ expiresOn: null, pieces: 1 }] });
-    const jar = s.stored("Miele", { track: "expiry", lots: [{ expiresOn: "2027-06-01", pieces: 1 }] });
+    const many = s.stored("Yogurt", { track: "both", lots: [{ expiresOn: DAY, pieces: 6 }] });
+    const last = s.stored("Miele", { track: "expiry", lots: [{ expiresOn: "2027-06-01", pieces: 1 }] });
     const stepper = (tree: unknown, id: string) => labels(rowOf(tree, id)).filter((l) => l.startsWith("Un pezzo"));
     expect(stepper(render(s), many)).toEqual([]);
-    const tree = render(s, selection([lotKey(many, null), 2], [lotKey(last, null), 1], [lotKey(jar, "2027-06-01"), 1]));
+    const tree = render(s, selection([lotKey(many, DAY), 2], [lotKey(last, "2027-06-01"), 1]));
     expect(stepper(tree, many)).toEqual(["Un pezzo in meno di Yogurt", "Un pezzo in più di Yogurt"]);
     expect(stepper(tree, last)).toEqual([]);
-    expect(stepper(tree, jar)).toEqual([]);
     expect(box(rowOf(tree, many)).checked).toBe(true);
     expect(String(rowOf(tree, many).props.class)).toContain("is-selected");
   });
 
-  test("an item has a row for each date, told apart by its controls", () => {
+  test("an item is one row, whatever its dates: one piece from the first, the others said date by date", () => {
     const s = setup();
-    const id = s.stored("Yogurt", { track: "both", stockMin: 3, lots: [{ expiresOn: today, pieces: 1 }, { expiresOn: DAY, pieces: 2 }] });
-    const tree = render(s, selection([lotKey(id, DAY), 1]));
+    const id = s.stored("Yogurt", { track: "both", stockMin: 7, lots: [{ expiresOn: today, pieces: 1 }, { expiresOn: DAY, pieces: 2 }, { expiresOn: "2027-02-01", pieces: 4 }] });
+    const picked: [string, number][] = [];
+    const calls = { onSelect: (lots: PantryRow[], total: number) => void picked.push([lots.map((l) => l.expiresOn).join(), total]) };
+    const tree = render(s, selection(), calls);
     const rows = collectNodes(tree).filter((n) => n.props["data-item-id"] === id);
-    expect(rows.map((n) => box(n)["aria-label"])).toEqual(["Seleziona Yogurt, scade oggi", "Seleziona Yogurt, scade mer 30"]);
-    expect(rows.map((n) => box(n).checked)).toEqual([false, true]);
-    expect(textContent(rows[0])).toContain("1 di 3");
-    expect(textContent(rows[1])).toContain("2 di 3");
-    expect(labels(rows[1])).toContain("Un pezzo in più di Yogurt, scade mer 30");
+    // In "Da consumare" only: its later dates are not a second row.
+    expect(rows).toHaveLength(1);
+    expect(textContent(rows[0])).toContain("7 in casa · 3 date");
+    expect(textContent(rows[0])).toContain("Oggi");
+    (box(rows[0]!).onChange as () => void)();
+    expect(picked).toEqual([[`${today},${DAY},2027-02-01`, 1]]);
     // Bought again once.
-    expect(rows.map((n) => labels(n).includes("Ricompra Yogurt"))).toEqual([true, false]);
-    expect(new Set(rows.map((n) => n.props["data-motion"])).size).toBe(2);
+    expect(labels(rows[0]!)).toContain("Ricompra Yogurt");
+
+    const chosen = render(s, selection([lotKey(id, today), 1], [lotKey(id, DAY), 2]));
+    expect(textContent(rowOf(chosen, id))).toContain("1 × oggi, 2 × mer 30");
+    expect(labels(rowOf(chosen, id))).toContain("Scegli quali di Yogurt");
+    expect(textContent(rowOf(chosen, id)).match(/3/g)).not.toBeNull();
+  });
+
+  test("counted with no dates: − takes one away at once, + adds one", () => {
+    const s = setup();
+    const id = s.stored("Caffè", { track: "count", lots: [{ expiresOn: null, pieces: 2 }] });
+    const stock: [string, number][] = [];
+    const tree = render(s, selection(), { onStock: (itemId: string, delta: 1 | -1) => void stock.push([itemId, delta]) });
+    const buttons = collectNodes(rowOf(tree, id)).filter((n) => n.type === "button" && String(n.props["aria-label"]).startsWith("Un pezzo"));
+    (buttons[0]!.props.onClick as () => void)();
+    (buttons[1]!.props.onClick as () => void)();
+    expect(stock).toEqual([[id, -1], [id, 1]]);
+    s.actions.step(id, -1);
+    expect(piecesLeft(s.item(id))).toBe(1);
+    expect(s.offers[0]!.label).toBe("Consumato: Caffè");
+    s.actions.step(id, 1);
+    s.actions.step(id, 1);
+    expect(piecesLeft(s.item(id))).toBe(3);
+    expect(s.offers[2]!.label).toBe("Caffè: ne restano 3");
+    s.offers[2]!.undo();
+    expect(piecesLeft(s.item(id))).toBe(2);
   });
 
   test("Ricompra where it is offered, In lista for what is already to buy", () => {
@@ -219,7 +295,7 @@ describe("pantry actions", () => {
 
 describe("Da consumare on Home", () => {
   const render = (view: ReturnType<ReturnType<typeof setup>["view"]>) =>
-    HomePantrySection({ view, today, selection: selection(), onToggle: noop, onPieces: noop, onOpen: noop, onRebuy: noop });
+    HomePantrySection({ view, ...controls });
 
   test("lists only what to consume, with the link to the pantry", () => {
     const { stored, view } = setup();

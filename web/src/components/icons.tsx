@@ -118,6 +118,18 @@ export function CheckIcon(props: IconProps) {
   );
 }
 
+/** Calendar icon. */
+export function CalendarIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <rect x="4" y="5" width="16" height="15" rx="2" />
+      <path d="M4 10h16" />
+      <path d="M9 3v4" />
+      <path d="M15 3v4" />
+    </StrokeIcon>
+  );
+}
+
 /** Shopping cart icon. */
 export function CartIcon(props: IconProps) {
   return (

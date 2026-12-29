@@ -5,9 +5,9 @@ import { ChevronLeftIcon, PlusIcon } from "../components/icons.tsx";
 import { useListMotion } from "../components/list-motion.ts";
 import { FloatingUndoToast, ListSkeleton } from "../components/list-sections.tsx";
 import { PantryAdd } from "../components/pantry-add.tsx";
-import { ConsumeBar, PantryList } from "../components/pantry-list.tsx";
+import { allPantryRows, ChooseLotsSheet, ConsumeBar, PantryList } from "../components/pantry-list.tsx";
 import { pantryActions } from "../pantry-actions.ts";
-import { selectedPieces, usePantrySelection } from "../pantry-selection.ts";
+import { lotsOfItem, selectedPieces, usePantrySelection } from "../pantry-selection.ts";
 import { useStore, type Store } from "../store/index.ts";
 import { useListActions } from "../use-list-actions.ts";
 import { useToday } from "../use-today.ts";
@@ -43,7 +43,8 @@ export function Pantry({ store, adding, onAdding }: { store: Store; adding: bool
   const today = useToday();
   const view = useMemo(() => pantryView(domain, today), [domain, today]);
   const rows = useMemo(() => [...view.toConsume, ...view.stock, ...view.later], [view]);
-  const { selection, toggle, setPieces, clear } = usePantrySelection(rows);
+  const { selection, setItemPieces, setLot, clear } = usePantrySelection(rows);
+  const [choosingId, setChoosingId] = useState<string | null>(null);
 
   const [sheetItemId, setSheetItemId] = useState<string | null>(null);
   /** An item picked by "Aggiungi": its sheet opens on the "Dispensa" tab. */
@@ -54,7 +55,7 @@ export function Pantry({ store, adding, onAdding }: { store: Store; adding: bool
   };
   const motion = useListMotion([view.toConsume, view.stock, view.later].map((g) => g.map((r) => r.key).join()).join("|"));
   const { error, toast, offer, undo, run } = useListActions(store, motion.markChecked);
-  const { consume, rebuy } = pantryActions(store, run, offer);
+  const { consume, rebuy, step } = pantryActions(store, run, offer);
 
   const sheetItem = sheetItemId ? domain.items.get(sheetItemId) : undefined;
 
@@ -86,8 +87,9 @@ export function Pantry({ store, adding, onAdding }: { store: Store; adding: bool
             view={view}
             today={today}
             selection={selection}
-            onToggle={toggle}
-            onPieces={setPieces}
+            onSelect={setItemPieces}
+            onChoose={setChoosingId}
+            onStock={step}
             onOpen={openSheet}
             onRebuy={(id) => rebuy([id])}
           />
@@ -96,6 +98,17 @@ export function Pantry({ store, adding, onAdding }: { store: Store; adding: bool
       )}
 
       <ConsumeBar pieces={selectedPieces(selection)} onConsume={() => consume(selection, clear)} onClear={clear} />
+
+      {choosingId ? (
+        <ChooseLotsSheet
+          name={domain.items.get(choosingId)?.name ?? ""}
+          lots={lotsOfItem(allPantryRows(view), choosingId)}
+          today={today}
+          selection={selection}
+          onSet={setLot}
+          onClose={() => setChoosingId(null)}
+        />
+      ) : null}
 
       {sheetItem ? (
         <ItemSheet

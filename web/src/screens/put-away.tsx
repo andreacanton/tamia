@@ -4,7 +4,7 @@ import { useState } from "preact/hooks";
 import { ChevronLeftIcon } from "../components/icons.tsx";
 import { useListMotion } from "../components/list-motion.ts";
 import { FloatingUndoToast, ListSkeleton } from "../components/list-sections.tsx";
-import { PutAwayBar, PutAwayCard, putAwayCount } from "../components/put-away-list.tsx";
+import { PutAwayBar, PutAwayItemRow, PutAwaySheet, putAwayCount } from "../components/put-away-list.tsx";
 import { entryOf, initialDraft, putAwayActions, type CardDraft } from "../put-away.ts";
 import { useStore, type Store } from "../store/index.ts";
 import { useUndoToast } from "../use-undo-toast.ts";
@@ -40,13 +40,25 @@ export function PutAway({ store }: { store: Store }) {
   const { toast, offer, undo } = useUndoToast(store);
   const actions = putAwayActions(store, offer);
 
-  /** What is chosen on each card, for that purchase only; a card nobody touched has the proposal of last time. */
+  /** What is written on each row, for that purchase only; a row nobody touched has the date written at the shop, if any. */
   const cardKey = (row: (typeof rows)[number]) => `${row.item.id}|${row.boughtAt}`;
   const [drafts, setDrafts] = useState<Map<string, CardDraft>>(new Map());
   const draftOf = (row: (typeof rows)[number]) => drafts.get(cardKey(row)) ?? initialDraft(row);
-  const ready = rows.flatMap((row) => entryOf(row, draftOf(row)) ?? []);
+  const ready = rows.flatMap((row) => entryOf(row, draftOf(row), today) ?? []);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const openRow = rows.find((r) => r.item.id === openId);
+  /** The next purchase still to do, after this one and then from the top; null when this is the last. */
+  const nextTodo = (() => {
+    if (!openRow) return null;
+    const at = rows.indexOf(openRow);
+    const others = [...rows.slice(at + 1), ...rows.slice(0, at)];
+    return others.find((r) => entryOf(r, draftOf(r), today) === null) ?? null;
+  })();
+  const setDraft = (row: (typeof rows)[number], change: Partial<CardDraft>) =>
+    setDrafts((prev) => new Map(prev).set(cardKey(row), { ...(prev.get(cardKey(row)) ?? initialDraft(row)), ...change }));
   const confirm = () => {
     const refused = actions.putAwayMany(ready);
+    setOpenId(null);
     if (refused.size === 0) return;
     setDrafts((prev) => {
       const next = new Map(prev);
@@ -69,19 +81,11 @@ export function PutAway({ store }: { store: Store }) {
             </div>
           ) : (
             <>
-              <p class="putaway-intro">Scegli quando scade ogni articolo, poi conferma in fondo: ciò che non scegli resta qui. «Salta» lo lascia fuori.</p>
+              <p class="putaway-intro">Tocca un articolo e scrivi la data stampata sulla confezione, poi conferma in fondo: ciò che resta senza data resta qui per qualche giorno.</p>
               <ul class="cards-list">
-              {rows.map((row) => (
-                <PutAwayCard
-                  key={row.item.id}
-                  row={row}
-                  today={today}
-                  actions={actions}
-                  onOpen={setSheetItemId}
-                  draft={draftOf(row)}
-                  onDraft={(change) => setDrafts((prev) => new Map(prev).set(cardKey(row), { ...(prev.get(cardKey(row)) ?? initialDraft(row)), ...change }))}
-                />
-              ))}
+                {rows.map((row) => (
+                  <PutAwayItemRow key={row.item.id} row={row} today={today} draft={draftOf(row)} onOpen={setOpenId} onDraft={(change) => setDraft(row, change)} />
+                ))}
               </ul>
             </>
           )}
@@ -89,7 +93,21 @@ export function PutAway({ store }: { store: Store }) {
         </div>
       )}
 
-      {rows.length > 0 ? <PutAwayBar ready={ready.length} onConfirm={confirm} /> : null}
+      {rows.length > 0 ? <PutAwayBar ready={ready.length} waiting={rows.length - ready.length} onConfirm={confirm} /> : null}
+
+      {openRow ? (
+        <PutAwaySheet
+          key={openRow.item.id}
+          row={openRow}
+          today={today}
+          actions={actions}
+          draft={draftOf(openRow)}
+          onDraft={(change) => setDraft(openRow, change)}
+          next={nextTodo?.item.name ?? null}
+          onNext={() => setOpenId(nextTodo?.item.id ?? null)}
+          onClose={() => setOpenId(null)}
+        />
+      ) : null}
 
       {sheetItem ? (
         <ItemSheet

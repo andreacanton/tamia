@@ -74,7 +74,8 @@ export function entryOf(row: PutAwayRow, draft: CardDraft): PutAwayEntry | null 
   const form = cardForm(row.item.track, draft.counting);
   const pieces = form.pieces ? typedPieces(draft.pieces) : undefined;
   if (!form.dates) return form.pieces ? { itemId: row.item.id, pieces } : null;
-  if (draft.dateOpen && draft.date !== "") return { itemId: row.item.id, expiresOn: draft.date, pieces };
+  // "Data…" open is the choice shown: with no date yet, the duration of last time must not be written in its place.
+  if (draft.dateOpen) return draft.date === "" ? null : { itemId: row.item.id, expiresOn: draft.date, pieces };
   if (draft.days !== null) return { itemId: row.item.id, days: draft.days, pieces };
   return null;
 }

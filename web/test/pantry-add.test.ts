@@ -22,4 +22,18 @@ describe("itemForPantry", () => {
     expect(store.getState().domain.items.get(id)!.state).toBe("needed");
     expect(store.getState().domain.items.size).toBe(1);
   });
+
+  test("a name the quick add takes for the same one leaves the item on the list, with its quantity", () => {
+    const store = setup();
+    const id = store.dispatch({ type: "add", text: "Caffè x2" })[0]!.entityId;
+    for (const typed of ["caffe", "Caffè x3", "  caffè  "]) expect(itemForPantry(store, typed)).toBe(id);
+    expect(store.getState().domain.items.get(id)).toMatchObject({ state: "needed", quantity: "2" });
+  });
+
+  test("the name of a memo is refused and the memo stays", () => {
+    const store = setup();
+    const id = store.dispatch({ type: "add", text: "Pulire i filtri", as: "reminder" })[0]!.entityId;
+    expect(() => itemForPantry(store, "pulire i filtri")).toThrow("C'è già un memo con questo nome.");
+    expect(store.getState().domain.items.get(id)!.state).toBe("reminder");
+  });
 });

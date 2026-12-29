@@ -152,9 +152,9 @@ export interface PantryRow {
 export interface PantryView {
   /** Expired or within its notice, by date. */
   toConsume: PantryRow[];
-  /** The other counted items, by name. */
+  /** The counted items with no date to wait for, by name. */
   stock: PantryRow[];
-  /** Followed only by date, not yet within notice, by date. */
+  /** With a date not yet within notice, counted or not, by date. */
   later: PantryRow[];
   /** How many items are followed, also the ones with nothing at home now. */
   tracked: number;
@@ -171,10 +171,11 @@ export function pantryView(state: DomainState, today: string): PantryView {
   const dated = tracked.filter((i) => tracksExpiry(i.track) && i.expiresOn !== null && piecesLeft(i) !== 0).sort(byExpiry);
   const toConsume = dated.filter((i) => today >= noticeStart(i.expiresOn!, i.expiryNoticeDays));
   const soon = new Set(toConsume);
+  const later = new Set(dated.filter((i) => !soon.has(i)));
   return {
     toConsume: toConsume.map(row),
-    stock: tracked.filter((i) => tracksCount(i.track) && !soon.has(i)).map(row),
-    later: dated.filter((i) => !tracksCount(i.track) && !soon.has(i)).map(row),
+    stock: tracked.filter((i) => tracksCount(i.track) && !soon.has(i) && !later.has(i)).map(row),
+    later: [...later].map(row),
     tracked: tracked.length,
   };
 }

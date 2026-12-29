@@ -413,8 +413,8 @@ button.consume-confirm {
   flex: 1;
   height: 48px;
   border-radius: 12px;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--pantry);
+  color: var(--on-pantry);
   font-size: 16px;
   font-weight: 700;
 }
@@ -1010,22 +1010,29 @@ button.push-switch[aria-checked="true"] .push-switch-knob {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+/* On the row of the name, after the tag: small to look at, 44 px to hit. */
 button.pantry-rebuy,
 .pantry-in-list {
+  flex: none;
   margin-left: auto;
   margin-right: 4px;
 }
 button.pantry-rebuy {
   position: relative;
   z-index: 1;
-  min-height: 44px;
-  padding: 0 14px;
-  border-radius: 12px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 9999px;
   border: 1px solid var(--pantry);
   background: var(--card);
   color: var(--text);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
+}
+button.pantry-rebuy::after {
+  content: "";
+  position: absolute;
+  inset: -6px -4px;
 }
 .pantry-in-list {
   font-size: 13px;
@@ -3194,4 +3201,66 @@ button.putaway-quiet {
 .putaway-stepper button.qty-field-btn,
 input.putaway-pieces-input {
   border: 1px solid var(--pantry-border);
+}
+
+/* "Aggiungi" on the pantry screen: a name, its matches, and "Nuovo". */
+.pantry-add-panel {
+  margin-bottom: 16px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--pantry-border);
+}
+.pantry-add-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pantry-add-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.pantry-add-close {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+}
+.pantry-add-matches {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.pantry-add-match {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font-size: 15px;
+  text-align: left;
+}
+.pantry-add-match--new {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.putaway-intro {
+  margin: 0 0 12px;
+  font-size: 14px;
+  color: var(--text-secondary);
 }

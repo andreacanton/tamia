@@ -86,11 +86,11 @@ describe("duration choices", () => {
 
 describe("what a card asks", () => {
   test("follows the item, or both ways while nothing was chosen", () => {
-    expect(cardForm(null, false)).toEqual({ pieces: false, dates: true, choosing: true });
-    expect(cardForm(null, true)).toEqual({ pieces: true, dates: false, choosing: true });
-    expect(cardForm("expiry", false)).toEqual({ pieces: false, dates: true, choosing: false });
-    expect(cardForm("count", false)).toEqual({ pieces: true, dates: false, choosing: false });
-    expect(cardForm("both", false)).toEqual({ pieces: true, dates: true, choosing: false });
+    expect(cardForm(null, false)).toEqual({ pieces: false, dates: true, optionalDate: false, choosing: true });
+    expect(cardForm(null, true)).toEqual({ pieces: true, dates: true, optionalDate: true, choosing: true });
+    expect(cardForm("expiry", false)).toEqual({ pieces: false, dates: true, optionalDate: false, choosing: false });
+    expect(cardForm("count", false)).toEqual({ pieces: true, dates: false, optionalDate: false, choosing: false });
+    expect(cardForm("both", false)).toEqual({ pieces: true, dates: true, optionalDate: false, choosing: false });
   });
 
   test("typed pieces are a whole number or refused", () => {
@@ -194,14 +194,33 @@ describe("put away cards", () => {
     expect(c.lots()).toHaveLength(1);
   });
 
-  test("a date added before Conta i pezzi is left out", () => {
+  test("the first time, pieces and dates together: two with one date and one with another", () => {
     const ctx = setup();
-    const id = ctx.bought("Spugne");
+    const id = ctx.bought("Yogurt");
     const c = card(ctx, id);
-    c.tap("+ Altra scadenza");
     c.tap("Conta i pezzi");
-    expect(c.entry()).toEqual({ itemId: id, lots: [{ pieces: 1 }] });
-    expect(c.buttons()).not.toContain("Togli");
+    expect(c.text()).toContain("Scade tra (facoltativo)");
+    c.tap("+");
+    c.tap("3 giorni");
+    c.tap("+ Altra scadenza");
+    // An added date is not optional.
+    expect(c.entry()).toBeNull();
+    const week = c.nodes().filter((n) => n.type === "button" && textContent(n) === "1 settimana")[1]!;
+    (week.props.onClick as () => void)();
+    expect(c.entry()).toEqual({ itemId: id, lots: [{ days: 3, pieces: 2 }, { days: 7, pieces: 1 }] });
+    ctx.actions.putAwayMany([c.entry()!]);
+    expect(ctx.item(id)).toMatchObject({ track: "both", lots: [{ expiresOn: inDays(3), pieces: 2 }, { expiresOn: inDays(7), pieces: 1 }] });
+  });
+
+  test("counting, Data… open waits for the date; not counting again keeps the dates", () => {
+    const ctx = setup();
+    const c = card(ctx, ctx.bought("Spugne"));
+    c.tap("Conta i pezzi");
+    c.tap("Data…");
+    expect(c.entry()).toBeNull();
+    c.tap("1 mese");
+    c.tap("Non contare i pezzi");
+    expect(c.entry()!.lots).toEqual([{ days: 30, pieces: undefined }]);
   });
 
   test("a proposal stands first, with its day in words, and is already chosen", () => {

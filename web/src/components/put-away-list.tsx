@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
 import { addInterval, DomainError, MAX_STOCK, piecesLeft, type PutAwayRow } from "@tamia/domain";
 import { dueTag, formatAgo, localDay, stockLabel } from "../format.ts";
-import { cardForm, durationChoices, newLot, shownLots, typedPieces, type CardDraft, type LotDraft, type PutAwayActions } from "../put-away.ts";
+import { cardForm, durationChoices, newLot, typedPieces, type CardDraft, type LotDraft, type PutAwayActions } from "../put-away.ts";
 import { ChevronRightIcon } from "./icons.tsx";
 
 /** The count on the Home banner and under the title of the screen. */
@@ -35,11 +35,12 @@ interface LotChoiceProps {
   /** The item, with the number of the date after the first. */
   label: string;
   suggestedDays: number | null;
+  optionalDate: boolean;
   onLot(change: Partial<LotDraft>): void;
 }
 
 /** How many pieces and how long they last: the whole of a card, or one of its dates. */
-function LotChoice({ lot, form, today, label, suggestedDays, onLot }: LotChoiceProps) {
+function LotChoice({ lot, form, today, label, suggestedDays, optionalDate, onLot }: LotChoiceProps) {
   const typed = typedPieces(lot.pieces);
   const valid = typed >= 1 && typed <= MAX_STOCK;
   const step = (delta: 1 | -1) => onLot({ pieces: String(valid ? typed + delta : 1) });
@@ -73,7 +74,7 @@ function LotChoice({ lot, form, today, label, suggestedDays, onLot }: LotChoiceP
 
       {form.dates ? (
         <div class="putaway-durations" role="group" aria-label={`Scadenza di ${label}`}>
-          <span class="putaway-label">Scade tra</span>
+          <span class="putaway-label">{optionalDate ? "Scade tra (facoltativo)" : "Scade tra"}</span>
           {durationChoices(suggestedDays).map(({ days, label: duration, proposed }) => {
             const chosen = lot.days === days && !lot.dateOpen;
             return (
@@ -131,7 +132,7 @@ export function PutAwayCard({ row, today, actions, onOpen, draft, onDraft }: Put
   };
   const setLots = (lots: readonly LotDraft[]) => onDraft({ lots, error: null });
   const onLot = (index: number) => (change: Partial<LotDraft>) => setLots(draft.lots.map((lot, i) => (i === index ? { ...lot, ...change } : lot)));
-  const [first, ...others] = shownLots(row, draft);
+  const [first, ...others] = draft.lots;
 
   return (
     <li
@@ -148,10 +149,10 @@ export function PutAwayCard({ row, today, actions, onOpen, draft, onDraft }: Put
         </span>
       </div>
 
-      <LotChoice lot={first!} form={form} today={today} label={item.name} suggestedDays={suggestedDays} onLot={onLot(0)} />
+      <LotChoice lot={first!} form={form} today={today} label={item.name} suggestedDays={suggestedDays} optionalDate={form.optionalDate} onLot={onLot(0)} />
       {others.map((lot, i) => (
         <div key={i} class="putaway-lot">
-          <LotChoice lot={lot} form={form} today={today} label={`${item.name}, scadenza ${i + 2}`} suggestedDays={null} onLot={onLot(i + 1)} />
+          <LotChoice lot={lot} form={form} today={today} label={`${item.name}, scadenza ${i + 2}`} suggestedDays={null} optionalDate={false} onLot={onLot(i + 1)} />
           <button
             type="button"
             class="putaway-quiet"
@@ -177,7 +178,7 @@ export function PutAwayCard({ row, today, actions, onOpen, draft, onDraft }: Put
         ) : null}
         {form.choosing ? (
           <button type="button" class="putaway-quiet" onClick={() => onDraft({ counting: !draft.counting, error: null })}>
-            {draft.counting ? "Metti la scadenza" : "Conta i pezzi"}
+            {draft.counting ? "Non contare i pezzi" : "Conta i pezzi"}
           </button>
         ) : null}
         <button type="button" class="putaway-quiet" aria-label={`Salta ${item.name}`} onClick={() => act(() => actions.skip(item.id))}>

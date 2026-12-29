@@ -220,6 +220,26 @@ test("three packs with three dates: put away at once, and the one eaten is consu
   await waitSyncedAtHome(page);
 });
 
+test("the first time, pieces and dates are chosen together", async ({ page }) => {
+  const name = "Budino alla vaniglia";
+  await page.goto("/");
+  await buy(page, name);
+  await openPutAway(page);
+  const one = card(page, name);
+  await one.getByRole("button", { name: "Conta i pezzi" }).click();
+  await one.getByRole("button", { name: `Un pezzo in più di ${name}`, exact: true }).click();
+  await one.getByRole("button", { name: "1 settimana", exact: true }).click();
+  await one.getByRole("button", { name: `Altra scadenza di ${name}` }).click();
+  await one.getByRole("group", { name: `Scadenza di ${name}, scadenza 2` }).getByRole("button", { name: "2 settimane", exact: true }).click();
+  await confirm(page).click();
+  await expect(toast(page)).toContainText(`Messo via: ${name} · ne restano 3`);
+  await page.goto("/#/dispensa");
+  await expect(card(page, name).nth(0)).toContainText("2 di 3");
+  await expect(card(page, name).nth(1)).toContainText("1 di 3");
+  await expiriesOf(page, name, inDays(7), inDays(14));
+  await waitSyncedAtHome(page);
+});
+
 test("pieces are counted and added", async ({ page }) => {
   const name = "Lamette di ricambio";
   await page.goto("/");

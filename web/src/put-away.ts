@@ -28,12 +28,17 @@ export function durationChoices(suggestedDays: number | null): DurationChoice[] 
   return days.map((d) => ({ days: d, label: durationLabel(d), proposed: d === suggestedDays }));
 }
 
-/** What a card asks. `counting` is "Conta i pezzi" tapped on an item never chosen: nothing is written until it is put away. */
+/**
+ * What a card asks. `counting` is "Conta i pezzi" tapped on an item never chosen: it adds the pieces to the dates, which
+ * become optional. Nothing is written until it is put away.
+ */
 export function cardForm(track: Track | null, counting: boolean) {
   const unset = track === null;
   return {
     pieces: tracksCount(track) || (unset && counting),
-    dates: tracksExpiry(track) || (unset && !counting),
+    dates: tracksExpiry(track) || unset,
+    /** With no date chosen, only the pieces are followed. */
+    optionalDate: unset && counting,
     /** Where something is already followed, it is stopped from the item sheet. */
     choosing: unset,
   };
@@ -61,10 +66,6 @@ export const newLot = (days: number | null = null): LotDraft => ({ dateOpen: fal
 /** The first date starts from the duration of last time. */
 export const initialDraft = (row: Pick<PutAwayRow, "suggestedDays">): CardDraft => ({ counting: false, lots: [newLot(row.suggestedDays)], error: null });
 
-/** The dates a card shows: one only when it asks none, whatever was added before "Conta i pezzi". */
-export const shownLots = (row: PutAwayRow, draft: CardDraft): readonly LotDraft[] =>
-  cardForm(row.item.track, draft.counting).dates ? draft.lots : draft.lots.slice(0, 1);
-
 /** `days` counts from the day of the tap; `expiresOn` is a date typed by hand. */
 export interface EntryLot {
   days?: number;
@@ -78,18 +79,19 @@ export interface PutAwayEntry {
 }
 
 /**
- * What a card writes at "Metti via", or null while it is not ready: a card that asks dates needs each one chosen; one that
- * only counts is ready with its pieces, which the domain refuses if they are not a number.
+ * What a card writes at "Metti via", or null while it is not ready: a card that asks dates needs each one chosen, but for the first
+ * where it is optional; one that only counts is ready with its pieces, which the domain refuses if they are not a number.
  */
 export function entryOf(row: PutAwayRow, draft: CardDraft): PutAwayEntry | null {
   const form = cardForm(row.item.track, draft.counting);
   const lots: EntryLot[] = [];
-  for (const { pieces: typed, dateOpen, date, days } of shownLots(row, draft)) {
+  for (const [i, { pieces: typed, dateOpen, date, days }] of draft.lots.entries()) {
     const pieces = form.pieces ? typedPieces(typed) : undefined;
     if (!form.dates) lots.push({ pieces });
     // "Data…" open is the choice shown: with no date yet, the duration of last time must not be written in its place.
     else if (dateOpen && date !== "") lots.push({ expiresOn: date, pieces });
     else if (!dateOpen && days !== null) lots.push({ days, pieces });
+    else if (!dateOpen && form.optionalDate && i === 0) lots.push({ pieces });
     else return null;
   }
   return { itemId: row.item.id, lots };

@@ -1,15 +1,22 @@
 /** @jsxImportSource preact */
-import { DomainError, search, type DomainState, type Item } from "@tamia/domain";
+import { DomainError, normalizeText, parseEntry, search, type DomainState, type Item } from "@tamia/domain";
 import { useMemo, useState } from "preact/hooks";
 import type { Store } from "../store/index.ts";
 import { CloseIcon } from "./icons.tsx";
 
 const MATCHES = 5;
 
-/** The item with this name, or a new one put straight in the catalog: it is at home, not to buy. */
+/** The key by which quick add takes a typed text for an item: no case, accents, quantity or threshold. */
+const nameKey = (typed: string) => normalizeText(parseEntry(typed).name);
+
+/**
+ * The item with this name, left as it is, or a new one put straight in the catalog: it is at home, not to buy.
+ * The name of a memo is refused: adding would turn the memo into an item.
+ */
 export function itemForPantry(store: Store, name: string): string {
   const typed = name.trim();
-  const same = [...store.getState().domain.items.values()].find((i) => i.state !== "reminder" && i.name.toLowerCase() === typed.toLowerCase());
+  const same = [...store.getState().domain.items.values()].find((i) => normalizeText(i.name) === nameKey(typed));
+  if (same?.state === "reminder") throw new DomainError("C'è già un memo con questo nome.");
   if (same) return same.id;
   const events = store.dispatch({ type: "add", text: typed, as: "needed" });
   const itemId = events[0]!.entityId;
@@ -26,7 +33,7 @@ export function PantryAdd({ store, domain, onPick, onClose }: { store: Store; do
   const [error, setError] = useState<string | null>(null);
   const typed = text.trim();
   const matches = useMemo<Item[]>(() => (typed === "" ? [] : search(domain, typed).filter((i) => i.state !== "reminder").slice(0, MATCHES)), [domain, typed]);
-  const exact = matches.some((i) => i.name.toLowerCase() === typed.toLowerCase());
+  const exact = matches.some((i) => normalizeText(i.name) === nameKey(typed));
 
   function pick(name: string) {
     try {

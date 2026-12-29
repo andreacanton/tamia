@@ -104,6 +104,13 @@ describe("what a card asks", () => {
   });
 });
 
+test("a card with Data… open and no date is not ready, also with a duration of last time", () => {
+  const row = { item: { id: "a", track: "expiry" }, boughtAt: 1, suggestedDays: 7 } as unknown as Parameters<typeof entryOf>[0];
+  expect(entryOf(row, initialDraft(row))).toMatchObject({ days: 7 });
+  expect(entryOf(row, { ...initialDraft(row), dateOpen: true })).toBeNull();
+  expect(entryOf(row, { ...initialDraft(row), dateOpen: true, date: "2026-03-10" })).toMatchObject({ expiresOn: "2026-03-10" });
+});
+
 describe("put away cards", () => {
   test("never chosen: durations, a date, counting, skip and do not follow; nothing is ready until one is chosen", () => {
     const ctx = setup();

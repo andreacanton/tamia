@@ -60,6 +60,20 @@ async function swipeLeft(page: Page, target: Locator) {
   await page.mouse.up();
 }
 
+// The database is shared by all the e2e files: the purchases of the tests before would be put away with these.
+test.beforeEach(async ({ page }) => {
+  await page.goto("/");
+  await waitSynced(page);
+  if ((await banner(page).count()) === 0) return;
+  await openPutAway(page);
+  const skip = page.getByRole("button", { name: /^Salta / });
+  for (let left = await skip.count(); left > 0; left--) {
+    await skip.first().click();
+    await expect(skip).toHaveCount(left - 1);
+  }
+  await waitSyncedAtHome(page);
+});
+
 test("checks on Home and in Store mode arrive, also live; archiving and undone checks do not", async ({ page, context }) => {
   await page.goto("/");
   const res = await page.request.post("/api/events", {

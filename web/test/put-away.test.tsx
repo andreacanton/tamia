@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { addInterval, lotsOf, putAwayView, type ItemEdit } from "@tamia/domain";
 import { PutAwayBanner, PutAwayBar, PutAwayItemRow, PutAwaySheet } from "../src/components/put-away-list.tsx";
 import { localDay } from "../src/format.ts";
-import { cardForm, dayInWords, entryOf, expiryLabel, initialDraft, hasTypedYear, parseTypedDay, putAwayActions, typeDate, putAwayLabel, typedDay, typedPieces, type CardDraft, type LotDraft } from "../src/put-away.ts";
+import { cardForm, entryOf, expiryLabel, ghostOf, initialDraft, parseTypedDay, putAwayActions, typeDate, putAwayLabel, typedDay, typedPieces, type CardDraft, type LotDraft } from "../src/put-away.ts";
 import { createMemoryPersistence, createStore, type Transport } from "../src/store/index.ts";
 import { collectNodes, textContent } from "./vnode.ts";
 
@@ -111,10 +111,9 @@ describe("a date typed as on the pack", () => {
     for (const text of ["", "ieri", "32/1", "0/1", "3/13", "30/2", "3/1/202", "1/2/3/4", "-"]) expect(parseTypedDay(text, "2026-12-29")).toBeNull();
   });
 
-  test("written back for the field, and in words under it", () => {
+  test("written back for the field", () => {
     expect(typedDay("2027-01-03")).toBe("3/1/2027");
     expect(parseTypedDay(typedDay("2027-01-03"), "2026-12-29")).toBe("2027-01-03");
-    expect(dayInWords("2027-01-03")).toBe("Dom 3 gen 2027");
   });
 });
 
@@ -163,9 +162,23 @@ describe("the date field fills as it is typed", () => {
     expect(typeDate("", "31")).toBe("31");
   });
 
-  test("the year is told apart from the one worked out", () => {
-    expect([hasTypedYear("03/01/"), hasTypedYear("03/01/27"), hasTypedYear("03/01")]).toEqual([false, true, false]);
+  test("behind the text: the zeros, then the month and the year worked out, nothing once a year is written", () => {
+    const behind = (text: string) => text + ghostOf(text, "2026-12-29");
+    expect(behind("")).toBe("00/00");
+    expect(behind("0")).toBe("00/00");
+    expect(behind("05/")).toBe("05/01/2027");
+    expect(behind("05/01/")).toBe("05/01/2027");
+    expect(behind("31/")).toBe("31/12/2026");
+    expect(behind("31/12")).toBe("31/12/2026");
+    // Not readable yet: the zeros still to write.
+    expect(behind("05/0")).toBe("05/00");
+    expect(behind("32/")).toBe("32/00");
+    // A year written is the whole of it.
+    expect(behind("05/01/2")).toBe("05/01/2");
+    expect(behind("05/01/27")).toBe("05/01/27");
+    expect(behind("05/01/2027")).toBe("05/01/2027");
   });
+
 });
 
 describe("what a card asks", () => {
@@ -203,7 +216,7 @@ describe("put away rows and sheets", () => {
     expect(c.entry()).toBeNull();
 
     c.type(0, "3/1");
-    expect(c.hint()).toBe(`${dayInWords(parseTypedDay("3/1", today)!)} · anno dedotto`);
+    expect(c.hint()).toBe("Giorno e mese, come sulla confezione");
     expect(c.entry()).toEqual({ itemId: id, lots: [{ expiresOn: parseTypedDay("3/1", today)!, pieces: undefined }] });
     expect(c.rowText()).not.toContain("Scrivi la data");
     // Something that is not a date is not ready, and says so.

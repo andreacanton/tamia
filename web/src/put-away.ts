@@ -58,22 +58,27 @@ export function typeDate(before: string, after: string): string {
   return segs.join("/");
 }
 
-/** Whether the typed date has a year of its own, and not the one the app works out. */
-export const hasTypedYear = (text: string): boolean => (text.trim().split(/[\/.\- ]+/)[2]?.length ?? 0) > 0;
+/**
+ * What the grey behind the field shows after the text typed: the zeros still to write, or, once the date can be read, the day it
+ * leads to ("05/" shows "01/2027", the month and the year worked out). Nothing once a year is written.
+ */
+export function ghostOf(text: string, today: string): string {
+  const typedYear = (text.trim().split(/[\/.\- ]+/)[2]?.length ?? 0) > 0;
+  if (typedYear || text.length >= DATE_TEMPLATE.length + 6) return "";
+  const day = parseTypedDay(text, today);
+  if (day !== null) {
+    const [y, m, d] = day.split("-");
+    const full = `${d}/${m}/${y}`;
+    if (full.startsWith(text)) return full.slice(text.length);
+  }
+  return DATE_TEMPLATE.slice(text.length);
+}
 
 /** The date as it is typed back into the field: "3/1/2027". */
 export const typedDay = (isoDay: string): string => {
   const [y, m, d] = isoDay.split("-").map(Number) as [number, number, number];
   return `${d}/${m}/${y}`;
 };
-
-/** "Dom 3 gen 2027": the day of the week under the field, to check what was read. */
-export function dayInWords(isoDay: string): string {
-  const [y, m, d] = isoDay.split("-").map(Number) as [number, number, number];
-  const weekday = ["Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"][new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
-  const month = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"][m - 1];
-  return `${weekday} ${d} ${month} ${y}`;
-}
 
 /**
  * What a card asks. `counting` is "Conta i pezzi" tapped on an item never chosen: it adds the pieces to the dates, which

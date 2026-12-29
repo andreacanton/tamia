@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
 import { DomainError, MAX_STOCK, piecesLeft, type PutAwayRow } from "@tamia/domain";
 import { dueTag, formatAgo, localDay, stockLabel } from "../format.ts";
-import { cardForm, dayInWords, entryOf, hasTypedYear, newLot, parseTypedDay, typedPieces, type CardDraft, type LotDraft, type PutAwayActions } from "../put-away.ts";
+import { cardForm, entryOf, newLot, parseTypedDay, typedPieces, type CardDraft, type LotDraft, type PutAwayActions } from "../put-away.ts";
 import { DateField } from "./date-field.tsx";
 import { ChevronRightIcon, CloseIcon } from "./icons.tsx";
 
@@ -168,13 +168,14 @@ export function PutAwaySheet({ row, today, actions, draft, onDraft, next, onNext
                     <span class="putaway-label">{form.optionalDate && i === 0 ? "Scade il (facoltativo)" : "Scade il"}</span>
                     <DateField
                       value={lot.text}
+                      today={today}
                       label={`Data di scadenza di ${label(i)}`}
                       invalid={typedWrong}
                       autoFocus={i === draft.lots.length - 1 && lot.text === ""}
                       onChange={(text) => onLot(i, { text })}
                     />
                     <span class={typedWrong ? "putaway-hint is-wrong" : "putaway-hint"} aria-live="polite">
-                      {day !== null ? `${dayInWords(day)}${hasTypedYear(lot.text) ? "" : " · anno dedotto"}` : typedWrong ? "Non è una data: giorno e mese, come 0301" : "Giorno e mese, come sulla confezione"}
+                      {typedWrong ? "Non è una data: giorno e mese, come 0301" : "Giorno e mese, come sulla confezione"}
                     </span>
                   </div>
                 ) : null}

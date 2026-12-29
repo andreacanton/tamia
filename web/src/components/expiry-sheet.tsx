@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
 import { DomainError, type Item } from "@tamia/domain";
 import { useState } from "preact/hooks";
-import { dayInWords, hasTypedYear, parseTypedDay, typedDay } from "../put-away.ts";
+import { parseTypedDay, typedDay } from "../put-away.ts";
 import type { Store } from "../store/index.ts";
 import { DateField } from "./date-field.tsx";
 import { CloseIcon } from "./icons.tsx";
@@ -47,6 +47,7 @@ export function ExpirySheet({ store, item, today, onClose, onSaved }: { store: S
           <div class="putaway-field">
             <DateField
               value={text}
+              today={today}
               label={`Data di scadenza di ${item.name}`}
               invalid={wrong}
               autoFocus
@@ -56,7 +57,7 @@ export function ExpirySheet({ store, item, today, onClose, onSaved }: { store: S
               }}
             />
             <span class={wrong ? "putaway-hint is-wrong" : "putaway-hint"} aria-live="polite">
-              {day !== null ? `${dayInWords(day)}${hasTypedYear(text) ? "" : " · anno dedotto"}` : wrong ? "Non è una data: giorno e mese, come 0301" : "Giorno e mese, come sulla confezione. Una sola data: se sono diverse, le dividi a casa."}
+              {wrong ? "Non è una data: giorno e mese, come 0301" : "Giorno e mese, come sulla confezione. Una sola data: se sono diverse, le dividi a casa."}
             </span>
           </div>
           {error ? (

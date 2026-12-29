@@ -162,6 +162,10 @@ test("the date on the pack is written, the bar puts it away, and nothing is prop
   await expect(sheet).toContainText("Non è una data");
   // Typing: the "/" follows the day and the month by itself, and backspace goes back over it.
   await field.fill("");
+  // The grey behind the field shows the date worked out as soon as it can be read.
+  await field.pressSequentially("05");
+  await expect(sheet.locator(".putaway-date-ghost")).toHaveText(/^05\/01\/\d{4}$|^05\/\d{2}\/\d{4}$/);
+  await field.fill("");
   await field.pressSequentially("3112");
   await expect(field).toHaveValue("31/12/");
   await field.press("Backspace");
@@ -169,7 +173,7 @@ test("the date on the pack is written, the bar puts it away, and nothing is prop
   await field.press("Backspace");
   await expect(field).toHaveValue("31/1");
   await field.fill(onPack(7));
-  await expect(sheet.getByText(/^(Dom|Lun|Mar|Mer|Gio|Ven|Sab) \d+ \w+ \d{4}$/)).toBeVisible();
+  await expect(sheet).not.toContainText("Non è una data");
   await sheet.getByRole("button", { name: "Fatto" }).click();
   // Writing writes nothing: the row stays, ready.
   await expect(row(page, name)).not.toContainText("Scrivi la data");

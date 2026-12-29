@@ -1,5 +1,5 @@
 /** "Metti via la spesa": what each card asks, and what its buttons write. */
-import { addInterval, tracksCount, tracksExpiry, type Item, type Track } from "@tamia/domain";
+import { addInterval, DomainError, tracksCount, tracksExpiry, type DomainEvent, type Item, type PutAwayRow, type Track } from "@tamia/domain";
 import { dueTag, localDay, stockLabel } from "./format.ts";
 import type { Store } from "./store/index.ts";
 import type { OfferUndo } from "./use-undo-toast.ts";
@@ -39,6 +39,46 @@ export function cardForm(track: Track | null, counting: boolean) {
   };
 }
 
+/** What is chosen and typed on a card, not written anywhere until "Metti via". */
+export interface CardDraft {
+  counting: boolean;
+  dateOpen: boolean;
+  date: string;
+  pieces: string;
+  /** The duration chosen; the one of last time to begin with. */
+  days: number | null;
+  error: string | null;
+}
+
+export const initialDraft = (row: Pick<PutAwayRow, "suggestedDays">): CardDraft => ({
+  counting: false,
+  dateOpen: false,
+  date: "",
+  pieces: "1",
+  days: row.suggestedDays,
+  error: null,
+});
+
+export interface PutAwayEntry {
+  itemId: string;
+  days?: number;
+  expiresOn?: string;
+  pieces?: number;
+}
+
+/**
+ * What a card writes at "Metti via", or null while it is not ready: a card that asks a date needs one chosen; one that
+ * only counts is ready with its pieces, which the domain refuses if they are not a number.
+ */
+export function entryOf(row: PutAwayRow, draft: CardDraft): PutAwayEntry | null {
+  const form = cardForm(row.item.track, draft.counting);
+  const pieces = form.pieces ? typedPieces(draft.pieces) : undefined;
+  if (!form.dates) return form.pieces ? { itemId: row.item.id, pieces } : null;
+  if (draft.dateOpen && draft.date !== "") return { itemId: row.item.id, expiresOn: draft.date, pieces };
+  if (draft.days !== null) return { itemId: row.item.id, days: draft.days, pieces };
+  return null;
+}
+
 /** The typed number of pieces; NaN, which the domain refuses, for anything else. */
 export const typedPieces = (text: string): number => (/^\d+$/.test(text.trim()) ? Number(text) : Number.NaN);
 
@@ -59,7 +99,7 @@ export function putAwayLabel(item: Item, today: string): string {
     .join(" · ");
 }
 
-/** The three ways a card goes away, each with its undo toast. A refusal is thrown. */
+/** The ways a card goes away, each with its undo toast. A refusal is thrown. */
 export function putAwayActions(store: Store, offer: OfferUndo) {
   const item = (id: string) => store.getState().domain.items.get(id)!;
   return {
@@ -69,6 +109,24 @@ export function putAwayActions(store: Store, offer: OfferUndo) {
       const date = days === undefined ? expiresOn : addInterval(today, days, "day");
       const events = store.dispatch({ type: "putAway", itemId, expiresOn: date, pieces });
       offer(putAwayLabel(item(itemId), today), events);
+    },
+    /** Every ready card at once, with one toast and one undo. A card the domain refuses stays, with its message. */
+    putAwayMany(entries: PutAwayEntry[]): Map<string, string> {
+      const today = localDay();
+      const refused = new Map<string, string>();
+      const done: string[] = [];
+      const events: DomainEvent[] = [];
+      for (const { itemId, days, expiresOn, pieces } of entries) {
+        try {
+          const date = days === undefined ? expiresOn : addInterval(today, days, "day");
+          events.push(...store.dispatch({ type: "putAway", itemId, expiresOn: date, pieces }));
+          done.push(itemId);
+        } catch (err) {
+          refused.set(itemId, err instanceof DomainError ? err.message : "Operazione non riuscita.");
+        }
+      }
+      if (done.length > 0) offer(done.length === 1 ? putAwayLabel(item(done[0]!), today) : `Messi via ${done.length} articoli`, events);
+      return refused;
     },
     skip(itemId: string) {
       const name = item(itemId).name;

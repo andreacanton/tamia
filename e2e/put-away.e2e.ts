@@ -5,6 +5,7 @@ const needed = (page: Page) => page.getByRole("region", { name: /Da comprare/ })
 const quickAdd = (page: Page) => page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" });
 const toast = (page: Page) => page.getByRole("status").filter({ has: page.getByRole("button", { name: "Annulla" }) });
 const undo = (page: Page) => toast(page).getByRole("button", { name: "Annulla" }).click();
+const confirm = (page: Page) => page.getByRole("button", { name: /^Metti \d+ in dispensa$/ });
 const banner = (page: Page) => page.getByRole("link", { name: /Metti via la spesa/ });
 const card = (page: Page, name: string) =>
   page.getByRole("main").getByRole("listitem").filter({ has: page.getByRole("button", { name, exact: true }) });
@@ -115,16 +116,23 @@ async function waitSyncedAtHome(page: Page) {
   await waitSynced(page);
 }
 
-test("one tap on a duration puts it away, and the next time it is proposed", async ({ page }) => {
+test("a duration is chosen, the bar puts it away, and the next time it is proposed and already chosen", async ({ page }) => {
   const name = "Stracchino fresco";
   await page.goto("/");
   await buy(page, name);
   await openPutAway(page);
-  await card(page, name).getByRole("button", { name: "1 settimana", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Scegli le scadenze" })).toBeDisabled();
+  const week = card(page, name).getByRole("button", { name: "1 settimana", exact: true });
+  await week.click();
+  // Choosing writes nothing: the card stays.
+  await expect(week).toHaveAttribute("aria-pressed", "true");
+  await expect(card(page, name)).toBeVisible();
+  await confirm(page).click();
   await expect(card(page, name)).toHaveCount(0);
   await expect(toast(page)).toContainText(`Messo via: ${name} · scade`);
   await undo(page);
-  await card(page, name).getByRole("button", { name: "1 settimana", exact: true }).click();
+  await expect(week).toHaveAttribute("aria-pressed", "true");
+  await confirm(page).click();
   await expect(card(page, name)).toHaveCount(0);
 
   await page.goto("/#/dispensa");
@@ -135,12 +143,11 @@ test("one tap on a duration puts it away, and the next time it is proposed", asy
   await openPutAway(page);
   const proposal = card(page, name).getByRole("button", { name: /^1 settimana.*come l'ultima volta$/ });
   await expect(proposal).toBeVisible();
+  await expect(proposal).toHaveAttribute("aria-pressed", "true");
   await expect(card(page, name).getByRole("button", { name: /^1 settimana/ })).toHaveCount(1);
   await card(page, name).getByRole("button", { name: "Data…" }).click();
-  await card(page, name).getByRole("button", { name: "Metti via", exact: true }).click();
-  await expect(card(page, name).getByRole("alert")).toHaveText("La data di scadenza non è valida.");
   await card(page, name).getByLabel(`Data di scadenza di ${name}`).fill(inDays(40));
-  await card(page, name).getByRole("button", { name: "Metti via", exact: true }).click();
+  await confirm(page).click();
   // The nearer date of the first purchase stands.
   await expect(card(page, name)).toHaveCount(0);
   await page.goto("/#/dispensa");
@@ -155,7 +162,7 @@ test("pieces are counted and added", async ({ page }) => {
   await openPutAway(page);
   await card(page, name).getByRole("button", { name: "Conta i pezzi" }).click();
   await card(page, name).getByLabel(`Quanti di ${name}`).fill("3");
-  await card(page, name).getByRole("button", { name: "Aggiungi 3" }).click();
+  await confirm(page).click();
   await expect(toast(page)).toContainText(`Messo via: ${name} · ne restano 3`);
   await expect(card(page, name)).toHaveCount(0);
 
@@ -164,7 +171,7 @@ test("pieces are counted and added", async ({ page }) => {
   await openPutAway(page);
   await expect(card(page, name)).toContainText("Ne restano 3");
   await card(page, name).getByRole("button", { name: `Un pezzo in più di ${name}` }).click();
-  await card(page, name).getByRole("button", { name: "Aggiungi 2" }).click();
+  await confirm(page).click();
   await expect(toast(page)).toContainText("ne restano 5");
   await waitSyncedAtHome(page);
 });

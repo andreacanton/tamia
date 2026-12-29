@@ -4,8 +4,8 @@ import { useState } from "preact/hooks";
 import { ChevronLeftIcon } from "../components/icons.tsx";
 import { useListMotion } from "../components/list-motion.ts";
 import { FloatingUndoToast, ListSkeleton } from "../components/list-sections.tsx";
-import { PutAwayCard, putAwayCount } from "../components/put-away-list.tsx";
-import { putAwayActions } from "../put-away.ts";
+import { PutAwayBar, PutAwayCard, putAwayCount } from "../components/put-away-list.tsx";
+import { entryOf, initialDraft, putAwayActions, type CardDraft } from "../put-away.ts";
 import { useStore, type Store } from "../store/index.ts";
 import { useUndoToast } from "../use-undo-toast.ts";
 import { useToday } from "../use-today.ts";
@@ -40,6 +40,20 @@ export function PutAway({ store }: { store: Store }) {
   const { toast, offer, undo } = useUndoToast(store);
   const actions = putAwayActions(store, offer);
 
+  /** What is chosen on each card; a card nobody touched has the proposal of last time. */
+  const [drafts, setDrafts] = useState<Map<string, CardDraft>>(new Map());
+  const draftOf = (row: (typeof rows)[number]) => drafts.get(row.item.id) ?? initialDraft(row);
+  const ready = rows.flatMap((row) => entryOf(row, draftOf(row)) ?? []);
+  const confirm = () => {
+    const refused = actions.putAwayMany(ready);
+    if (refused.size === 0) return;
+    setDrafts((prev) => {
+      const next = new Map(prev);
+      for (const row of rows) if (refused.has(row.item.id)) next.set(row.item.id, { ...draftOf(row), error: refused.get(row.item.id)! });
+      return next;
+    });
+  };
+
   const sheetItem = sheetItemId ? domain.items.get(sheetItemId) : undefined;
 
   return (
@@ -54,10 +68,18 @@ export function PutAway({ store }: { store: Store }) {
             </div>
           ) : (
             <>
-              <p class="putaway-intro">Tocca quando scade: l'articolo va subito in dispensa e sparisce da qui. «Salta» lo lascia fuori.</p>
+              <p class="putaway-intro">Scegli quando scade ogni articolo, poi conferma in fondo: ciò che non scegli resta qui. «Salta» lo lascia fuori.</p>
               <ul class="cards-list">
               {rows.map((row) => (
-                <PutAwayCard key={row.item.id} row={row} today={today} actions={actions} onOpen={setSheetItemId} />
+                <PutAwayCard
+                  key={row.item.id}
+                  row={row}
+                  today={today}
+                  actions={actions}
+                  onOpen={setSheetItemId}
+                  draft={draftOf(row)}
+                  onDraft={(change) => setDrafts((prev) => new Map(prev).set(row.item.id, { ...(prev.get(row.item.id) ?? initialDraft(row)), ...change }))}
+                />
               ))}
               </ul>
             </>
@@ -65,6 +87,8 @@ export function PutAway({ store }: { store: Store }) {
           <div class="row-ghosts" ref={motion.layerRef} aria-hidden="true" />
         </div>
       )}
+
+      {rows.length > 0 ? <PutAwayBar ready={ready.length} onConfirm={confirm} /> : null}
 
       {sheetItem ? (
         <ItemSheet

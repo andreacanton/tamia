@@ -105,6 +105,10 @@ function App() {
   const [me, setMe] = useState<Me | null>(null);
   const [update, setUpdate] = useState<(() => void) | null>(null);
   const [placeEditing, setPlaceEditing] = useState<PlaceEditing>(null);
+  const [pantryAdding, setPantryAdding] = useState(false);
+  useEffect(() => {
+    if (!onPantry) setPantryAdding(false);
+  }, [onPantry]);
   useEffect(() => {
     if (!onPlaces) setPlaceEditing(null);
   }, [onPlaces]);
@@ -130,7 +134,7 @@ function App() {
       ) : onMemo ? (
         <MemoHeader store={store} />
       ) : onPantry ? (
-        <PantryHeader store={store} />
+        <PantryHeader store={store} onAdd={() => setPantryAdding(true)} />
       ) : onPutAway ? (
         <PutAwayHeader store={store} />
       ) : (
@@ -174,7 +178,7 @@ function App() {
         ) : onMemo ? (
           <Memo store={store} />
         ) : onPantry ? (
-          <Pantry store={store} />
+          <Pantry store={store} adding={pantryAdding} onAdding={setPantryAdding} />
         ) : onPutAway ? (
           <PutAway store={store} />
         ) : mode === "home" ? <Home store={store} /> : <StoreMode key={mode.placeId} store={store} placeId={mode.placeId} />}

@@ -52,18 +52,20 @@ interface ItemSheetProps {
   onSaved(name: string, events: DomainEvent[]): void;
   /** Called after the item was deleted, for the same undo. */
   onDeleted(name: string, events: DomainEvent[]): void;
+  /** The tab it opens on; "details" by default. */
+  initialTab?: "details" | "places" | "pantry";
 }
 
 /** The open price editor: a linked place, or NEW_PLACE for "Collega un luogo". */
 const NEW_PLACE = "+new";
 
 /** Item sheet: state and quantity on top, then the details, the places and the pantry (not for a memo). Everything is a draft until "Salva". */
-export function ItemSheet({ store, item, onClose, onSaved, onDeleted }: ItemSheetProps) {
+export function ItemSheet({ store, item, onClose, onSaved, onDeleted, initialTab = "details" }: ItemSheetProps) {
   const { domain } = useStore(store);
   const places = useMemo(() => [...domain.places.values()].sort(compareByName), [domain]);
   const { draft, opened, unit, rows, brands, set, link, price, clearPrice, unlink, star } = useItemDraft(store, item);
 
-  const [tab, setTab] = useState<"details" | "places" | "pantry">("details");
+  const [tab, setTab] = useState<"details" | "places" | "pantry">(initialTab);
   const [error, setError] = useState<string | null>(null);
 
   const form = usePriceForm(unit);

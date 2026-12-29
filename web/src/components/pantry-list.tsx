@@ -50,38 +50,36 @@ function PantryItem({ row, today, selection, onToggle, onPieces, onOpen, onRebuy
         {stock !== null ? <span class="item-meta">{stockLabel(stock)}</span> : null}
       </div>
       {tag ? <span class={`due-tag expiry-tag--${tag.tone}`}>{tag.text}</span> : null}
-      {stepper || inList || row.offersRebuy ? (
+      {inList ? (
+        <span class="pantry-in-list">In lista</span>
+      ) : row.offersRebuy ? (
+        <button type="button" class="pantry-rebuy" aria-label={`Ricompra ${item.name}`} onClick={() => onRebuy(item.id)}>
+          Ricompra
+        </button>
+      ) : null}
+      {stepper ? (
         <div class="pantry-actions">
-          {stepper ? (
-            <div class="pantry-stepper" role="group" aria-label={`Pezzi da consumare di ${item.name}`}>
-              <button
-                type="button"
-                class="qty-field-btn"
-                aria-label={`Un pezzo in meno di ${item.name}`}
-                disabled={pieces <= 1}
-                onClick={() => onPieces(item.id, pieces - 1, stock)}
-              >
-                −
-              </button>
-              <output class="pantry-pieces">{pieces}</output>
-              <button
-                type="button"
-                class="qty-field-btn"
-                aria-label={`Un pezzo in più di ${item.name}`}
-                disabled={pieces >= stock}
-                onClick={() => onPieces(item.id, pieces + 1, stock)}
-              >
-                +
-              </button>
-            </div>
-          ) : null}
-          {inList ? (
-            <span class="pantry-in-list">In lista</span>
-          ) : row.offersRebuy ? (
-            <button type="button" class="pantry-rebuy" aria-label={`Ricompra ${item.name}`} onClick={() => onRebuy(item.id)}>
-              Ricompra
+          <div class="pantry-stepper" role="group" aria-label={`Pezzi da consumare di ${item.name}`}>
+            <button
+              type="button"
+              class="qty-field-btn"
+              aria-label={`Un pezzo in meno di ${item.name}`}
+              disabled={pieces <= 1}
+              onClick={() => onPieces(item.id, pieces - 1, stock)}
+            >
+              −
             </button>
-          ) : null}
+            <output class="pantry-pieces">{pieces}</output>
+            <button
+              type="button"
+              class="qty-field-btn"
+              aria-label={`Un pezzo in più di ${item.name}`}
+              disabled={pieces >= stock}
+              onClick={() => onPieces(item.id, pieces + 1, stock)}
+            >
+              +
+            </button>
+          </div>
         </div>
       ) : null}
     </li>

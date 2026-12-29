@@ -80,6 +80,8 @@ export interface ItemFields {
   putAwayAt: number | null;
   /** The dates written at the shop when the item was checked, each with its pieces, for "Metti via" to take; null when none. */
   boughtExpiry: readonly Lot[] | null;
+  /** The count on the list when the item was checked (more than one), to start the pieces at "Metti via" and at the shop; null when none. */
+  boughtPieces: number | null;
 }
 
 /** What the log holds for an item: its fields, plus the mark that hides it for good (`deleteItem`). */
@@ -235,6 +237,7 @@ const FIELD_CHECKS: { [E in Entity]: { [F in keyof EntityFields[E]]: (v: unknown
     shelfDays: nullable(isShelfDays),
     putAwayAt: nullable(isTime),
     boughtExpiry: (v) => readBoughtLots(v) !== undefined,
+    boughtPieces: nullable(isStock),
     deleted: (v) => typeof v === "boolean",
   },
   lot: { pieces: isStock },

@@ -36,7 +36,7 @@ import {
 } from "./pantry.ts";
 import { unitPrice, type QuantityUnit } from "./price.ts";
 import type { DomainState, Item, Place } from "./project.ts";
-import { normalizeQuantity } from "./quantity.ts";
+import { normalizeQuantity, quantityCount } from "./quantity.ts";
 import { addInterval, daysBetween, isCalendarDay, isNoticeDays, isRepeat, nextDue, sameRepeat, shortestInterval, type Repeat } from "./schedule.ts";
 import { normalizeText } from "./text.ts";
 import { fallbackPlace, homeOrderOf, homeView, pricesAt, storeView } from "./views.ts";
@@ -209,6 +209,9 @@ function checkEvents(state: DomainState, ctx: PlanContext, itemId: string): Emit
     out.set("item", itemId, "boughtAt", ctx.now);
     // A new purchase: the date of the last one is not its date.
     out.setIfChanged("item", itemId, "boughtExpiry", null, item.boughtExpiry);
+    // What the list said ("3") is not lost with the quantity: it is the pieces to start from.
+    const count = quantityCount(item.quantity);
+    out.setIfChanged("item", itemId, "boughtPieces", count !== null && count > 1 ? count : null, item.boughtPieces);
   }
   return out;
 }
@@ -391,6 +394,7 @@ function consume(state: DomainState, ctx: PlanContext, items: Extract<Intent, { 
 const setPutAway = (out: Emitter, item: Item): void => {
   out.set("item", item.id, "putAwayAt", Math.max(out.ctx.now, item.boughtAt ?? 0));
   out.setIfChanged("item", item.id, "boughtExpiry", null, item.boughtExpiry);
+  out.setIfChanged("item", item.id, "boughtPieces", null, item.boughtPieces);
 };
 
 function putAway(state: DomainState, ctx: PlanContext, { itemId, lots }: Extract<Intent, { type: "putAway" }>): DomainEvent[] {
@@ -512,7 +516,7 @@ function editItem(state: DomainState, ctx: PlanContext, itemId: string, fields: 
       pantryEdit[field] = pantryValue(field as keyof Pantry, raw);
       continue;
     }
-    if (field === "shelfDays" || field === "putAwayAt" || field === "boughtExpiry") throw new DomainError("Questo dato si scrive solo mettendo via la spesa.");
+    if (field === "shelfDays" || field === "putAwayAt" || field === "boughtExpiry" || field === "boughtPieces") throw new DomainError("Questo dato si scrive solo mettendo via la spesa.");
     if (field === "doneOn") throw new DomainError("L'ultima volta si scrive solo spuntando il memo.");
     if (field === "reminderSince") throw new DomainError("La data di creazione del memo non si può modificare.");
     if (field === "checkPlace") throw new DomainError("Il luogo della spunta si scrive solo spuntando in un luogo.");
@@ -701,7 +705,7 @@ function undo(state: DomainState, ctx: PlanContext, events: DomainEvent[]): Doma
     else if (e.entity === "item" && e.field === "noticeDays" && e.value !== 0) out.set("item", e.entityId, e.field, 0);
     else if (
       e.entity === "item" &&
-      (e.field === "track" || e.field === "stockMin" || e.field === "shelfDays" || e.field === "putAwayAt" || e.field === "boughtExpiry") &&
+      (e.field === "track" || e.field === "stockMin" || e.field === "shelfDays" || e.field === "putAwayAt" || e.field === "boughtExpiry" || e.field === "boughtPieces") &&
       e.value !== null
     )
       out.set("item", e.entityId, e.field, null);

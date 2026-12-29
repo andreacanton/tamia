@@ -118,7 +118,9 @@ export const newLot = (text = ""): LotDraft => ({ text, pieces: "1" });
  */
 export function initialDraft(row: Pick<PutAwayRow, "item">): CardDraft {
   const bought = row.item.boughtExpiry;
-  if (bought === null) return { counting: false, lots: [newLot()], error: null };
+  // What the list said ("3") is the pieces to start from, and means it is counted too.
+  const listed = row.item.boughtPieces;
+  if (bought === null) return { counting: listed !== null && row.item.track === null, lots: [listed === null ? newLot() : { ...newLot(), pieces: String(listed) }], error: null };
   return {
     counting: row.item.track === null && bought.some((l) => l.pieces > 1),
     lots: bought.map((l) => ({ text: typedDay(l.expiresOn!), pieces: String(l.pieces) })),

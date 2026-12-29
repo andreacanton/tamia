@@ -104,6 +104,7 @@ export class DomainState {
             shelfDays: (f.shelfDays as number | null) ?? null,
             putAwayAt: (f.putAwayAt as number | null) ?? null,
             boughtExpiry: readBoughtLots(f.boughtExpiry) ?? null,
+            boughtPieces: (f.boughtPieces as number | null) ?? null,
             lots: lots.get(id) ?? NO_LOTS,
           }
         : undefined,

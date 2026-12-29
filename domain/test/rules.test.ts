@@ -270,7 +270,7 @@ describe("plan", () => {
     expect(watch.items.get(c)!.quantity).toBe("4");
     const boughtWatch = run(watch, { type: "check", itemId: c }, 100);
     expect(boughtWatch.state.items.get(c)).toMatchObject({ state: "watchlist", quantity: "4" });
-    expect(boughtWatch.events.map((e) => e.field)).toEqual(["boughtAt"]);
+    expect(boughtWatch.events.map((e) => e.field)).toEqual(["boughtAt", "boughtPieces"]);
 
     // checkAt (needed -> catalog)
     const checkedAt = run(state, { type: "checkAt", itemId: c, placeId: place, index: 0 }, 100);

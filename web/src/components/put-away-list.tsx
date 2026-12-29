@@ -2,8 +2,8 @@
 import { DomainError, MAX_STOCK, piecesLeft, type PutAwayRow } from "@tamia/domain";
 import { dueTag, formatAgo, localDay, stockLabel } from "../format.ts";
 import { cardForm, entryOf, newLot, parseTypedDay, typedPieces, type CardDraft, type LotDraft, type PutAwayActions } from "../put-away.ts";
-import { DateField } from "./date-field.tsx";
-import { ChevronRightIcon, CloseIcon } from "./icons.tsx";
+import { ChevronRightIcon, CloseIcon, MoreIcon } from "./icons.tsx";
+import { LotsEditor } from "./lots-editor.tsx";
 
 /** The count on the Home banner and under the title of the screen. */
 export const putAwayCount = (n: number) => (n === 1 ? "1 articolo" : `${n} articoli`);
@@ -134,8 +134,6 @@ export function PutAwaySheet({ row, today, actions, draft, onDraft, next, onNext
   };
   const setLots = (lots: readonly LotDraft[]) => onDraft({ lots, error: null });
   const onLot = (index: number, change: Partial<LotDraft>) => setLots(draft.lots.map((lot, i) => (i === index ? { ...lot, ...change } : lot)));
-  const total = draft.lots.reduce((sum, lot) => sum + (typedPieces(lot.pieces) || 0), 0);
-  const label = (i: number) => (i === 0 ? item.name : `${item.name}, data ${i + 1}`);
 
   return (
     <div class="sheet-backdrop" onClick={onClose}>
@@ -145,6 +143,33 @@ export function PutAwaySheet({ row, today, actions, draft, onDraft, next, onNext
         </div>
         <div class="sheet-header">
           <h3 class="sheet-title">{item.name}</h3>
+          <details class="putaway-more">
+            <summary class="sheet-close" aria-label={`Altro su ${item.name}`}>
+              <MoreIcon size={16} />
+            </summary>
+            <div class="putaway-menu" role="menu">
+              {form.choosing ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={(e) => {
+                    e.currentTarget.closest("details")?.removeAttribute("open"); // the menu closes once an item is chosen
+                    onDraft({ counting: !draft.counting, error: null });
+                  }}
+                >
+                  {draft.counting ? "Non contare i pezzi" : "Conta i pezzi"}
+                </button>
+              ) : null}
+              <button type="button" role="menuitem" aria-label={`Salta ${item.name}`} onClick={() => act(() => actions.skip(item.id))}>
+                Salta
+              </button>
+              {form.choosing ? (
+                <button type="button" role="menuitem" aria-label={`Non seguire ${item.name}`} onClick={() => act(() => actions.stop(item.id))}>
+                  Non seguire
+                </button>
+              ) : null}
+            </div>
+          </details>
           <button type="button" class="sheet-close" aria-label="Chiudi" onClick={onClose}>
             <CloseIcon size={16} />
           </button>
@@ -157,77 +182,20 @@ export function PutAwaySheet({ row, today, actions, draft, onDraft, next, onNext
             onNext();
           }}
         >
-          {draft.lots.map((lot, i) => {
-            const day = parseTypedDay(lot.text, today);
-            // Said only once day and month are both written: "03/0" is not wrong yet, only unfinished.
-            const typedWrong = lot.text.length >= 5 && day === null;
-            return (
-              <div key={i} class="putaway-lot">
-                {form.dates ? (
-                  <div class="putaway-field">
-                    <span class="putaway-label">{form.optionalDate && i === 0 ? "Scade il (facoltativo)" : "Scade il"}</span>
-                    <DateField
-                      value={lot.text}
-                      today={today}
-                      label={`Data di scadenza di ${label(i)}`}
-                      invalid={typedWrong}
-                      autoFocus={i === draft.lots.length - 1 && lot.text === ""}
-                      onChange={(text) => onLot(i, { text })}
-                    />
-                    <span class={typedWrong ? "putaway-hint is-wrong" : "putaway-hint"} aria-live="polite">
-                      {typedWrong ? "Non è una data: giorno e mese, come 0301" : "Giorno e mese, come sulla confezione"}
-                    </span>
-                  </div>
-                ) : null}
-                {form.pieces && form.dates ? (
-                  <div class="putaway-pieces">
-                    <span class="putaway-label">Quanti</span>
-                    <PiecesStepper value={lot.pieces} label={label(i)} onChange={(pieces) => onLot(i, { pieces })} />
-                  </div>
-                ) : null}
-                {form.pieces && !form.dates ? (
-                  <div class="putaway-pieces">
-                    <span class="putaway-label">Quanti</span>
-                    <PiecesStepper value={lot.pieces} label={label(i)} onChange={(pieces) => onLot(i, { pieces })} />
-                  </div>
-                ) : null}
-                {i > 0 ? (
-                  <button type="button" class="putaway-quiet" aria-label={`Togli la data ${i + 1} di ${item.name}`} onClick={() => setLots(draft.lots.filter((_, at) => at !== i))}>
-                    Togli
-                  </button>
-                ) : null}
-              </div>
-            );
-          })}
-
-          {form.pieces && form.dates && draft.lots.length > 1 ? <p class="putaway-total">Totale: {total} pezzi</p> : null}
+          {form.dates ? (
+            <LotsEditor lots={draft.lots} today={today} name={item.name} withPieces={form.pieces} optionalDate={form.optionalDate} onChange={setLots} />
+          ) : (
+            <div class="lots-count">
+              <span class="putaway-label">Quanti</span>
+              <PiecesStepper value={draft.lots[0]!.pieces} label={item.name} onChange={(pieces) => onLot(0, { pieces })} />
+            </div>
+          )}
 
           {draft.error ? (
             <p role="alert" class="error putaway-error">
               {draft.error}
             </p>
           ) : null}
-
-          <div class="putaway-other">
-            {form.dates ? (
-              <button type="button" class="putaway-quiet" aria-label={`Altra data di ${item.name}`} onClick={() => setLots([...draft.lots, newLot()])}>
-                + Altra data
-              </button>
-            ) : null}
-            {form.choosing ? (
-              <button type="button" class="putaway-quiet" onClick={() => onDraft({ counting: !draft.counting, error: null })}>
-                {draft.counting ? "Non contare i pezzi" : "Conta i pezzi"}
-              </button>
-            ) : null}
-            <button type="button" class="putaway-quiet" aria-label={`Salta ${item.name}`} onClick={() => act(() => actions.skip(item.id))}>
-              Salta
-            </button>
-            {form.choosing ? (
-              <button type="button" class="putaway-quiet" aria-label={`Non seguire ${item.name}`} onClick={() => act(() => actions.stop(item.id))}>
-                Non seguire
-              </button>
-            ) : null}
-          </div>
 
           <button type="submit" class="consume-confirm putaway-next">
             {next === null ? "Fatto" : `Avanti · ${next}`}

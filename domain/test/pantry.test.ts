@@ -89,7 +89,7 @@ const PANTRY_DEFAULTS = {
   stockMin: null,
   shelfDays: null,
   putAwayAt: null,
-  boughtExpiry: null,
+  boughtExpiry: null, boughtPieces: null,
   lots: [],
 };
 
@@ -245,6 +245,17 @@ describe("checking", () => {
     h.checkAt("Yogurt");
     expect(h.item("Yogurt").boughtExpiry).toBeNull();
     expect(() => h.edit("Yogurt", { boughtExpiry: [{ expiresOn: "2026-03-12", pieces: 1 }] })).toThrow();
+  });
+
+  test("the count of the list is kept at the check, to start the pieces from, and goes with the purchase", () => {
+    const h = household("Yogurt", "Pane");
+    h.edit("Yogurt", { quantity: "3" });
+    h.checkAt("Yogurt");
+    expect(h.item("Yogurt")).toMatchObject({ quantity: null, boughtPieces: 3 });
+    h.checkAt("Pane");
+    expect(h.item("Pane").boughtPieces).toBeNull();
+    h.putAway("Yogurt", { expiresOn: "2026-03-12", pieces: 3 });
+    expect(h.item("Yogurt").boughtPieces).toBeNull();
   });
 
   test("a single day written by the earlier version is read as one piece", () => {

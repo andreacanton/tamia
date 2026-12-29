@@ -78,6 +78,12 @@ async function swipeLeft(page: Page, target: Locator) {
 }
 
 // The database is shared by all the e2e files: the purchases of the tests before would be put away with these.
+/** The rare actions of a sheet are in its menu: opens it and presses one. */
+async function menuItem(sheet: Locator, name: string) {
+  await sheet.locator("summary").click();
+  await sheet.getByRole("menuitem", { name }).click();
+}
+
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
   await waitSynced(page);
@@ -86,7 +92,8 @@ test.beforeEach(async ({ page }) => {
   const open = page.getByRole("button", { name: /^Apri / });
   for (let left = await open.count(); left > 0; left--) {
     await open.first().click();
-    await page.getByRole("dialog").getByRole("button", { name: /^Salta / }).click();
+    await page.getByRole("dialog").locator("summary").click();
+    await page.getByRole("dialog").getByRole("menuitem", { name: /^Salta / }).click();
     await expect(open).toHaveCount(left - 1);
   }
   await waitSyncedAtHome(page);
@@ -289,7 +296,9 @@ test("the first time, pieces and dates are chosen together", async ({ page }) =>
   await buy(page, name);
   await openPutAway(page);
   const sheet = await openRow(page, name);
-  await sheet.getByRole("button", { name: "Conta i pezzi" }).click();
+  await sheet.locator("summary").click();
+  await sheet.getByRole("menuitem", { name: "Conta i pezzi" }).click();
+  await sheet.getByRole("button", { name: `Un pezzo in più di ${name}`, exact: true }).click();
   await sheet.getByRole("button", { name: `Un pezzo in più di ${name}`, exact: true }).click();
   await sheet.getByLabel(`Data di scadenza di ${name}`, { exact: true }).fill(onPack(7));
   await sheet.getByRole("button", { name: `Altra data di ${name}` }).click();
@@ -309,7 +318,8 @@ test("pieces are counted and added, with − and + on the row once they are coun
   await buy(page, name);
   await openPutAway(page);
   const sheet = await openRow(page, name);
-  await sheet.getByRole("button", { name: "Conta i pezzi" }).click();
+  await sheet.locator("summary").click();
+  await sheet.getByRole("menuitem", { name: "Conta i pezzi" }).click();
   await sheet.getByLabel(`Quanti di ${name}`, { exact: true }).fill("3");
   await sheet.getByRole("button", { name: "Fatto" }).click();
   await confirm(page).click();
@@ -342,13 +352,13 @@ test("a skipped purchase is asked again next time, a not followed item never", a
   await buy(page, skipped);
   await buy(page, stopped);
   await openPutAway(page);
-  await (await openRow(page, skipped)).getByRole("button", { name: `Salta ${skipped}` }).click();
+  await menuItem(await openRow(page, skipped), `Salta ${skipped}`);
   await expect(toast(page)).toContainText(`Saltato: ${skipped}`);
   await expect(row(page, skipped)).toHaveCount(0);
-  await (await openRow(page, stopped)).getByRole("button", { name: `Non seguire ${stopped}` }).click();
+  await menuItem(await openRow(page, stopped), `Non seguire ${stopped}`);
   await expect(toast(page)).toContainText(`Non seguito: ${stopped}`);
   await undo(page);
-  await (await openRow(page, stopped)).getByRole("button", { name: `Non seguire ${stopped}` }).click();
+  await menuItem(await openRow(page, stopped), `Non seguire ${stopped}`);
   await expect(row(page, stopped)).toHaveCount(0);
 
   await home(page);
@@ -394,9 +404,10 @@ test("a date written in the cart at the shop is there at home, and writing it is
   await sheet.getByLabel(`Data di scadenza di ${dated}`, { exact: true }).fill(onPack(9));
   // Two with this date, one with another.
   await sheet.getByRole("button", { name: `Un pezzo in più di ${dated}`, exact: true }).click();
+  await sheet.getByRole("button", { name: `Un pezzo in più di ${dated}`, exact: true }).click();
   await sheet.getByRole("button", { name: `Altra data di ${dated}` }).click();
   await sheet.getByLabel(`Data di scadenza di ${dated}, data 2`, { exact: true }).fill(onPack(15));
-  await expect(sheet).toContainText("Totale: 3 pezzi");
+  await expect(sheet).toContainText("3 pezzi in tutto");
   await sheet.getByRole("button", { name: "Salva" }).click();
   await expect(cart.getByRole("button", { name: new RegExp(`^Scadenza di ${dated}: .* · 2 date$`) })).toBeVisible();
   await chips.getByRole("button", { name: "Casa" }).click();

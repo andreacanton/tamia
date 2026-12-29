@@ -3438,3 +3438,111 @@ input.putaway-pieces-input {
   font-size: 14px;
   color: var(--text-secondary);
 }
+
+/* "Quanti e quando scadono": one number and one date; with several dates, a line each. */
+.lots {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lots-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lots-total {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent-text);
+}
+.lots-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lots-line .putaway-stepper {
+  flex: none;
+}
+.lots-line input.putaway-pieces-input {
+  width: 4ch;
+  min-width: 0;
+}
+.lots-date {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lots-remove {
+  flex: none;
+  width: 40px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: var(--muted);
+}
+button.lots-more {
+  min-height: 46px;
+  border: 1.5px dashed var(--pantry-border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--accent-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+.putaway-more {
+  position: relative;
+}
+.putaway-more > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.putaway-more > summary::-webkit-details-marker {
+  display: none;
+}
+.putaway-menu {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 2;
+  min-width: 190px;
+  margin-top: 4px;
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--pantry-border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.putaway-menu button {
+  min-height: 46px;
+  padding: 0 14px;
+  text-align: left;
+  background: var(--card);
+  font-size: 15px;
+}
+.putaway-menu button + button {
+  border-top: 1px solid var(--pantry-border);
+}
+/* With a stepper beside it the field is narrower: smaller letters, so "03/01/2027" still fits. */
+.lots-line input.putaway-date-input,
+.lots-line .putaway-date-ghost {
+  min-height: 48px;
+  padding: 0 10px;
+  font-size: 19px;
+}
+.lots-line .putaway-stepper {
+  gap: 2px;
+}
+.lots-line .putaway-stepper button.qty-field-btn {
+  width: 34px;
+  min-width: 0;
+  padding: 0;
+}
+.putaway-menu button {
+  color: var(--text);
+}

@@ -65,7 +65,7 @@ function card(ctx: ReturnType<typeof setup>, id: string, start: Partial<LotDraft
   const press = (nodes: ReturnType<typeof sheetNodes>, label: string) => {
     const found = buttons(nodes).find((n) => textContent(n).startsWith(label) || n.props["aria-label"] === label);
     if (!found) throw new Error(`no button ${label}`);
-    (found.props.onClick as () => void)();
+    (found.props.onClick as (e: unknown) => void)({ currentTarget: { closest: () => null } });
   };
   return {
     opened,
@@ -210,7 +210,7 @@ describe("put away rows and sheets", () => {
     const c = card(ctx, id);
     expect(c.rowText()).toContain("Comprato oggi");
     expect(c.rowText()).toContain("Scrivi la data");
-    expect(c.sheetButtons()).toEqual(["", "+ Altra data", "Conta i pezzi", "Salta", "Non seguire", "Avanti · Burro"]);
+    expect(c.sheetButtons()).toEqual(["Conta i pezzi", "Salta", "Non seguire", "", "Hanno date diverse?", "Avanti · Burro"]);
     c.tapRow(`Apri Panna`);
     expect(c.opened).toEqual([id]);
     expect(c.entry()).toBeNull();
@@ -302,9 +302,9 @@ describe("put away rows and sheets", () => {
     const ctx = setup();
     const id = ctx.bought("Yogurt", { track: "both" });
     const c = card(ctx, id, { text: typedDay(inDays(3)) });
-    c.tap("+ Altra data");
+    c.tap("Hanno date diverse?");
     expect(c.entry()).toBeNull();
-    expect(c.sheetButtons().filter((b) => b === "Togli")).toHaveLength(1);
+    expect(c.lots()).toHaveLength(2);
     c.type(1, typedDay(inDays(7)));
     c.tap("Un pezzo in più di Yogurt, data 2");
     expect(c.entry()).toEqual({ itemId: id, lots: [{ expiresOn: inDays(3), pieces: 1 }, { expiresOn: inDays(7), pieces: 2 }] });
@@ -312,7 +312,7 @@ describe("put away rows and sheets", () => {
     expect(lotsOf(ctx.item(id))).toEqual([{ expiresOn: inDays(3), pieces: 1 }, { expiresOn: inDays(7), pieces: 2 }]);
     expect(ctx.offers[0]!.label).toContain("ne restano 3");
     ctx.offers[0]!.undo();
-    c.tap("Togli");
+    c.tap("Togli la data 2 di Yogurt");
     expect(c.lots()).toHaveLength(1);
   });
 
@@ -324,12 +324,13 @@ describe("put away rows and sheets", () => {
     expect(textContent(collectNodes(<PutAwaySheet row={ctx.rows()[0]!} today={today} actions={ctx.actions} draft={{ counting: true, lots: c.lots(), error: null }} onDraft={() => {}} next={null} onNext={() => {}} onClose={() => {}} />)[0])).toContain("Scade il (facoltativo)");
     c.tap("Un pezzo in più di Yogurt");
     c.type(0, typedDay(inDays(3)));
-    c.tap("+ Altra data");
+    // Two pieces, two dates: the second one is split off, the total stays.
+    c.tap("Hanno date diverse?");
     expect(c.entry()).toBeNull();
     c.type(1, typedDay(inDays(7)));
-    expect(c.entry()).toEqual({ itemId: id, lots: [{ expiresOn: inDays(3), pieces: 2 }, { expiresOn: inDays(7), pieces: 1 }] });
+    expect(c.entry()).toEqual({ itemId: id, lots: [{ expiresOn: inDays(3), pieces: 1 }, { expiresOn: inDays(7), pieces: 1 }] });
     ctx.actions.putAwayMany([c.entry()!]);
-    expect(ctx.item(id)).toMatchObject({ track: "both", lots: [{ expiresOn: inDays(3), pieces: 2 }, { expiresOn: inDays(7), pieces: 1 }] });
+    expect(ctx.item(id)).toMatchObject({ track: "both", lots: [{ expiresOn: inDays(3), pieces: 1 }, { expiresOn: inDays(7), pieces: 1 }] });
   });
 
   test("a refusal of the domain stays on the card", () => {

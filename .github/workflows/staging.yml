@@ -1,0 +1,82 @@
+# Puts each commit of a ready pull request on staging (README, "Staging").
+name: staging
+
+# Not `pull_request`: this file and the rules it applies always come from main, so a
+# branch cannot change them, and only main can use the `staging` environment. It starts
+# with the ci run of the pull request and does not wait for its outcome.
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [requested]
+
+permissions: {}
+
+jobs:
+  gate:
+    # STAGING_ENABLED is a repository variable: the switch for the whole workflow.
+    if: >-
+      vars.STAGING_ENABLED == 'true'
+      && github.event.workflow_run.event == 'pull_request'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      deploy: ${{ steps.gate.outputs.deploy }}
+    steps:
+      # main, never the branch: nothing from the pull request runs here.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Through the environment: a branch name is text chosen by someone else.
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          COMMIT: ${{ github.event.workflow_run.head_sha }}
+        run: scripts/staging-gate.sh "$BRANCH" "$COMMIT"
+
+  deploy:
+    needs: gate
+    if: needs.gate.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # One at a time; of those waiting, GitHub keeps only the last.
+    concurrency:
+      group: staging
+      cancel-in-progress: false
+    environment: staging
+    permissions:
+      id-token: write
+    steps:
+      # Pinned to a commit, because this action gets access to the tailnet.
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ vars.TS_CLIENT_ID }}
+          audience: ${{ vars.TS_AUDIENCE }}
+          tags: tag:ci
+          ping: ${{ secrets.DEPLOY_HOST }}
+          # The logs are public: do not print the tailnet's details.
+          log-mode: quiet
+
+      - name: Deploy on the host
+        env:
+          COMMIT: ${{ github.event.workflow_run.head_sha }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$dir/key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$dir/known_hosts"
+          # The key can only run scripts/staging-deploy.sh, which reads the commit from here.
+          ssh -T -i "$dir/key" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts" \
+            -o ConnectTimeout=20 -o ServerAliveInterval=30 \
+            "$DEPLOY_USER@$DEPLOY_HOST" "$COMMIT"

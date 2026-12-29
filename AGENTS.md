@@ -25,7 +25,7 @@ bun run import --apply data/keep-review.json --author <login> [--replace]   # se
 bun run test:e2e       # Playwright end-to-end test (builds web, temp DB, free port)
 scripts/update.sh      # unattended update: git pull, pull latest GHCR image and recreate container if something changed
 scripts/trigger-update.sh   # on the host: run the update service now and wait (forced command of the CI deploy key)
-scripts/staging.sh [--reset] [branch]   # put a pushed branch on the staging deployment, with invented data (needs STAGING_HOST)
+scripts/staging.sh [--reset] [branch]   # put a pushed branch on staging by hand (needs STAGING_HOST); ready pull requests linked to an issue go there by themselves
 docker compose pull && docker compose up -d   # pull the GHCR image and run it (host network)
 ```
 

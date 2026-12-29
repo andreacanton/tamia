@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { addInterval, lotsOf, putAwayView, type ItemEdit } from "@tamia/domain";
 import { PutAwayBanner, PutAwayBar, PutAwayItemRow, PutAwaySheet } from "../src/components/put-away-list.tsx";
 import { localDay } from "../src/format.ts";
-import { cardForm, dayInWords, entryOf, expiryLabel, initialDraft, parseTypedDay, putAwayActions, putAwayLabel, typedDay, typedPieces, type CardDraft, type LotDraft } from "../src/put-away.ts";
+import { cardForm, dayInWords, entryOf, expiryLabel, initialDraft, parseTypedDay, putAwayActions, typeDate, putAwayLabel, typedDay, typedPieces, type CardDraft, type LotDraft } from "../src/put-away.ts";
 import { createMemoryPersistence, createStore, type Transport } from "../src/store/index.ts";
 import { collectNodes, textContent } from "./vnode.ts";
 
@@ -108,13 +108,35 @@ describe("a date typed as on the pack", () => {
   });
 
   test("anything else is not a date", () => {
-    for (const text of ["", "ieri", "32/1", "0/1", "3/13", "30/2", "3/1/202", "1/2/3/4", "3/", "-"]) expect(parseTypedDay(text, "2026-12-29")).toBeNull();
+    for (const text of ["", "ieri", "32/1", "0/1", "3/13", "30/2", "3/1/202", "1/2/3/4", "-"]) expect(parseTypedDay(text, "2026-12-29")).toBeNull();
   });
 
   test("written back for the field, and in words under it", () => {
     expect(typedDay("2027-01-03")).toBe("3/1/2027");
     expect(parseTypedDay(typedDay("2027-01-03"), "2026-12-29")).toBe("2027-01-03");
     expect(dayInWords("2027-01-03")).toBe("Dom 3 gen 2027");
+  });
+});
+
+describe("the slash that follows by itself", () => {
+  const typing = (keys: string) => [...keys].reduce((text, key) => typeDate(text, text + key), "");
+
+  test("after the two digits of the day and of the month, not after the year", () => {
+    expect(typing("31")).toBe("31/");
+    expect(typing("3112")).toBe("31/12/");
+    expect(typing("311227")).toBe("31/12/27");
+    expect(typing("3/1")).toBe("3/1");
+    expect(typing("3/12")).toBe("3/12/");
+    expect(typing("1/")).toBe("1/");
+    expect(parseTypedDay("31/12/", "2026-12-29")).toBe("2026-12-31");
+  });
+
+  test("a deletion, a paste or a replaced text is left as it is, so backspace goes back over the slash", () => {
+    expect(typeDate("31/", "31")).toBe("31");
+    expect(typeDate("31/1", "31/")).toBe("31/");
+    expect(typeDate("", "31")).toBe("31");
+    expect(typeDate("3", "31/12")).toBe("31/12");
+    expect(typeDate("3", "21")).toBe("21");
   });
 });
 

@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
 import { DomainError, type Item } from "@tamia/domain";
 import { useState } from "preact/hooks";
-import { dayInWords, parseTypedDay, typedDay } from "../put-away.ts";
+import { dayInWords, parseTypedDay, typeDate, typedDay } from "../put-away.ts";
 import type { Store } from "../store/index.ts";
 import { CloseIcon } from "./icons.tsx";
 
@@ -51,7 +51,7 @@ export function ExpirySheet({ store, item, today, onClose, onSaved }: { store: S
               aria-invalid={wrong}
               value={text}
               onInput={(e) => {
-                setText(e.currentTarget.value);
+                setText(typeDate(text, e.currentTarget.value));
                 setError(null);
               }}
             />

@@ -9,7 +9,8 @@ import type { OfferUndo } from "./use-undo-toast.ts";
  * is the nearest day to come: no month is this month or the next, no year is this year or the next. Null for anything else.
  */
 export function parseTypedDay(text: string, today: string): string | null {
-  const parts = text.trim().split(/[\/.\- ]+/);
+  // A separator left at the end is the one added while typing: "3/1/" is "3/1".
+  const parts = text.trim().replace(/[\/.\- ]+$/, "").split(/[\/.\- ]+/);
   if (parts.length < 1 || parts.length > 3 || parts.some((p) => !/^\d{1,4}$/.test(p))) return null;
   const [dd, mm, yy] = parts as [string, string | undefined, string | undefined];
   const [ty, tm] = today.split("-").map(Number) as [number, number];
@@ -26,6 +27,16 @@ export function parseTypedDay(text: string, today: string): string | null {
   const nearest = (candidates: (string | null)[]) => candidates.find((c) => c !== null && c >= today) ?? null;
   if (mm !== undefined) return nearest([make(ty, Number(mm)), make(ty + 1, Number(mm))]);
   return nearest([0, 1, 2].map((k) => make(tm + k > 12 ? ty + 1 : ty, ((tm - 1 + k) % 12) + 1)));
+}
+
+/**
+ * The field after a key: once the day or the month has its two digits, the "/" follows by itself. Only while typing forward one character:
+ * a paste, a deletion or a date already written is left as it is, so backspace can go back over the "/".
+ */
+export function typeDate(before: string, after: string): string {
+  if (after.length !== before.length + 1 || !after.startsWith(before)) return after;
+  const parts = after.split("/");
+  return parts.length < 3 && /^\d{2}$/.test(parts[parts.length - 1]!) ? `${after}/` : after;
 }
 
 /** The date as it is typed back into the field: "3/1/2027". */

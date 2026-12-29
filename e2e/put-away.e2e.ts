@@ -160,6 +160,14 @@ test("the date on the pack is written, the bar puts it away, and nothing is prop
   // Something that is not a date is said so, and does not make the row ready.
   await field.fill("ieri");
   await expect(sheet).toContainText("Non è una data");
+  // Typing: the "/" follows the day and the month by itself, and backspace goes back over it.
+  await field.fill("");
+  await field.pressSequentially("3112");
+  await expect(field).toHaveValue("31/12/");
+  await field.press("Backspace");
+  await expect(field).toHaveValue("31/12");
+  await field.press("Backspace");
+  await expect(field).toHaveValue("31/1");
   await field.fill(onPack(7));
   await expect(sheet.getByText(/^(Dom|Lun|Mar|Mer|Gio|Ven|Sab) \d+ \w+ \d{4}$/)).toBeVisible();
   await sheet.getByRole("button", { name: "Fatto" }).click();

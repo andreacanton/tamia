@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
 import { DomainError, MAX_STOCK, piecesLeft, type PutAwayRow } from "@tamia/domain";
 import { dueTag, formatAgo, localDay, stockLabel } from "../format.ts";
-import { cardForm, dayInWords, entryOf, newLot, parseTypedDay, typedPieces, type CardDraft, type LotDraft, type PutAwayActions } from "../put-away.ts";
+import { cardForm, dayInWords, entryOf, newLot, parseTypedDay, typeDate, typedPieces, type CardDraft, type LotDraft, type PutAwayActions } from "../put-away.ts";
 import { ChevronRightIcon, CloseIcon } from "./icons.tsx";
 
 /** The count on the Home banner and under the title of the screen. */
@@ -173,7 +173,7 @@ export function PutAwaySheet({ row, today, actions, draft, onDraft, next, onNext
                       aria-label={`Data di scadenza di ${label(i)}`}
                       aria-invalid={typedWrong}
                       value={lot.text}
-                      onInput={(e) => onLot(i, { text: e.currentTarget.value })}
+                      onInput={(e) => onLot(i, { text: typeDate(lot.text, e.currentTarget.value) })}
                     />
                     <span class={typedWrong ? "putaway-hint is-wrong" : "putaway-hint"} aria-live="polite">
                       {day !== null ? dayInWords(day) : typedWrong ? "Non è una data: scrivi giorno e mese, come 3/1" : "Come sulla confezione: giorno e mese"}

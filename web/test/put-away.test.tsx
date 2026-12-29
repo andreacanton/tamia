@@ -131,6 +131,16 @@ describe("the date field fills as it is typed", () => {
     expect(parseTypedDay(typing("0301"), "2026-12-29")).toBe("2027-01-03");
   });
 
+  test("the day alone is enough: the month and the year are the nearest to come", () => {
+    expect(parseTypedDay(typing("31"), "2026-12-29")).toBe("2026-12-31");
+    expect(parseTypedDay(typing("05"), "2026-12-29")).toBe("2027-01-05");
+    expect(parseTypedDay(typing("5"), "2026-12-29")).toBe("2027-01-05");
+    expect(entryOf({ item: { id: "a", track: "expiry" }, boughtAt: 1 } as unknown as Parameters<typeof entryOf>[0], { counting: false, lots: [{ text: typing("31"), pieces: "1" }], error: null }, "2026-12-29")).toEqual({
+      itemId: "a",
+      lots: [{ expiresOn: "2026-12-31", pieces: undefined }],
+    });
+  });
+
   test("a slash after one digit pads it, so that 3/1 still works", () => {
     expect(typing("3/")).toBe("03/");
     expect(typing("3/1")).toBe("03/1");

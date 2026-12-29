@@ -207,18 +207,23 @@ describe("Da consumare on Home", () => {
     expect(nodes.find((n) => n.type === "a")!.props.href).toBe("#/dispensa");
   });
 
-  test("keeps title and link, with no count and no card, while something is tracked", () => {
+  test("with nothing to consume, lists what is at home, dated or not", () => {
     const { stored, view } = setup();
-    stored("Riso", { track: "count", stock: 0 });
-    const nodes = collectNodes(render(view()));
-    expect(textContent(render(view()))).toBe("Da consumareDispensa");
-    expect(nodes.some((n) => n.type === "a")).toBe(true);
-    expect(nodes.some((n) => String(n.props.class).startsWith("section-count") || n.props.class === "empty-card")).toBe(false);
+    stored("Riso", { track: "count", stock: 2 });
+    stored("Miele", { track: "expiry", expiresOn: "2030-01-01" });
+    const tree = render(view());
+    expect(textContent(tree)).toContain("In dispensa");
+    expect(textContent(tree)).toContain("Riso");
+    expect(textContent(tree)).toContain("Miele");
+    expect(textContent(tree)).not.toContain("Da consumare");
+    expect(collectNodes(tree).find((n) => n.type === "a")!.props.href).toBe("#/dispensa");
   });
 
-  test("is not there with nothing tracked", () => {
+  test("with nothing tracked, is a button to add to the pantry", () => {
     const { stored, view } = setup();
     stored("Pane", { track: "none" });
-    expect(render(view())).toBeNull();
+    const tree = render(view());
+    expect(textContent(tree)).toContain("Aggiungi a dispensa");
+    expect(collectNodes(tree).find((n) => n.props.class === "pantry-add")!.props.href).toBe("#/dispensa");
   });
 });

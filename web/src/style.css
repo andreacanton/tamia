@@ -1097,6 +1097,19 @@ button.pantry-rebuy {
   font-weight: 600;
   text-decoration: none;
 }
+/* Home: the button of a pantry with nothing followed yet. */
+.pantry-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  border-radius: 12px;
+  border: 1px dashed var(--line);
+  color: var(--accent-text);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
 .upcoming-row {
   display: flex;
   align-items: center;

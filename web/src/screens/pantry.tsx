@@ -1,10 +1,12 @@
 /** @jsxImportSource preact */
-import { pantryView } from "@tamia/domain";
+import { pantryView, type Item } from "@tamia/domain";
 import { useMemo, useState } from "preact/hooks";
 import { ChevronLeftIcon, PlusIcon } from "../components/icons.tsx";
 import { useListMotion } from "../components/list-motion.ts";
 import { FloatingUndoToast, ListSkeleton } from "../components/list-sections.tsx";
 import { PantryAdd } from "../components/pantry-add.tsx";
+import { PutAwaySheet } from "../components/put-away-list.tsx";
+import { entryOf, initialDraft, putAwayActions, type CardDraft } from "../put-away.ts";
 import { allPantryRows, ChooseLotsSheet, ConsumeBar, PantryList } from "../components/pantry-list.tsx";
 import { pantryActions } from "../pantry-actions.ts";
 import { lotsOfItem, selectedPieces, usePantrySelection } from "../pantry-selection.ts";
@@ -45,17 +47,15 @@ export function Pantry({ store, adding, onAdding }: { store: Store; adding: bool
   const rows = useMemo(() => [...view.toConsume, ...view.stock, ...view.later], [view]);
   const { selection, setItemPieces, setLot, clear } = usePantrySelection(rows);
   const [choosingId, setChoosingId] = useState<string | null>(null);
+  /** Something picked by "Aggiungi", with what is written about it so far: the same sheet as "Metti via", for what is at home already. */
+  const [added, setAdded] = useState<{ item: Item; draft: CardDraft } | null>(null);
 
   const [sheetItemId, setSheetItemId] = useState<string | null>(null);
-  /** An item picked by "Aggiungi": its sheet opens on the "Dispensa" tab. */
-  const [sheetTab, setSheetTab] = useState<"details" | "pantry">("details");
-  const openSheet = (id: string, tab: "details" | "pantry" = "details") => {
-    setSheetTab(tab);
-    setSheetItemId(id);
-  };
+  const openSheet = (id: string) => setSheetItemId(id);
   const motion = useListMotion([view.toConsume, view.stock, view.later].map((g) => g.map((r) => r.key).join()).join("|"));
   const { error, toast, offer, undo, run } = useListActions(store, motion.markChecked);
   const { consume, rebuy, step } = pantryActions(store, run, offer);
+  const putAway = putAwayActions(store, offer);
 
   const sheetItem = sheetItemId ? domain.items.get(sheetItemId) : undefined;
 
@@ -74,7 +74,9 @@ export function Pantry({ store, adding, onAdding }: { store: Store; adding: bool
           onClose={() => onAdding(false)}
           onPick={(id) => {
             onAdding(false);
-            openSheet(id, "pantry");
+            const item = store.getState().domain.items.get(id);
+            if (!item) return;
+            setAdded({ item, draft: initialDraft({ item }) });
           }}
         />
       ) : null}
@@ -115,10 +117,29 @@ export function Pantry({ store, adding, onAdding }: { store: Store; adding: bool
           key={sheetItem.id}
           store={store}
           item={sheetItem}
-          initialTab={sheetTab}
           onClose={() => setSheetItemId(null)}
           onSaved={(name, events) => offer(`Modificato: ${name}`, events)}
           onDeleted={(name, events) => offer(`Eliminato: ${name}`, events)}
+        />
+      ) : null}
+
+      {added ? (
+        <PutAwaySheet
+          row={{ item: added.item, boughtAt: Date.now(), suggestedDays: null }}
+          today={today}
+          adding
+          actions={putAway}
+          draft={added.draft}
+          onDraft={(change) => setAdded({ ...added, draft: { ...added.draft, ...change } })}
+          next={null}
+          onNext={() => {
+            const entry = entryOf({ item: added.item, boughtAt: Date.now(), suggestedDays: null }, added.draft, today);
+            if (entry === null) return setAdded({ ...added, draft: { ...added.draft, error: "Scrivi la data di scadenza." } });
+            const refused = putAway.putAwayMany([entry]).get(added.item.id);
+            if (refused) setAdded({ ...added, draft: { ...added.draft, error: refused } });
+            else setAdded(null);
+          }}
+          onClose={() => setAdded(null)}
         />
       ) : null}
 

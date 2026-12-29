@@ -188,3 +188,28 @@ test("what another phone consumes leaves the selection", async ({ page, browser 
   await expect(select(page, "Ricotta fresca")).not.toBeChecked();
   await context.close();
 });
+
+test("Aggiungi uses the same sheet as Metti via: a number and a date, then it is in the pantry", async ({ page }) => {
+  const name = "Burrata fresca";
+  await page.goto("/");
+  await waitSynced(page);
+  await page.goto("/#/dispensa");
+  await page.getByRole("button", { name: "Aggiungi alla dispensa" }).click();
+  const search = page.getByRole("textbox", { name: "Aggiungi alla dispensa" });
+  await search.fill(name);
+  await search.press("Enter");
+  const sheet = page.getByRole("dialog", { name: `Aggiungi ${name}` });
+  // Never followed: asks for a date, and "Conta i pezzi" is in the menu.
+  await sheet.locator("summary").click();
+  await sheet.getByRole("menuitem", { name: "Conta i pezzi" }).click();
+  await sheet.getByRole("button", { name: `Un pezzo in più di ${name}`, exact: true }).click();
+  await sheet.getByLabel(`Data di scadenza di ${name}`, { exact: true }).fill("0301");
+  await sheet.getByRole("button", { name: "Aggiungi", exact: true }).click();
+  await expect(sheet).toBeHidden();
+  await expect(toast(page)).toContainText(`Messo via: ${name} · ne restano 2`);
+  await expect(row(page, name)).toBeVisible();
+  await undo(page);
+  await expect(row(page, name)).toHaveCount(0);
+  await page.goto("/");
+  await waitSynced(page);
+});

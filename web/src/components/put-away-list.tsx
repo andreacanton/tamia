@@ -116,12 +116,14 @@ export interface PutAwaySheetProps {
   onDraft(change: Partial<CardDraft>): void;
   /** The name of the next purchase still to do, for "Avanti"; null when this is the last. */
   next: string | null;
+  /** Added from the pantry screen: what is at home already, so nothing to skip, and the button says so. */
+  adding?: boolean;
   onNext(): void;
   onClose(): void;
 }
 
 /** The dates of one purchase, written as on the pack; the pieces are divided between them. */
-export function PutAwaySheet({ row, today, actions, draft, onDraft, next, onNext, onClose }: PutAwaySheetProps) {
+export function PutAwaySheet({ row, today, actions, draft, onDraft, next, adding, onNext, onClose }: PutAwaySheetProps) {
   const { item } = row;
   const form = cardForm(item.track, draft.counting);
   const act = (action: () => void) => {
@@ -137,12 +139,13 @@ export function PutAwaySheet({ row, today, actions, draft, onDraft, next, onNext
 
   return (
     <div class="sheet-backdrop" onClick={onClose}>
-      <section class="sheet bottom-sheet putaway-sheet" role="dialog" aria-modal="true" aria-label={`Metti via ${item.name}`} onClick={(e) => e.stopPropagation()}>
+      <section class="sheet bottom-sheet putaway-sheet" role="dialog" aria-modal="true" aria-label={adding ? `Aggiungi ${item.name}` : `Metti via ${item.name}`} onClick={(e) => e.stopPropagation()}>
         <div class="sheet-handle-bar">
           <div class="sheet-handle" />
         </div>
         <div class="sheet-header">
           <h3 class="sheet-title">{item.name}</h3>
+          {adding && !form.choosing ? null : (
           <details class="putaway-more">
             <summary class="sheet-close" aria-label={`Altro su ${item.name}`}>
               <MoreIcon size={16} />
@@ -160,16 +163,19 @@ export function PutAwaySheet({ row, today, actions, draft, onDraft, next, onNext
                   {draft.counting ? "Non contare i pezzi" : "Conta i pezzi"}
                 </button>
               ) : null}
-              <button type="button" role="menuitem" aria-label={`Salta ${item.name}`} onClick={() => act(() => actions.skip(item.id))}>
-                Salta
-              </button>
-              {form.choosing ? (
+              {adding ? null : (
+                <button type="button" role="menuitem" aria-label={`Salta ${item.name}`} onClick={() => act(() => actions.skip(item.id))}>
+                  Salta
+                </button>
+              )}
+              {form.choosing && !adding ? (
                 <button type="button" role="menuitem" aria-label={`Non seguire ${item.name}`} onClick={() => act(() => actions.stop(item.id))}>
                   Non seguire
                 </button>
               ) : null}
             </div>
           </details>
+          )}
           <button type="button" class="sheet-close" aria-label="Chiudi" onClick={onClose}>
             <CloseIcon size={16} />
           </button>
@@ -198,7 +204,7 @@ export function PutAwaySheet({ row, today, actions, draft, onDraft, next, onNext
           ) : null}
 
           <button type="submit" class="consume-confirm putaway-next">
-            {next === null ? "Fatto" : `Avanti · ${next}`}
+            {next === null ? (adding ? "Aggiungi" : "Fatto") : `Avanti · ${next}`}
           </button>
         </form>
       </section>

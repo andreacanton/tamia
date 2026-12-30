@@ -411,6 +411,63 @@ Set it up once, with the service above already installed; until then the job fai
 
 To revoke the pipeline's access, delete the line in `authorized_keys` and the Tailscale credential.
 
+### Staging
+
+A second deployment, on the same host as production or another one, to try a branch on a real phone before merging it. It holds one commit at a time, the last one deployed from any branch, and invented data only (`scripts/staging-seed.ts`).
+
+`.github/workflows/staging.yml` deploys each commit pushed to a pull request, and the current one when a draft becomes ready, if the pull request:
+
+- comes from a branch of this repository, not from a fork;
+- is not a work in progress: neither a draft nor titled `WIP…`;
+- is linked to an issue: it closes one, or says `Part of #n`.
+
+It does not wait for the tests. The run's summary says why a commit was not deployed. After linking an issue to a pull request, push again or run the workflow again. To deploy any pushed branch by hand, whatever its pull request:
+
+```bash
+scripts/staging.sh [branch]           # default: the current branch
+scripts/staging.sh --reset [branch]   # same, from an empty database
+```
+
+The database is kept between deploys, so a phone stays in step with it. It starts again from the invented data with `--reset`, or by itself when it has more migrations than the commit, since the server refuses a newer database. After that, clear the site's data on each phone too: it still holds the old log and its position in it, and would skip the new events.
+
+*How branches are kept away from production:* their code runs on the host before anyone reviews it, so only the image comes from the branch.
+
+- The workflow starts from the `ci` run (`workflow_run`), so its file and its rules come from `main`, and only `main` can use the `staging` environment that holds the credentials. `pull_request` would let a branch rewrite the rules, and GitHub blocks `pull_request_target` by default in public repositories.
+- The host takes `docker-compose.staging.yml`, the scripts and the seed from `main`, and refuses commits that are on no branch of this repository.
+- The containers have their own network instead of the host's, where any process can reach production on localhost and send it any identity. The server still binds loopback only, so `scripts/staging-proxy.ts` forwards the published port to it.
+- The SSH key can only start a staging deploy, and is not the production one.
+
+A branch can still reach the Internet (push notifications need it) and the local network, like any other container: give write access to the repository only to people and agents you trust with that.
+
+*Why the image is built on the host:* it needs no registry tag. *Why behind Tailscale like production:* the identity check is the same, so `DEV_USER` stays refused. As in production, a tagged device has no user, and its API calls get a 401.
+
+Set it up once. Until steps 4 to 6 are done the `deploy` job fails, and only the manual script works:
+
+1. On the host, clone the repository in its own folder. It needs no `.env`, and stays on `main`:
+   ```bash
+   git clone https://github.com/andreacanton/tamia ~/tamia-staging
+   ```
+2. Give it its own HTTPS origin, as a [Tailscale Service](https://tailscale.com/kb/1552/tailscale-services). In the admin console, under Services, define `tamia-staging` with the endpoint `tcp:443`. Then, under Access controls, let your devices reach it and approve the host, which must have a tag (here `tag:server`):
+   ```jsonc
+   "grants": [
+     { "src": ["autogroup:member"], "dst": ["svc:tamia-staging"], "ip": ["tcp:443"] }
+   ],
+   "autoApprovers": {
+     "services": { "svc:tamia-staging": ["tag:server"] }
+   }
+   ```
+   Without the grant the name does not resolve on your devices. Without `autoApprovers` you have to approve the host by hand in the service's page, again each time the service is cleared and announced anew. Then announce it, on the host:
+   ```bash
+   tailscale serve --service=svc:tamia-staging --https=443 http://127.0.0.1:3201
+   ```
+3. On your computer, set `STAGING_HOST` in `.env` to the host's SSH destination, and try `scripts/staging.sh main`.
+4. For the automatic deploy, set up `tag:ci` as in [Deploy from the pipeline](#deploy-from-the-pipeline), step 1, and create a second Tailscale credential as in step 2, with `:environment:staging` at the end of the subject.
+5. Create a second SSH key as in step 3 (`-C tamia-ci-staging -f ./tamia-ci-staging`), with this line on the host:
+   ```
+   restrict,from="100.64.0.0/10,fd7a:115c:a1e0::/48",command="$HOME/tamia-staging/scripts/staging-deploy.sh" ssh-ed25519 AAAA... tamia-ci-staging
+   ```
+6. On GitHub, repeat step 5 with `staging` in place of `production` and the new key and credential. The environment still allows `main` only, because the workflow runs from there.
+
 ## License
 
 [MIT](LICENSE)

@@ -60,7 +60,7 @@ An epic has one branch and one main pull request; its parts are merged into that
 ## Pull requests
 
 - Every branch enters `main` through a pull request, directly or through its epic branch.
-- A draft pull request (`gh pr create --draft`) marks work not ready yet; mark it ready (`gh pr ready`) when it is ready for review.
+- A draft pull request (`gh pr create --draft`) marks work not ready yet; mark it ready (`gh pr ready`) when it is ready for review. Drafts do not go to staging.
 - Before opening it: `bun run typecheck` and `bun test` pass. If the Keep import parser changes, rerun it on the real export and write in the description only whether the parsed and unparsed counts got better, worse or stayed the same, without numbers.
 - A change to the design updates the README in the same pull request.
 - New dependencies follow the policy in `AGENTS.md`: none without asking.
@@ -74,7 +74,9 @@ An epic has one branch and one main pull request; its parts are merged into that
 - `publish` (`ubuntu-24.04-arm`, only on push to `main` after `build` and `e2e`): builds and pushes `ghcr.io/andreacanton/tamia:latest` and `ghcr.io/andreacanton/tamia:sha-<short>`.
 - `deploy` (`ubuntu-latest`, only on push to `main` after `publish`): joins the tailnet and starts the update on the host over SSH, then waits for its outcome. Setup and access limits are in the README ("Deploy from the pipeline").
 
-The `deploy` job is the only thing that updates the host; if it fails, run it again (`gh run rerun <run id> --failed`). It starts a systemd user service that runs `scripts/update.sh`, which fast-forwards the clone to `origin/main`, runs `docker compose pull` and recreates the container only when the image or `docker-compose.yml` changed (recording the healthy image ID and commit in `$DATA_DIR/.update-applied`). So a change to the script or to `docker-compose.yml` normally reaches the host together with the image built from the same commit. It must also work with the previous image: for a rollback, or when another merge lands during a deploy. The GHCR image is public, so no credentials are needed. Setup and rollback are in the README ("Self-hosting (Docker + Tailscale)", "Updating & rollback").
+`.github/workflows/staging.yml` starts with every `ci` run of a pull request and puts its commit on staging, without waiting for the tests, only if the pull request is ready (not a draft, no `WIP` in front of the title) and linked to an issue (`Closes #n`, or `Part of #n` for the parts of an epic). Staging holds one commit: the last deployed replaces the others. Rules, limits and setup are in the README ("Staging").
+
+The `deploy` job is the only thing that updates production; if it fails, run it again (`gh run rerun <run id> --failed`). It starts a systemd user service that runs `scripts/update.sh`, which fast-forwards the clone to `origin/main`, runs `docker compose pull` and recreates the container only when the image or `docker-compose.yml` changed (recording the healthy image ID and commit in `$DATA_DIR/.update-applied`). So a change to the script or to `docker-compose.yml` normally reaches the host together with the image built from the same commit. It must also work with the previous image: for a rollback, or when another merge lands during a deploy. The GHCR image is public, so no credentials are needed. Setup and rollback are in the README ("Self-hosting (Docker + Tailscale)", "Updating & rollback").
 
 ## Dependency updates
 

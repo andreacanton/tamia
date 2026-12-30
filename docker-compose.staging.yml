@@ -1,0 +1,35 @@
+# Staging deployment (README, "Staging"), used only by scripts/staging-deploy.sh, which
+# always takes this file from main: the branch being tried provides the image and nothing else.
+name: tamia-staging
+services:
+  # Owns the network of the two containers and the only port. The server listens on
+  # 127.0.0.1, here the loopback of this network and not the host's, so a branch cannot
+  # reach the production server, which trusts whoever can.
+  proxy:
+    image: docker.io/oven/bun:1.5.0
+    command: ["bun", "/proxy.ts"]
+    restart: unless-stopped
+    user: "1000:1000"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "127.0.0.1:3201:3201"
+    volumes:
+      - ./scripts/staging-proxy.ts:/proxy.ts:ro
+  tamia:
+    image: tamia:staging
+    restart: unless-stopped
+    depends_on: [proxy]
+    network_mode: service:proxy
+    # Pinned here, so the branch's Dockerfile cannot change them.
+    user: "1000:1000"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      NODE_ENV: production
+      DATABASE_PATH: /data/tamia.db
+      PORT: "3200"
+      TZ: Europe/Rome
+    volumes:
+      # Not ./data: that is where production keeps its database in its own clone.
+      - ./data/staging:/data

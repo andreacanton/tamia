@@ -262,3 +262,9 @@ test("the staging icon is the app's icon with something over it", () => {
   expect(staging.startsWith(app)).toBe(true);
   expect(staging.slice(app.length)).toContain("<path");
 });
+
+test("the staging manifest is the app's manifest with another name", async () => {
+  const app = await Bun.file(join(SCRIPTS, "../web/public/manifest.webmanifest")).json();
+  const staging = await Bun.file(join(SCRIPTS, "staging-manifest.webmanifest")).json();
+  expect(staging).toEqual({ ...app, name: "Tamia Staging", short_name: "Tamia Staging" });
+});

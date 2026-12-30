@@ -35,3 +35,4 @@ services:
       - ./data/staging:/data
       # Tells the staging app from the real one on the phone, whatever the branch.
       - ./scripts/staging-icon.svg:/app/web/dist/icon.svg:ro
+      - ./scripts/staging-manifest.webmanifest:/app/web/dist/manifest.webmanifest:ro

@@ -413,7 +413,7 @@ To revoke the pipeline's access, delete the line in `authorized_keys` and the Ta
 
 ### Staging
 
-A second deployment, on the same host as production or another one, to try a branch on a real phone before merging it. It holds one commit at a time, the last one deployed from any branch, and invented data only (`scripts/staging-seed.ts`). Its icon has a large alpha over it (`scripts/staging-icon.svg`, mounted over the app's), so on a phone it is not mistaken for the real one. A phone that already has it installed can keep the old icon until it is installed again.
+A second deployment, on the same host as production or another one, to try a branch on a real phone before merging it. It holds one commit at a time, the last one deployed from any branch, and invented data only (`scripts/staging-seed.ts`). It installs as "Tamia Staging", with a large alpha over the icon, so on a phone it is not mistaken for the real one: `scripts/staging-manifest.webmanifest` and `scripts/staging-icon.svg` are mounted over the app's files. A phone that already has it installed can keep the old name and icon until it is installed again.
 
 `.github/workflows/staging.yml` deploys each commit pushed to a pull request, and the current one when a draft becomes ready, if the pull request:
 

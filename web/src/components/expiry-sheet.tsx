@@ -3,8 +3,8 @@ import { DomainError, type Item } from "@tamia/domain";
 import { useState } from "preact/hooks";
 import { newLot, parseTypedDay, typedDay, typedPieces, type LotDraft } from "../put-away.ts";
 import type { Store } from "../store/index.ts";
-import { CloseIcon } from "./icons.tsx";
 import { LotsEditor } from "./lots-editor.tsx";
+import { Sheet } from "./sheet.tsx";
 
 /**
  * Store mode sheet for the expiry dates just read on the packs of what is in the cart, each with its pieces: two yogurts with one date and
@@ -34,29 +34,18 @@ export function ExpirySheet({ store, item, today, onClose, onSaved }: { store: S
   }
 
   return (
-    <div class="sheet-backdrop" onClick={onClose}>
-      <section class="sheet bottom-sheet" role="dialog" aria-modal="true" aria-label={`Scadenza di ${item.name}`} onClick={(e) => e.stopPropagation()}>
-        <div class="sheet-handle-bar">
-          <div class="sheet-handle" />
-        </div>
-        <div class="sheet-header">
-          <h3 class="sheet-title">{item.name} · scadenza</h3>
-          <button type="button" class="sheet-close" aria-label="Chiudi" onClick={onClose}>
-            <CloseIcon size={16} />
-          </button>
-        </div>
-        <form class="putaway-sheet-body" onSubmit={submit}>
-          <LotsEditor lots={lots} today={today} name={item.name} withPieces={true} onChange={(next) => { setLots(next); setError(null); }} />
-          {error ? (
-            <p role="alert" class="error">
-              {error}
-            </p>
-          ) : null}
-          <button type="submit" class="consume-confirm putaway-next" disabled={unfinished}>
-            Salva
-          </button>
-        </form>
-      </section>
-    </div>
+    <Sheet label={`Scadenza di ${item.name}`} title={`${item.name} · scadenza`} onClose={onClose}>
+      <form class="putaway-sheet-body" onSubmit={submit}>
+        <LotsEditor lots={lots} today={today} name={item.name} withPieces={true} onChange={(next) => { setLots(next); setError(null); }} />
+        {error ? (
+          <p role="alert" class="error">
+            {error}
+          </p>
+        ) : null}
+        <button type="submit" class="consume-confirm putaway-next" disabled={unfinished}>
+          Salva
+        </button>
+      </form>
+    </Sheet>
   );
 }

@@ -2,8 +2,9 @@
 import { DomainError, MAX_STOCK, piecesLeft, type PutAwayRow } from "@tamia/domain";
 import { dueTag, formatAgo, localDay, stockLabel } from "../format.ts";
 import { cardForm, entryOf, newLot, parseTypedDay, typedPieces, type CardDraft, type LotDraft, type PutAwayActions } from "../put-away.ts";
-import { ChevronRightIcon, CloseIcon, MoreIcon } from "./icons.tsx";
+import { ChevronRightIcon, MoreIcon } from "./icons.tsx";
 import { LotsEditor } from "./lots-editor.tsx";
+import { Sheet } from "./sheet.tsx";
 
 /** The count on the Home banner and under the title of the screen. */
 export const putAwayCount = (n: number) => (n === 1 ? "1 articolo" : `${n} articoli`);
@@ -138,14 +139,12 @@ export function PutAwaySheet({ row, today, actions, draft, onDraft, next, adding
   const onLot = (index: number, change: Partial<LotDraft>) => setLots(draft.lots.map((lot, i) => (i === index ? { ...lot, ...change } : lot)));
 
   return (
-    <div class="sheet-backdrop" onClick={onClose}>
-      <section class="sheet bottom-sheet putaway-sheet" role="dialog" aria-modal="true" aria-label={adding ? `Aggiungi ${item.name}` : `Metti via ${item.name}`} onClick={(e) => e.stopPropagation()}>
-        <div class="sheet-handle-bar">
-          <div class="sheet-handle" />
-        </div>
-        <div class="sheet-header">
-          <h3 class="sheet-title">{item.name}</h3>
-          {adding && !form.choosing ? null : (
+    <Sheet
+      label={adding ? `Aggiungi ${item.name}` : `Metti via ${item.name}`}
+      title={item.name}
+      class="putaway-sheet"
+      actions={
+        adding && !form.choosing ? null : (
           <details class="putaway-more">
             <summary class="sheet-close" aria-label={`Altro su ${item.name}`}>
               <MoreIcon size={16} />
@@ -175,40 +174,37 @@ export function PutAwaySheet({ row, today, actions, draft, onDraft, next, adding
               ) : null}
             </div>
           </details>
-          )}
-          <button type="button" class="sheet-close" aria-label="Chiudi" onClick={onClose}>
-            <CloseIcon size={16} />
-          </button>
-        </div>
+        )
+      }
+      onClose={onClose}
+    >
+      <form
+        class="putaway-sheet-body"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onNext();
+        }}
+      >
+        {form.dates ? (
+          <LotsEditor lots={draft.lots} today={today} name={item.name} withPieces={form.pieces} optionalDate={form.optionalDate} onChange={setLots} />
+        ) : (
+          <div class="lots-count">
+            <span class="putaway-label">Quanti</span>
+            <PiecesStepper value={draft.lots[0]!.pieces} label={item.name} onChange={(pieces) => onLot(0, { pieces })} />
+          </div>
+        )}
 
-        <form
-          class="putaway-sheet-body"
-          onSubmit={(e) => {
-            e.preventDefault();
-            onNext();
-          }}
-        >
-          {form.dates ? (
-            <LotsEditor lots={draft.lots} today={today} name={item.name} withPieces={form.pieces} optionalDate={form.optionalDate} onChange={setLots} />
-          ) : (
-            <div class="lots-count">
-              <span class="putaway-label">Quanti</span>
-              <PiecesStepper value={draft.lots[0]!.pieces} label={item.name} onChange={(pieces) => onLot(0, { pieces })} />
-            </div>
-          )}
+        {draft.error ? (
+          <p role="alert" class="error putaway-error">
+            {draft.error}
+          </p>
+        ) : null}
 
-          {draft.error ? (
-            <p role="alert" class="error putaway-error">
-              {draft.error}
-            </p>
-          ) : null}
-
-          <button type="submit" class="consume-confirm putaway-next">
-            {next === null ? (adding ? "Aggiungi" : "Fatto") : `Avanti · ${next}`}
-          </button>
-        </form>
-      </section>
-    </div>
+        <button type="submit" class="consume-confirm putaway-next">
+          {next === null ? (adding ? "Aggiungi" : "Fatto") : `Avanti · ${next}`}
+        </button>
+      </form>
+    </Sheet>
   );
 }
 

@@ -224,7 +224,14 @@ test("a purchase left without a date stays, and the others are put away", async 
   await sheet.getByLabel(`Data di scadenza di ${done}`, { exact: true }).fill(onPack(10));
   await sheet.getByRole("button", { name: /^Avanti · / }).click();
   await expect(sheetOf(page, waiting)).toBeVisible();
-  await sheetOf(page, waiting).getByRole("button", { name: "Chiudi" }).click();
+  // Escape and a tap outside the panel close it, a tap on it does not.
+  await page.keyboard.press("Escape");
+  await expect(sheetOf(page, waiting)).toBeHidden();
+  await openRow(page, waiting);
+  await sheetOf(page, waiting).getByRole("heading", { name: waiting }).click();
+  await expect(sheetOf(page, waiting)).toBeVisible();
+  await page.locator(".sheet-backdrop").click({ position: { x: 10, y: 10 } });
+  await expect(sheetOf(page, waiting)).toBeHidden();
   await expect(page.getByText("1 articolo resta qui finché non scrivi la data")).toBeVisible();
   await confirm(page).click();
   await expect(row(page, done)).toHaveCount(0);
@@ -266,6 +273,9 @@ test("three packs with three dates: put away at once, and the one eaten is consu
   await expect(card(page, name)).toContainText("1 ×");
   await card(page, name).getByRole("button", { name: `Scegli quali di ${name}` }).click();
   const which = page.getByRole("dialog", { name: `Quali di ${name}` });
+  await page.keyboard.press("Escape");
+  await expect(which).toBeHidden();
+  await card(page, name).getByRole("button", { name: `Scegli quali di ${name}` }).click();
   await which.getByRole("button", { name: /^Un pezzo in meno di / }).nth(0).click();
   await which.getByRole("button", { name: /^Un pezzo in più di / }).nth(1).click();
   await which.getByRole("button", { name: /^Fatto/ }).click();
@@ -397,6 +407,9 @@ test("a date written in the cart at the shop is there at home, and writing it is
   // One tap checks; the date is a button on the row in the cart, and nothing asks for it.
   const cart = page.getByRole("group", { name: /Nel carrello/ }).or(page.locator("details.cart-box"));
   await expect(cart.getByRole("button", { name: `Scadenza di ${undated}` })).toBeVisible();
+  await cart.getByRole("button", { name: `Scadenza di ${dated}` }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: `Scadenza di ${dated}` })).toBeHidden();
   await cart.getByRole("button", { name: `Scadenza di ${dated}` }).click();
   const sheet = page.getByRole("dialog", { name: `Scadenza di ${dated}` });
   await sheet.getByLabel(`Data di scadenza di ${dated}`).fill("3213");

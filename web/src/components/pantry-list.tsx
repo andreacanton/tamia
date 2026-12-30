@@ -5,6 +5,7 @@ import { dueTag, formatShortDay, stockLabel } from "../format.ts";
 import { capacityOf, capacityOfItem, canConsume, lotsOfItem, selectedOfItem, selectionParts, type PantrySelection } from "../pantry-selection.ts";
 import { CloseIcon } from "./icons.tsx";
 import { SectionHeader } from "./list-sections.tsx";
+import { Sheet } from "./sheet.tsx";
 
 export interface PantryRowControls {
   /** The local day, for the expiry tags. */
@@ -160,47 +161,36 @@ export function ChooseLotsSheet({
 }) {
   const total = selectedOfItem(selection, lots);
   return (
-    <div class="sheet-backdrop" onClick={onClose}>
-      <section class="sheet bottom-sheet" role="dialog" aria-modal="true" aria-label={`Quali di ${name}`} onClick={(e) => e.stopPropagation()}>
-        <div class="sheet-handle-bar">
-          <div class="sheet-handle" />
-        </div>
-        <div class="sheet-header">
-          <h3 class="sheet-title">{name} · quali?</h3>
-          <button type="button" class="sheet-close" aria-label="Chiudi" onClick={onClose}>
-            <CloseIcon size={16} />
-          </button>
-        </div>
-        <div class="pantry-choose-body">
-          <p class="pantry-choose-help">Quanti consumi di ciascuna data. Senza scegliere, si consuma prima ciò che scade prima.</p>
-          {lots.map((lot) => {
-            const pieces = selection.get(lot.key) ?? 0;
-            const label = `${name}, ${whenLabel(lot.expiresOn, today)}`;
-            const tag = lot.expiresOn === null ? null : dueTag(lot.expiresOn, today);
-            return (
-              <div key={lot.key} class="pantry-choose-lot">
-                <span class="pantry-choose-when">
-                  {tag ? <span class={`due-tag expiry-tag--${tag.tone}`}>{tag.text}</span> : <span class="due-tag expiry-tag--later">Senza data</span>}
-                  <span class="item-meta">{lot.stock === null ? "1 confezione" : `${lot.stock} in casa`}</span>
-                </span>
-                <div class="pantry-stepper" role="group" aria-label={`Pezzi da consumare di ${label}`}>
-                  <button type="button" class="qty-field-btn" aria-label={`Un pezzo in meno di ${label}`} disabled={pieces <= 0} onClick={() => onSet(lot, pieces - 1)}>
-                    −
-                  </button>
-                  <output class="pantry-pieces">{pieces}</output>
-                  <button type="button" class="qty-field-btn" aria-label={`Un pezzo in più di ${label}`} disabled={pieces >= capacityOf(lot)} onClick={() => onSet(lot, pieces + 1)}>
-                    +
-                  </button>
-                </div>
+    <Sheet label={`Quali di ${name}`} title={`${name} · quali?`} onClose={onClose}>
+      <div class="pantry-choose-body">
+        <p class="pantry-choose-help">Quanti consumi di ciascuna data. Senza scegliere, si consuma prima ciò che scade prima.</p>
+        {lots.map((lot) => {
+          const pieces = selection.get(lot.key) ?? 0;
+          const label = `${name}, ${whenLabel(lot.expiresOn, today)}`;
+          const tag = lot.expiresOn === null ? null : dueTag(lot.expiresOn, today);
+          return (
+            <div key={lot.key} class="pantry-choose-lot">
+              <span class="pantry-choose-when">
+                {tag ? <span class={`due-tag expiry-tag--${tag.tone}`}>{tag.text}</span> : <span class="due-tag expiry-tag--later">Senza data</span>}
+                <span class="item-meta">{lot.stock === null ? "1 confezione" : `${lot.stock} in casa`}</span>
+              </span>
+              <div class="pantry-stepper" role="group" aria-label={`Pezzi da consumare di ${label}`}>
+                <button type="button" class="qty-field-btn" aria-label={`Un pezzo in meno di ${label}`} disabled={pieces <= 0} onClick={() => onSet(lot, pieces - 1)}>
+                  −
+                </button>
+                <output class="pantry-pieces">{pieces}</output>
+                <button type="button" class="qty-field-btn" aria-label={`Un pezzo in più di ${label}`} disabled={pieces >= capacityOf(lot)} onClick={() => onSet(lot, pieces + 1)}>
+                  +
+                </button>
               </div>
-            );
-          })}
-          <button type="button" class="consume-confirm" onClick={onClose}>
-            Fatto · {total} {total === 1 ? "pezzo" : "pezzi"}
-          </button>
-        </div>
-      </section>
-    </div>
+            </div>
+          );
+        })}
+        <button type="button" class="consume-confirm" onClick={onClose}>
+          Fatto · {total} {total === 1 ? "pezzo" : "pezzi"}
+        </button>
+      </div>
+    </Sheet>
   );
 }
 

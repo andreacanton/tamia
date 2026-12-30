@@ -75,7 +75,8 @@ function card(ctx: ReturnType<typeof setup>, id: string, start: Partial<LotDraft
     rowText: () => textContent(rowNodes()[0]),
     rowButtons: () => buttons(rowNodes()).map((n) => n.props["aria-label"] ?? textContent(n)),
     tapRow: (label: string) => press(rowNodes(), label),
-    sheetButtons: () => buttons(sheetNodes()).map((n) => textContent(n)),
+    // Without the one that covers what is outside the panel, hidden from screen readers.
+    sheetButtons: () => buttons(sheetNodes()).filter((n) => n.props["aria-hidden"] !== "true").map((n) => textContent(n)),
     tap: (label: string) => press(sheetNodes(), label),
     type(index: number, text: string) {
       const input = sheetNodes().filter((n) => n.type === "input" && n.props.class === "putaway-date-input")[index]!;

@@ -208,6 +208,11 @@ describe("what is left at home on the rows to buy", () => {
     expect(metas(NeededSection({ ...base, rows, watchlist: { rows: watched, onCheck: () => {} } }))).toEqual(["Ne resta 1 · Nota", "Ne restano 3", "Finito · Nota", "Nota", "Ne restano 2"]);
   });
 
+  test("stands next to the brand of the price shown", () => {
+    const priced = { ...counted("a", 1), price: { cents: 250, observedOn: "2026-03-01", brand: "Marca A" } };
+    expect(metas(NeededSection({ ...base, rows: [priced] }))).toEqual(["Ne resta 1 · Marca A · Nota"]);
+  });
+
   test("is not in Store mode", () => {
     const store = { storeMode: true, onPriceClick: () => {} };
     const shown = metas(NeededSection({ ...base, ...store, rows }), WatchlistSection({ ...base, ...store, rows: watched }));

@@ -81,8 +81,8 @@ describe("prices by brand", () => {
     run({ type: "undo", events: unlinked });
     expect(at(a)).toEqual(before);
 
-    const { name, quantity, state: s, threshold, note, dueOn, repeat, noticeDays } = state.items.get(item)!;
-    const opened = { name, quantity, unit: "piece" as const, state: s, threshold, note, dueOn, repeat, noticeDays };
+    const { id: _, unit: __, state: s, ...rest } = state.items.get(item)!;
+    const opened = { ...rest, unit: "piece" as const, state: s };
     const saved = run({ type: "saveItem", itemId: item, opened, fields: { ...opened, unit: "kg" }, places: [] });
     expect(at(a)).toEqual([]);
     run({ type: "undo", events: saved });

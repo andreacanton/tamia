@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { reloadSynced } from "./helpers.ts";
+import { archive, reloadSynced } from "./helpers.ts";
 
 interface LoggedEvent {
   entity: string;
@@ -23,30 +23,61 @@ async function serverField(page: Page, name: string, field: string): Promise<unk
   return events.findLast((e) => e.entity === "item" && ids.has(e.entityId) && e.field === field)?.value;
 }
 
-test("add, check, undo and check again", async ({ page }) => {
+test("add, archive and undo", async ({ page }) => {
   await page.goto("/");
   const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" });
   const needed = page.getByRole("region", { name: /Da comprare/ });
-  await expect(page.getByRole("button", { name: "Spuntati di recente" })).toHaveCount(0);
 
   await quickAdd.fill("Latte di prova");
   await quickAdd.press("Enter");
   await expect(needed.getByText("Latte di prova")).toBeVisible();
+  await expect(needed.getByRole("checkbox")).toHaveCount(0);
 
-  await needed.getByRole("checkbox", { name: "Spunta Latte di prova" }).click();
-  await expect(needed.getByText("Latte di prova")).toBeHidden();
-
-  await page.getByRole("status").getByRole("button", { name: "Annulla" }).click();
-  await expect(needed.getByText("Latte di prova")).toBeVisible();
-
-  await needed.getByRole("checkbox", { name: "Spunta Latte di prova" }).click();
-  await expect(needed.getByText("Latte di prova")).toBeHidden();
+  await archive(page, "Latte di prova");
   await page.getByRole("status").getByRole("button", { name: "Annulla" }).click();
   await expect(needed.getByText("Latte di prova")).toBeVisible();
 
   // The state survives a reload: it is on the server, not only in this page.
   await reloadSynced(page);
   await expect(page.getByRole("region", { name: /Da comprare/ }).getByText("Latte di prova")).toBeVisible();
+});
+
+test("the quantity goes up and down on the row, and by adding the item again, with no toast", async ({ page }) => {
+  await page.goto("/");
+  const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" });
+  const row = page.getByRole("region", { name: /Da comprare/ }).getByRole("listitem").filter({ hasText: "Orzo di prova" });
+  const more = row.getByRole("button", { name: "Uno in più di Orzo di prova" });
+  const less = row.getByRole("button", { name: "Uno in meno di Orzo di prova" });
+  const count = row.locator(".row-count");
+  await quickAdd.fill("Orzo di prova");
+  await quickAdd.press("Enter");
+  await expect(more).toBeVisible();
+  await expect(less).toHaveCount(0);
+
+  // "+" and the text stay where they are when "−" appears, so it can be tapped again and again.
+  const before = [await more.boundingBox(), await row.boundingBox()];
+  await more.click();
+  await more.click();
+  await expect(count).toHaveText("3");
+  expect([await more.boundingBox(), await row.boundingBox()]).toEqual(before);
+  await expect(page.getByRole("button", { name: "Annulla" })).toHaveCount(0);
+  await expect.poll(() => serverField(page, "Orzo di prova", "quantity")).toBe("3");
+
+  await less.click();
+  await less.click();
+  await expect(count).toHaveText("1");
+  await expect(less).toBeDisabled();
+
+  await quickAdd.fill("orzo di prova");
+  await quickAdd.press("Enter");
+  await expect(count).toHaveText("2");
+  await expect(page.getByRole("button", { name: "Annulla" })).toHaveCount(0);
+
+  await quickAdd.fill("Orzo di prova 5");
+  await quickAdd.press("Enter");
+  await expect(count).toHaveText("5");
+  await reloadSynced(page);
+  await expect(count).toHaveText("5");
 });
 
 test("item sheet details: edit quantity persists and Catalogo takes the item off the list with undo", async ({ page }) => {
@@ -95,7 +126,7 @@ test("item sheet: another phone's change to a field left alone survives the save
     data: { events: [{ id: crypto.randomUUID(), entity: "item", entityId, field: "quantity", value: "6", at: Date.now(), clientId: "e2e-other" }] },
   });
   expect(res.ok()).toBe(true);
-  await expect(needed.getByRole("listitem").filter({ hasText: "Kefir di prova" })).toContainText("× 6");
+  await expect(needed.getByRole("listitem").filter({ hasText: "Kefir di prova" }).locator(".row-count")).toHaveText("6");
   await sheet.getByRole("button", { name: "Salva", exact: true }).click();
   await expect.poll(() => serverField(page, "Kefir di prova", "note")).toBe("Magro");
   expect(await serverField(page, "Kefir di prova", "quantity")).toBe("6");

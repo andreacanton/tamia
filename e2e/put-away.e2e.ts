@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { waitSynced } from "./helpers.ts";
+import { archive, buyInStore, waitSynced } from "./helpers.ts";
 
 const needed = (page: Page) => page.getByRole("region", { name: /Da comprare/ });
 const quickAdd = (page: Page) => page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" });
@@ -39,8 +39,7 @@ async function add(page: Page, name: string) {
 
 async function buy(page: Page, name: string) {
   await add(page, name);
-  await needed(page).getByRole("checkbox", { name: `Spunta ${name}` }).click();
-  await expect(needed(page).getByRole("button", { name, exact: true })).toHaveCount(0);
+  await buyInStore(page, name);
 }
 
 async function openPutAway(page: Page) {
@@ -65,18 +64,6 @@ async function expiriesOf(page: Page, name: string, ...expected: string[]) {
   await expect(sheet).toBeHidden();
 }
 
-async function swipeLeft(page: Page, target: Locator) {
-  await target.evaluate((el) => el.scrollIntoView({ block: "center" }));
-  const box = (await target.boundingBox())!;
-  const x = box.x + box.width / 2;
-  const y = box.y + box.height / 2;
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x - 250, y, { steps: 10 });
-  await page.waitForTimeout(100);
-  await page.mouse.up();
-}
-
 // The database is shared by all the e2e files: the purchases of the tests before would be put away with these.
 /** The rare actions of a sheet are in its menu: opens it and presses one. */
 async function menuItem(sheet: Locator, name: string) {
@@ -99,7 +86,7 @@ test.beforeEach(async ({ page }) => {
   await waitSyncedAtHome(page);
 });
 
-test("checks on Home and in Store mode arrive, also live; archiving and undone checks do not", async ({ page, context }) => {
+test("checks in Store mode arrive, also live; archiving on Home and checks put back do not", async ({ page, context }) => {
   await page.goto("/");
   const res = await page.request.post("/api/events", {
     data: {
@@ -124,7 +111,7 @@ test("checks on Home and in Store mode arrive, also live; archiving and undone c
 
   await add(page, "Farina di riso");
   await add(page, "Candele lunghe");
-  await swipeLeft(page, needed(page).getByRole("listitem").filter({ hasText: "Candele lunghe" }));
+  await archive(page, "Candele lunghe");
   await expect(toast(page)).toContainText("Archiviato: Candele lunghe");
 
   await page.reload();
@@ -137,7 +124,7 @@ test("checks on Home and in Store mode arrive, also live; archiving and undone c
 
   await buy(page, "Senape antica");
   await expect(row(other, "Senape antica")).toBeVisible();
-  await undo(page);
+  await add(page, "Senape antica");
   await expect(row(other, "Senape antica")).toHaveCount(0);
   // Back to buy, it is not to put away.
   await add(page, "Latte d'avena");

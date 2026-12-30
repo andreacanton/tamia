@@ -448,7 +448,10 @@ function add(state: DomainState, ctx: PlanContext, text: string): DomainEvent[] 
       if (nextThreshold.threshold !== null) out.setIfChanged("item", existing.id, "threshold", nextThreshold.threshold, existing.threshold);
       out.setIfChanged("item", existing.id, "note", nextThreshold.note, existing.note);
     }
-    if (parsed.quantity !== null) out.setIfChanged("item", existing.id, "quantity", parsed.quantity, existing.quantity);
+    // Already to buy and written again with no quantity: one more. Free text ("500 g") has no "one more".
+    const count = existing.state === "needed" && !parsed.threshold ? quantityCount(existing.quantity) : null;
+    const quantity = parsed.quantity ?? (count === null ? null : String(count + 1));
+    if (quantity !== null) out.setIfChanged("item", existing.id, "quantity", quantity, existing.quantity);
     return out.events;
   }
   const id = ctx.newId();

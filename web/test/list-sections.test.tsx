@@ -131,60 +131,63 @@ describe("NeededSection", () => {
     expect(dragBtn).toBeDefined();
   });
 
-  test("shows counts from 2 up as \"× N\" and free text as is, without a stepper", () => {
-    const homeTree = NeededSection({
+  test("in Store mode counts show from 2 up as \"× N\" and free text as is, with no stepper", () => {
+    const tree = NeededSection({
       rows: [
-        { item: makeItem({ id: "q1", name: "Latte fresco", quantity: "2" }), place: samplePlace, price: null },
-        { item: makeItem({ id: "q3", name: "Uova bio", quantity: "1" }), place: samplePlace, price: null },
+        { item: makeItem({ id: "q1", name: "Pasta corta", quantity: "x3" }), price: null },
+        { item: makeItem({ id: "q2", name: "Uova", quantity: "1" }), price: null },
+        { item: makeItem({ id: "q3", name: "Farro", quantity: "500 g" }), price: null },
       ],
-      emptyMessage: "Niente da comprare.",
-      onCheck: () => {},
-      onOpen: () => {},
-    });
-    const badges = collectNodes(homeTree).filter((n) => n.props.class === "qty-badge");
-    expect(badges.map(textContent)).toEqual(["× 2"]);
-
-    const storeTree = NeededSection({
-      rows: [{ item: makeItem({ id: "q2", name: "Pasta corta", quantity: "x3" }), price: null }],
-      emptyMessage: "Niente da comprare qui.",
+      emptyMessage: "-",
       storeMode: true,
+      onPriceClick: () => {},
       onCheck: () => {},
       onOpen: () => {},
     });
-    expect(textContent(storeTree)).toContain("× 3");
+    expect(textContent(tree)).toContain("× 3");
+    expect(textContent(tree)).not.toContain("× 1");
+    expect(textContent(tree)).toContain("500 g");
+    expect(collectNodes(tree).some((n) => /quantità|uno in/i.test(String(n.props["aria-label"] ?? "")))).toBe(false);
+  });
 
-    const textTree = NeededSection({
-      rows: [{ item: makeItem({ id: "q4", name: "Farro", quantity: "500 g" }), price: null }],
-      emptyMessage: "Niente da comprare.",
-      onCheck: () => {},
-      onOpen: () => {},
+  test("on Home rows change the quantity and have no check; a swipe either way archives", () => {
+    const steps: [string, number][] = [];
+    const opened: string[] = [];
+    const row = (id: string, quantity: string | null) => ({ item: makeItem({ id, name: id, quantity }), place: null, price: null });
+    const tree = NeededSection({
+      rows: [row("uno", null), row("due", "2"), row("tornato", null), row("testo", "500 g")],
+      emptyMessage: "-",
+      onOpen: (id) => opened.push(id),
+      stepper: { stepped: new Set(["tornato"]), onStep: (id, delta) => steps.push([id, delta]) },
+      watchlist: { rows: [{ ...row("guarda", null), item: makeItem({ id: "guarda", name: "guarda", state: "watchlist" }) }] },
     });
-    expect(textContent(textTree)).toContain("500 g");
+    const nodes = collectNodes(tree).flatMap((n) => (typeof n.type === "function" ? collectNodes((n.type as (p: unknown) => unknown)(n.props)) : [n]));
+    const button = (label: string) => nodes.find((n) => n.type === "button" && n.props["aria-label"] === label);
+    expect(nodes.some((n) => n.props.type === "checkbox" || n.props.role === "checkbox")).toBe(false);
+    expect(nodes.filter((n) => n.type === "li").map((n) => n.props["data-swipe"])).toEqual(Array(5).fill("archive"));
+
+    // "−" is there from 2 up, or once stepped, when at 1 it is disabled.
+    expect(button("Uno in meno di uno")).toBeUndefined();
+    expect(button("Uno in meno di due")!.props.disabled).toBe(false);
+    expect(button("Uno in meno di tornato")!.props.disabled).toBe(true);
+    (button("Uno in più di uno")!.props.onClick as () => void)();
+    (button("Uno in meno di due")!.props.onClick as () => void)();
+    expect(steps).toEqual([["uno", 1], ["due", -1]]);
+
+    expect(button("Uno in più di testo")).toBeUndefined();
+    (button("Quantità di testo: 500 g")!.props.onClick as () => void)();
+    expect(opened).toEqual(["testo"]);
+    expect(button("Uno in più di guarda")).toBeUndefined();
   });
 
-  test("rows have no quantity stepper, on Home or in Store mode", () => {
-    const rows: HomeRow[] = [
-      { item: makeItem({ id: "s1", name: "Uova", quantity: "2" }), place: null, price: null },
-      { item: makeItem({ id: "s2", name: "Farro", quantity: "500 g" }), place: null, price: null },
-    ];
-    for (const tree of [
-      NeededSection({ rows, emptyMessage: "-", onCheck: () => {}, onOpen: () => {} }),
-      NeededSection({ rows, emptyMessage: "-", storeMode: true, onPriceClick: () => {}, onCheck: () => {}, onOpen: () => {} }),
-    ]) {
-      const labels = collectNodes(tree).map((n) => String(n.props["aria-label"] ?? ""));
-      expect(labels.some((l) => /quantità/i.test(l))).toBe(false);
-    }
-  });
-
-  test("a row has one meta line, the price on the right and nothing in its place without a price on Home", () => {
+  test("a row has one meta line, with the price in it on Home", () => {
     const rows: HomeRow[] = [
       { item: makeItem({ id: "m1", name: "Latte", note: "Fresco", quantity: "2" }), place: samplePlace, price: { cents: 129, observedOn: "2026-11-29" } },
       { item: makeItem({ id: "m2", name: "Detersivo", note: "Ricarica" }), place: samplePlace, price: null },
     ];
     const nodes = collectNodes(NeededSection({ rows, emptyMessage: "-", onCheck: () => {}, onOpen: () => {} }));
     const cards = nodes.filter((n) => n.type === "li");
-    expect(textContent(cards[0]!)).toContain("Bottega AlfaFresco");
-    expect(textContent(cards[0]!)).toContain("1,29 €/kg");
+    expect(textContent(cards[0]!)).toContain("Bottega Alfa1,29 €/kg · Fresco");
     expect(collectNodes(cards[1]!).some((n) => n.props.class === "item-side")).toBe(false);
     expect(collectNodes(cards[1]!).some((n) => n.props.class === "store-price-btn")).toBe(false);
   });
@@ -210,7 +213,7 @@ describe("what is left at home on the rows to buy", () => {
 
   test("stands next to the brand of the price shown", () => {
     const priced = { ...counted("a", 1), price: { cents: 250, observedOn: "2026-03-01", brand: "Marca A" } };
-    expect(metas(NeededSection({ ...base, rows: [priced] }))).toEqual(["Ne resta 1 · Marca A · Nota"]);
+    expect(metas(NeededSection({ ...base, rows: [priced] }))).toEqual(["Ne resta 1 · 2,50 €/kg · Marca A · Nota"]);
   });
 
   test("is not in Store mode", () => {

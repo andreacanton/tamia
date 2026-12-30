@@ -1,12 +1,12 @@
 import { expect, test, type Browser } from "@playwright/test";
-import { reloadSynced, waitSynced } from "./helpers.ts";
+import { archive, reloadSynced, waitSynced } from "./helpers.ts";
 
 async function userPage(browser: Browser, baseURL: string, login: string) {
   const context = await browser.newContext({ baseURL, extraHTTPHeaders: { "Tailscale-User-Login": login } });
   return { context, page: await context.newPage() };
 }
 
-test("a check made in one context appears in the other within 3 s", async ({ browser, baseURL }) => {
+test("a change made in one context appears in the other within 3 s", async ({ browser, baseURL }) => {
   const a = await userPage(browser, baseURL!, "alice@example.com");
   const b = await userPage(browser, baseURL!, "luca@example.com");
   await a.page.goto("/");
@@ -18,13 +18,13 @@ test("a check made in one context appears in the other within 3 s", async ({ bro
   const neededB = b.page.getByRole("region", { name: /Da comprare/ });
   await expect(neededB.getByText("Biscotti live")).toBeVisible({ timeout: 3000 });
 
-  await a.page.getByRole("region", { name: /Da comprare/ }).getByRole("checkbox", { name: "Spunta Biscotti live" }).click();
+  await archive(a.page, "Biscotti live");
   await expect(neededB.getByText("Biscotti live")).toBeHidden({ timeout: 3000 });
   await a.context.close();
   await b.context.close();
 });
 
-test("offline, the app reloads from the service worker, checks apply at once and sync when back online", async ({ browser, baseURL }) => {
+test("offline, the app reloads from the service worker, changes apply at once and sync when back online", async ({ browser, baseURL }) => {
   const a = await userPage(browser, baseURL!, "alice@example.com");
   const b = await userPage(browser, baseURL!, "luca@example.com");
   await a.page.goto("/");
@@ -49,7 +49,7 @@ test("offline, the app reloads from the service worker, checks apply at once and
   await a.page.reload();
   await expect(neededA.getByText("Pasta offline")).toBeVisible();
 
-  await neededA.getByRole("checkbox", { name: "Spunta Pasta offline" }).click();
+  await archive(a.page, "Pasta offline");
   await expect(neededA.getByText("Pasta offline")).toBeHidden();
   await expect(a.page.getByRole("img", { name: "Offline" })).toBeVisible();
   await expect(neededB.getByText("Pasta offline")).toBeVisible();

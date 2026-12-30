@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { waitSynced } from "./helpers.ts";
+import { archive, swipe, waitSynced } from "./helpers.ts";
 
 const needed = (page: Page) => page.getByRole("region", { name: /Da comprare/ });
 const pantry = (page: Page) => page.getByRole("region", { name: /Da consumare/ });
@@ -9,7 +9,7 @@ const quickAdd = (page: Page) => page.getByRole("textbox", { name: "Aggiungi o c
 const toast = (page: Page) => page.getByRole("status").filter({ has: page.getByRole("button", { name: "Annulla" }) });
 const undo = (page: Page) => toast(page).getByRole("button", { name: "Annulla" }).click();
 
-/** A new item with expired pieces at home, checked off the list: it shows in "Da consumare". */
+/** A new item with expired pieces at home, taken off the list: it shows in "Da consumare". */
 async function expired(page: Page, name: string, stock: number) {
   await page.goto("/");
   await quickAdd(page).fill(name);
@@ -22,27 +22,13 @@ async function expired(page: Page, name: string, stock: number) {
   await sheet.getByLabel("Scadenza", { exact: true }).fill("2020-01-01");
   await sheet.getByRole("button", { name: "Salva", exact: true }).click();
   await expect(sheet).toBeHidden();
-  await needed(page).getByRole("checkbox", { name: `Spunta ${name}` }).click();
-  await expect(row(needed(page), name)).toHaveCount(0);
+  await archive(page, name);
 }
 
 async function toBuy(page: Page, name: string) {
   await quickAdd(page).fill(name);
   await quickAdd(page).press("Enter");
   await expect(row(needed(page), name)).toBeVisible();
-}
-
-/** Clear of the header, the toast and the bottom bar. */
-async function swipe(page: Page, target: Locator, dx: number) {
-  await target.evaluate((el) => el.scrollIntoView({ block: "center" }));
-  const box = (await target.boundingBox())!;
-  const x = box.x + box.width / 2;
-  const y = box.y + box.height / 2;
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x + dx, y, { steps: 10 });
-  await page.waitForTimeout(100);
-  await page.mouse.up();
 }
 
 test("on Home a selection takes the add bar, which comes back with its text; Consuma N and Annulla", async ({ page }) => {
@@ -91,15 +77,10 @@ test("the same item to consume and to buy: each row acts on its own", async ({ p
 
   await swipe(page, buy, 250);
   await expect(buy).toHaveCount(0);
-  await expect(toast(page)).toContainText(`Spuntato: ${name}`);
+  await expect(toast(page)).toContainText(`Archiviato: ${name}`);
   await expect(eat).toContainText("Ne resta 1");
   await undo(page);
   await expect(buy).toBeVisible();
-
-  await buy.getByRole("checkbox").click();
-  await expect(buy).toHaveCount(0);
-  await expect(eat).toContainText("Ne resta 1");
-  await undo(page);
 
   await select(page, name).check();
   await page.getByRole("button", { name: "Consuma 1", exact: true }).click();

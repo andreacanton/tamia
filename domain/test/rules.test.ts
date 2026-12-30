@@ -124,7 +124,7 @@ describe("plan", () => {
     expect(events.every((e) => e.prev === undefined)).toBe(true);
   });
 
-  test("add sets quantity from parsed text on new and existing items, leaving existing unchanged when absent", () => {
+  test("add sets quantity from parsed text on new and existing items, adding one to an item already to buy when absent", () => {
     let state = DomainState.empty;
     const created = run(state, { type: "add", text: "Item A x3" }, 100);
     const id = itemId(created.state, "Item A");
@@ -140,15 +140,17 @@ describe("plan", () => {
       quantity: "2",
     });
 
-    // Absent quantity leaves an existing item's quantity untouched.
-    const untouched = run(withMax.state, { type: "add", text: "Item A" }, 300);
-    expect(untouched.events).toEqual([]);
-    expect(untouched.state.items.get(id)!.quantity).toBe("3");
+    // Absent quantity: one more of what is already to buy.
+    const oneMore = run(withMax.state, { type: "add", text: "Item A" }, 300);
+    expect(oneMore.events.map((e) => [e.field, e.value, e.prev])).toEqual([["quantity", "4", "3"]]);
+    const first = run(oneMore.state, { type: "add", text: "Item E" }, 310);
+    const second = run(first.state, { type: "add", text: "item e" }, 320);
+    expect(second.state.items.get(itemId(second.state, "Item E"))!.quantity).toBe("2");
 
     // Explicit quantity updates an existing item with prev.
-    const updated = run(untouched.state, { type: "add", text: "Item A 5" }, 400);
+    const updated = run(oneMore.state, { type: "add", text: "Item A 5" }, 400);
     expect(updated.state.items.get(id)!.quantity).toBe("5");
-    expect(updated.events.find((e) => e.field === "quantity")).toMatchObject({ value: "5", prev: "3" });
+    expect(updated.events.find((e) => e.field === "quantity")).toMatchObject({ value: "5", prev: "4" });
 
     // Custom non-numeric quantity stays intact when reactivating or adding without quantity.
     state = run(updated.state, { type: "editItem", itemId: id, fields: { quantity: "2 buste" } }, 500).state;

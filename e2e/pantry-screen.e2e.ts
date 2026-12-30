@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { waitSynced } from "./helpers.ts";
+import { archive, waitSynced } from "./helpers.ts";
 
 const needed = (page: Page) => page.getByRole("region", { name: /Da comprare/ });
 const toast = (page: Page) => page.getByRole("status").filter({ has: page.getByRole("button", { name: "Annulla" }) });
@@ -10,7 +10,7 @@ const select = (page: Page, name: string) => page.getByRole("checkbox", { name: 
 const consume = (page: Page, pieces: number) => page.getByRole("button", { name: `Consuma ${pieces}`, exact: true });
 const anyConsume = (page: Page) => page.getByRole("button", { name: /^Consuma \d/ });
 
-/** A new item set up in the "Dispensa" tab of its sheet, then checked off the list. */
+/** A new item set up in the "Dispensa" tab of its sheet, then taken off the list. */
 async function stored(page: Page, name: string, { stock, stockMin, expiresOn }: { stock?: number; stockMin?: number; expiresOn?: string }) {
   await page.goto("/");
   const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" });
@@ -26,8 +26,7 @@ async function stored(page: Page, name: string, { stock, stockMin, expiresOn }: 
   if (expiresOn) await sheet.getByLabel("Scadenza", { exact: true }).fill(expiresOn);
   await sheet.getByRole("button", { name: "Salva", exact: true }).click();
   await expect(sheet).toBeHidden();
-  await needed(page).getByRole("checkbox", { name: `Spunta ${name}` }).click();
-  await expect(needed(page).getByRole("button", { name, exact: true })).toHaveCount(0);
+  await archive(page, name);
 }
 
 async function openPantry(page: Page) {
@@ -138,9 +137,9 @@ test("Ricompra from the row and from the toast puts it in Da comprare and can be
   const sheet = page.getByRole("dialog", { name: "Articolo Capsule di orzo" });
   await sheet.getByRole("button", { name: "Chiudi", exact: true }).click();
 
-  // Back to catalog by checking it on Home, so the row offers it again.
+  // Back to catalog by archiving it on Home, so the row offers it again.
   await page.getByRole("link", { name: "Torna a Casa" }).click();
-  await needed(page).getByRole("checkbox", { name: "Spunta Capsule di orzo" }).click();
+  await archive(page, "Capsule di orzo");
   await openPantry(page);
   await rebuy.click();
   await expect(toast(page)).toContainText("Da comprare: Capsule di orzo");

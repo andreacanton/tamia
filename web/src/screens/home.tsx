@@ -13,6 +13,7 @@ import { allPantryRows, ChooseLotsSheet, ConsumeBar, HomePantrySection, homePant
 import { PutAwayBanner } from "../components/put-away-list.tsx";
 import { QuickAdd } from "../components/quick-add.tsx";
 import { useRowSwipe } from "../components/row-swipe.ts";
+import { stepQuantity } from "../format.ts";
 import { pantryActions } from "../pantry-actions.ts";
 import { lotsOfItem, selectedPieces, usePantrySelection } from "../pantry-selection.ts";
 import { useStore, type Store } from "../store/index.ts";
@@ -46,6 +47,15 @@ export function Home({ store }: { store: Store }) {
   const reminderDrag = useHomeDrag(store, view.reminders, run);
   const swipe = useRowSwipe(onSwipe);
   const { consume, rebuy, step } = pantryActions(store, run, offer);
+
+  /** No toast: the opposite button undoes it. */
+  function stepNeeded(itemId: string, delta: 1 | -1) {
+    // Read now, not at the last render: quick taps must all count.
+    const item = store.getState().domain.items.get(itemId);
+    const quantity = item && stepQuantity(item.quantity, delta);
+    if (quantity === undefined) return;
+    run(() => store.dispatch({ type: "editItem", itemId, fields: { quantity } }));
+  }
 
   const sheetItem = sheetItemId ? domain.items.get(sheetItemId) : undefined;
 
@@ -97,13 +107,12 @@ export function Home({ store }: { store: Store }) {
           <NeededSection
             rows={view.needed}
             emptyMessage="Tutto preso! Usa la barra in basso per aggiungere articoli."
-            onCheck={(r) => check(r.item)}
             onOpen={setSheetItemId}
+            onStep={stepNeeded}
             dragRowProps={neededDrag.rowProps}
             dragHandleProps={neededDrag.handleProps}
             watchlist={{
               rows: view.watchlist,
-              onCheck: (r) => check(r.item),
               dragRowProps: watchlistDrag.rowProps,
               dragHandleProps: watchlistDrag.handleProps,
             }}

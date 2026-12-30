@@ -11,6 +11,12 @@ describe("swipeAction", () => {
     expect(swipeAction(-144, 360)).toBe("archive");
   });
 
+  test("a row with no check archives both ways, from 40%", () => {
+    expect(swipeAction(108, 360, 0, true)).toBeNull();
+    expect(swipeAction(144, 360, 0, true)).toBe("archive");
+    expect(swipeAction(-144, 360, 0, true)).toBe("archive");
+  });
+
   test("a flick is enough only when long and in the direction of the swipe", () => {
     expect(swipeAction(60, 360, 0.8)).toBe("check");
     expect(swipeAction(-60, 360, -0.8)).toBe("archive");

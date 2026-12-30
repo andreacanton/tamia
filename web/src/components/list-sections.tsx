@@ -1,9 +1,9 @@
 /** @jsxImportSource preact */
-import { piecesLeft, type ElsewhereRow, type Item, type Place, type PriceValue } from "@tamia/domain";
+import { piecesLeft, quantityCount, type ElsewhereRow, type Item, type Place, type PriceValue } from "@tamia/domain";
 import type { ButtonHTMLAttributes, ComponentChildren, LiHTMLAttributes } from "preact";
 import { brandsLabel, dueTag, formatMax, formatUnitPrice, memoAge, quantityLabel, repeatLabel, stockLabel } from "../format.ts";
 import type { UndoToast } from "../use-undo-toast.ts";
-import { ArchiveIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, GripIcon, RepeatIcon } from "./icons.tsx";
+import { ArchiveIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, GripIcon, MinusIcon, PlusIcon, RepeatIcon } from "./icons.tsx";
 import { Toast } from "./toast.tsx";
 
 type Accent = "needed" | "watchlist" | "reminder" | "pantry";
@@ -41,14 +41,17 @@ export function SectionHeader({
   );
 }
 
-/** What a swipe does, shown in the space the row leaves (see `useRowSwipe`): check on its left, archive on its right. */
-function SwipeActions() {
+/**
+ * What a swipe does, shown in the space the row leaves (see `useRowSwipe`): check on its left, archive on its
+ * right, or archive on both for a row with no check.
+ */
+function SwipeActions({ archiveOnly = false }: { archiveOnly?: boolean }) {
   return (
     <>
-      <span class="swipe-action swipe-action--check" aria-hidden="true">
-        <CheckIcon size={24} />
+      <span class={`swipe-action swipe-action--start ${archiveOnly ? "swipe-action--archive" : "swipe-action--check"}`} aria-hidden="true">
+        {archiveOnly ? <ArchiveIcon size={24} /> : <CheckIcon size={24} />}
       </span>
-      <span class="swipe-action swipe-action--archive" aria-hidden="true">
+      <span class="swipe-action swipe-action--end swipe-action--archive" aria-hidden="true">
         <ArchiveIcon size={24} />
       </span>
     </>
@@ -68,6 +71,33 @@ const leftAtHome = (item: Item): string | null => {
   const left = piecesLeft(item);
   return left === null ? null : stockLabel(left);
 };
+
+/** "+" alone at 1, "− N +" from 2 up. Free text ("500 g") is a button that opens the item. */
+function RowQuantity({ item, onStep, onOpen }: { item: Item; onStep(itemId: string, delta: 1 | -1): void; onOpen(itemId: string): void }) {
+  const count = quantityCount(item.quantity);
+  if (count === null) {
+    return (
+      <button type="button" class="row-qty-text" aria-label={`Quantità di ${item.name}: ${item.quantity}`} onClick={() => onOpen(item.id)}>
+        {item.quantity}
+      </button>
+    );
+  }
+  return (
+    <div class="row-stepper" role="group" aria-label={`Quantità di ${item.name}`}>
+      {count > 1 ? (
+        <>
+          <button type="button" class="row-step" aria-label={`Uno in meno di ${item.name}`} onClick={() => onStep(item.id, -1)}>
+            <MinusIcon size={18} />
+          </button>
+          <span class="row-count" aria-live="polite">{count}</span>
+        </>
+      ) : null}
+      <button type="button" class="row-step row-step--more" aria-label={`Uno in più di ${item.name}`} onClick={() => onStep(item.id, 1)}>
+        <PlusIcon size={18} />
+      </button>
+    </div>
+  );
+}
 
 /** Missing price in Store mode: the dashed ochre "+ prezzo" button. */
 function MissingPriceButton({ item, onClick }: { item: Item; onClick(item: Item): void }) {
@@ -107,9 +137,12 @@ export interface NeededSectionProps<T extends NeededListRow, W extends Watchlist
   rows: T[];
   emptyMessage: string;
   storeMode?: boolean;
-  onCheck(row: T): void;
+  /** Store mode only: without it the rows have no checkbox and a swipe either way archives. */
+  onCheck?(row: T): void;
   onOpen(itemId: string): void;
   onPriceClick?(item: Item): void;
+  /** Home only: changes the quantity from the row. */
+  onStep?(itemId: string, delta: 1 | -1): void;
   dragRowProps?: DragRowPropsFn;
   dragHandleProps?: DragHandlePropsFn;
   /** Home only: watchlist rows at the end of the same list, not counted, reordered among themselves. */
@@ -119,9 +152,10 @@ export interface NeededSectionProps<T extends NeededListRow, W extends Watchlist
 }
 
 /**
- * "Da comprare": checkbox, name, one meta line, price on the right, drag handle. The quantity is a "× N"
- * badge under the price on Home and plain text at the start of the meta line in Store mode, where the price
- * is a button (or the dashed "+ prezzo" one while missing).
+ * "Da comprare": name, one meta line, drag handle. On Home the list is written: the quantity is a stepper on
+ * the right, the price is on the meta line and nothing checks a row. In Store mode there is a checkbox, the
+ * quantity is plain text at the start of the meta line and the price a button (or the dashed "+ prezzo" one
+ * while missing).
  */
 export function NeededSection<T extends NeededListRow, W extends WatchlistListRow = WatchlistListRow>({
   rows,
@@ -130,6 +164,7 @@ export function NeededSection<T extends NeededListRow, W extends WatchlistListRo
   onCheck,
   onOpen,
   onPriceClick,
+  onStep,
   dragRowProps,
   dragHandleProps,
   watchlist,
@@ -152,24 +187,28 @@ export function NeededSection<T extends NeededListRow, W extends WatchlistListRo
             const rp = dragRowProps?.(i);
             const qty = quantityLabel(row.item.quantity);
             const storePrice = storeMode && onPriceClick !== undefined;
-            const meta = [storeMode ? null : leftAtHome(row.item), storePrice ? qty : null, rowBrands(row), row.item.note].filter(Boolean).join(" · ");
+            const price = !storePrice && row.price ? formatUnitPrice(row.price.cents, row.item.unit) : null;
+            const meta = [storeMode ? null : leftAtHome(row.item), storePrice ? qty : null, price, rowBrands(row), row.item.note].filter(Boolean).join(" · ");
             const showPlace = !storePrice && row.place;
             return (
               <li
                 key={row.item.id}
                 {...rp}
                 data-item-id={row.item.id}
+                data-swipe={onCheck ? undefined : "archive"}
                 data-motion={`item:${row.item.id}`}
                 class={["item-card", rp?.class].filter(Boolean).join(" ")}
               >
-                <SwipeActions />
-                <input
-                  type="checkbox"
-                  class="item-check"
-                  checked={false}
-                  aria-label={`Spunta ${row.item.name}`}
-                  onChange={() => onCheck(row)}
-                />
+                <SwipeActions archiveOnly={!onCheck} />
+                {onCheck ? (
+                  <input
+                    type="checkbox"
+                    class="item-check"
+                    checked={false}
+                    aria-label={`Spunta ${row.item.name}`}
+                    onChange={() => onCheck(row)}
+                  />
+                ) : null}
                 <div class="item-body">
                   <button type="button" class="item-main name" onClick={() => onOpen(row.item.id)}>
                     {row.item.name}
@@ -187,11 +226,8 @@ export function NeededSection<T extends NeededListRow, W extends WatchlistListRo
                   ) : (
                     <MissingPriceButton item={row.item} onClick={onPriceClick} />
                   )
-                ) : row.price || qty ? (
-                  <div class="item-side">
-                    {row.price ? <span class="item-price">{formatUnitPrice(row.price.cents, row.item.unit)}</span> : null}
-                    {qty ? <span class="qty-badge">{qty}</span> : null}
-                  </div>
+                ) : onStep ? (
+                  <RowQuantity item={row.item} onStep={onStep} onOpen={onOpen} />
                 ) : null}
                 {dragHandleProps ? <DragHandle name={row.item.name} props={dragHandleProps(i)} /> : null}
               </li>
@@ -216,7 +252,8 @@ export interface WatchlistListRow {
 export interface WatchlistSectionProps<T extends WatchlistListRow> {
   rows: T[];
   storeMode?: boolean;
-  onCheck(row: T): void;
+  /** Store mode only, as in `NeededSectionProps`. */
+  onCheck?(row: T): void;
   onOpen(itemId: string): void;
   onPriceClick?(item: Item): void;
   dragRowProps?: DragRowPropsFn;
@@ -243,18 +280,21 @@ function watchlistItems<T extends WatchlistListRow>(
         key={row.item.id}
         {...rp}
         data-item-id={row.item.id}
+        data-swipe={onCheck ? undefined : "archive"}
         data-motion={`item:${row.item.id}`}
         class={["item-card item-card--watchlist", rp?.class].filter(Boolean).join(" ")}
       >
-        <SwipeActions />
-        <button
-          type="button"
-          role="checkbox"
-          aria-checked={false}
-          aria-label={`Spunta ${row.item.name}`}
-          class="item-check item-check--watchlist"
-          onClick={() => onCheck(row)}
-        />
+        <SwipeActions archiveOnly={!onCheck} />
+        {onCheck ? (
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={false}
+            aria-label={`Spunta ${row.item.name}`}
+            class="item-check item-check--watchlist"
+            onClick={() => onCheck(row)}
+          />
+        ) : null}
         <div class="item-body">
           <button type="button" class="item-main name" onClick={() => onOpen(row.item.id)}>
             {row.item.name}

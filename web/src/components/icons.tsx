@@ -109,6 +109,15 @@ export function PlusIcon(props: IconProps) {
   );
 }
 
+/** Minus icon. */
+export function MinusIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props} strokeWidth={2.4}>
+      <path d="M5 12h14" />
+    </StrokeIcon>
+  );
+}
+
 /** Checkmark icon. */
 export function CheckIcon(props: IconProps) {
   return (

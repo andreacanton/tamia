@@ -12,9 +12,12 @@ const ARM = { check: 0.3, archive: 0.4 } as const;
 const FLICK_SPEED = 0.5;
 const FLICK_PX = 56;
 
-/** What releasing a row does. `dx` is the travel in px (right is positive) and `speed` the last speed, in px per ms. */
-export function swipeAction(dx: number, width: number, speed = 0): SwipeAction | null {
-  const action = dx > 0 ? "check" : "archive";
+/**
+ * What releasing a row does. `dx` is the travel in px (right is positive) and `speed` the last speed, in px per ms.
+ * With `archiveOnly` both ways archive.
+ */
+export function swipeAction(dx: number, width: number, speed = 0, archiveOnly = false): SwipeAction | null {
+  const action = dx > 0 && !archiveOnly ? "check" : "archive";
   const far = Math.abs(dx) >= width * ARM[action];
   const flick = Math.abs(dx) >= FLICK_PX && Math.abs(speed) >= FLICK_SPEED && Math.sign(speed) === Math.sign(dx);
   return far || flick ? action : null;
@@ -27,6 +30,7 @@ interface Session {
   startX: number;
   startY: number;
   width: number;
+  archiveOnly: boolean;
   swiping: boolean;
   dx: number;
   speed: number;
@@ -51,7 +55,8 @@ function settle(row: HTMLElement, dx: number): void {
 }
 
 /**
- * Swiping the rows of a list: right to check, left to archive. The handlers go on an ancestor of the rows, which
+ * Swiping the rows of a list: right to check, left to archive, or both ways to archive on a row with
+ * `data-swipe="archive"`. The handlers go on an ancestor of the rows, which
  * are the elements with `data-item-id`, except the pantry ones. The row follows the finger through the `--swipe` property, set here and not
  * by a render. Vertical moves are left to the page scroll (`touch-action: pan-y`) and the handle to `useRowDrag`.
  */
@@ -68,7 +73,7 @@ export function useRowSwipe(onAction: (itemId: string, action: SwipeAction) => v
     // The click, if any, comes right after this event.
     setTimeout(() => (swiped.current = false), 50);
     const speed = e.timeStamp - s.lastAt > 80 ? 0 : s.speed;
-    const action = commit ? swipeAction(s.dx, s.width, speed) : null;
+    const action = commit ? swipeAction(s.dx, s.width, speed, s.archiveOnly) : null;
     if (action) onAction(s.itemId, action);
     // Rendered by then: a row that left the list is gone, any other goes back.
     requestAnimationFrame(() => s.row.isConnected && settle(s.row, s.dx));
@@ -88,6 +93,7 @@ export function useRowSwipe(onAction: (itemId: string, action: SwipeAction) => v
         startX: e.clientX,
         startY: e.clientY,
         width: row.offsetWidth,
+        archiveOnly: row.dataset.swipe === "archive",
         swiping: false,
         dx: 0,
         speed: 0,
@@ -114,7 +120,7 @@ export function useRowSwipe(onAction: (itemId: string, action: SwipeAction) => v
       s.lastAt = e.timeStamp;
       s.dx = Math.max(-s.width, Math.min(s.width, dx));
       place(s.row, s.dx);
-      s.row.classList.toggle("is-armed", swipeAction(s.dx, s.width) !== null);
+      s.row.classList.toggle("is-armed", swipeAction(s.dx, s.width, 0, s.archiveOnly) !== null);
     },
     onPointerUp: (e: TargetedPointerEvent<HTMLElement>) => end(e, true),
     onPointerCancel: (e: TargetedPointerEvent<HTMLElement>) => end(e, false),

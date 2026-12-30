@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { reloadSynced } from "./helpers.ts";
+import { archive, reloadSynced } from "./helpers.ts";
 
 const PLACE = { lat: 45.0, lon: 9.0 };
 
@@ -242,9 +242,9 @@ test.describe("inside the radius", () => {
     await modeChips(page).getByRole("button", { name: "Casa" }).click();
     await expect(page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" })).toBeVisible();
 
-    // On Home a check still shows its toast.
-    await page.getByRole("region", { name: /Da comprare/ }).getByRole("checkbox", { name: "Spunta Olio di prova" }).click();
-    await expect(undoToast(page)).toContainText("Spuntato: Olio di prova");
+    // On Home nothing to buy has a check.
+    await expect(page.getByRole("region", { name: /Da comprare/ }).getByText("Olio di prova")).toBeVisible();
+    await expect(page.getByRole("region", { name: /Da comprare/ }).getByRole("checkbox")).toHaveCount(0);
   });
 
   test("quick add in Store mode adds a new item and reactivates a catalog item", async ({ page }) => {
@@ -252,7 +252,7 @@ test.describe("inside the radius", () => {
     await modeChips(page).getByRole("button", { name: "Casa" }).click();
     await addPlace(page, "Store L di prova", PLACE.lat, PLACE.lon);
     await addItem(page, "Panna di prova");
-    await page.getByRole("checkbox", { name: "Spunta Panna di prova" }).click();
+    await archive(page, "Panna di prova");
     await reloadSynced(page);
     // GPS detection is asynchronous: wait for Store mode before reading the detected place.
     const activeChip = modeChips(page).locator('button[aria-pressed="true"]');

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { reloadSynced, waitSynced } from "./helpers.ts";
+import { archive, reloadSynced, waitSynced } from "./helpers.ts";
 
 async function add(page: Page, text: string) {
   const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" });
@@ -12,8 +12,8 @@ const needed = (page: Page) => page.getByRole("region", { name: /Da comprare/ })
 test("any other dispatch hides the toast", async ({ page }) => {
   await page.goto("/");
   await add(page, "Latte toast");
-  await needed(page).getByRole("checkbox", { name: "Spunta Latte toast" }).click();
-  const toast = page.getByRole("status").filter({ hasText: "Spuntato: Latte toast" });
+  await archive(page, "Latte toast");
+  const toast = page.getByRole("status").filter({ hasText: "Archiviato: Latte toast" });
   await expect(toast).toBeVisible();
   await add(page, "Pane toast");
   await expect(toast).toBeHidden();
@@ -24,8 +24,8 @@ test("Annulla restores only the item the toast names", async ({ page }) => {
   await page.goto("/");
   await add(page, "Latte undo");
   await add(page, "Pane undo");
-  await needed(page).getByRole("checkbox", { name: "Spunta Pane undo" }).click();
-  await needed(page).getByRole("checkbox", { name: "Spunta Latte undo" }).click();
+  await archive(page, "Pane undo");
+  await archive(page, "Latte undo");
   await page.getByRole("status").getByRole("button", { name: "Annulla" }).click();
   await expect(needed(page).getByText("Latte undo")).toBeVisible();
   await expect(needed(page).getByText("Pane undo")).toBeHidden();

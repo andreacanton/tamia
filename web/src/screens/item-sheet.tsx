@@ -18,6 +18,7 @@ import { ChevronLeftIcon, CloseIcon, PlusIcon, StarIcon } from "../components/ic
 import { PantryFields } from "../components/pantry-fields.tsx";
 import { BrandField, PriceFields, PriceFormError, usePriceForm, type PriceFormState } from "../components/price-form.tsx";
 import { ScheduleFields } from "../components/schedule-fields.tsx";
+import { sheetDrag } from "../components/sheet-drag.ts";
 import { NO_BRAND, formatAgo, formatDay, formatUnitPrice, inputToCents, localDay, stepQuantity, unitLabel } from "../format.ts";
 import { useStore, type Store } from "../store/index.ts";
 import {
@@ -185,6 +186,7 @@ export function ItemSheet({ store, item, onClose, onSaved, onDeleted, initialTab
         aria-modal="true"
         aria-label={`Articolo ${item.name}`}
         onClick={(e) => e.stopPropagation()}
+        {...sheetDrag(onClose)}
       >
         {/* A form cannot take the dialog role; display: contents keeps the sheet's flex layout. */}
         {/* noValidate: a half typed date gets the sheet's own message, not the browser's bubble. */}

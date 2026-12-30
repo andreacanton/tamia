@@ -16,6 +16,7 @@ import { DeleteButton } from "../components/delete-button.tsx";
 import { ChevronLeftIcon, CloseIcon, CrosshairIcon, MapIcon, PinIcon, PinOffIcon, PlusIcon, StarIcon } from "../components/icons.tsx";
 import { FloatingUndoToast } from "../components/list-sections.tsx";
 import { PlaceMap } from "../components/map-picker.tsx";
+import { sheetDrag } from "../components/sheet-drag.ts";
 import { useUndoToast } from "../use-undo-toast.ts";
 
 const message = (err: unknown) => (err instanceof DomainError ? err.message : "Salvataggio non riuscito.");
@@ -257,6 +258,7 @@ function PlaceSheet({ store, place, onClose, onDeleted }: PlaceSheetProps) {
         role="dialog"
         aria-label={place ? `Luogo ${place.name}` : "Nuovo luogo"}
         onClick={(e) => e.stopPropagation()}
+        {...sheetDrag(onClose)}
       >
         {/* A form cannot take the dialog role; display: contents keeps the sheet's flex layout. */}
         <form class="place-editor-form" onSubmit={save}>

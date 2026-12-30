@@ -5,5 +5,5 @@
     <rect x="55" y="55" width="10" height="10" fill="#E0A83B"/>
   </g>
   <!-- Staging: an alpha over the app's icon, drawn as a path so that it needs no font. -->
-  <path d="M91 32C82 62 68 89 48 89C33 89 25 76 25 60C25 44 33 31 48 31C68 31 80 62 94 88" fill="none" stroke="#E5484D" stroke-opacity="0.75" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M86.3 36.2C78.7 61.7 66.8 84.7 49.8 84.7C37 84.7 30.2 73.6 30.2 60C30.2 46.4 37 35.4 49.8 35.4C66.8 35.4 77 61.7 88.9 83.8" fill="none" stroke="#E5484D" stroke-opacity="0.75" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

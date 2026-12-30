@@ -1926,6 +1926,13 @@ main.app-main {
   border-radius: 28px 28px 0 0;
   animation: sheetIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
+/* Where a sheet is dragged down to close it (components/sheet-drag.ts). */
+.sheet-handle-bar,
+.sheet-header {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
 .sheet-handle-bar {
   padding: 10px 0 4px;
   display: flex;

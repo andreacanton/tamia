@@ -1,6 +1,7 @@
 /** @jsxImportSource preact */
 import type { ComponentChildren } from "preact";
 import { CloseIcon } from "./icons.tsx";
+import { sheetDrag } from "./sheet-drag.ts";
 
 /** Escape presses the button for as long as it is on the page. */
 function pressOnEscape(button: HTMLButtonElement | null) {
@@ -13,8 +14,8 @@ function pressOnEscape(button: HTMLButtonElement | null) {
 }
 
 /**
- * A panel over the bottom of the screen. "Chiudi", Escape and a tap outside close it. `label` names it for screen readers;
- * `actions` go in the header, before "Chiudi".
+ * A panel over the bottom of the screen. "Chiudi", Escape, a tap outside and a drag down close it. `label` names it for
+ * screen readers; `actions` go in the header, before "Chiudi".
  */
 export function Sheet({
   label,
@@ -35,7 +36,7 @@ export function Sheet({
     <div class="sheet-backdrop">
       {/* What is outside the panel, to tap. Hidden from the keyboard and screen readers, which have "Chiudi". */}
       <button type="button" class="sheet-outside" tabIndex={-1} aria-hidden="true" ref={pressOnEscape} onClick={onClose} />
-      <section class={`sheet bottom-sheet${extra ? ` ${extra}` : ""}`} role="dialog" aria-modal="true" aria-label={label}>
+      <section class={`sheet bottom-sheet${extra ? ` ${extra}` : ""}`} role="dialog" aria-modal="true" aria-label={label} {...sheetDrag(onClose)}>
         <div class="sheet-handle-bar">
           <div class="sheet-handle" />
         </div>

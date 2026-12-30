@@ -4,6 +4,7 @@ import { formatThreshold, formatUnitPrice } from "../format.ts";
 import type { Store } from "../store/index.ts";
 import { CloseIcon } from "./icons.tsx";
 import { BrandField, PriceFields, PriceFormError, submitPriceEntry, usePriceForm } from "./price-form.tsx";
+import { sheetDrag } from "./sheet-drag.ts";
 
 interface QuickPriceSheetProps {
   store: Store;
@@ -45,6 +46,7 @@ export function QuickPriceSheet({ store, item, place, onClose, onSaved }: QuickP
         aria-modal="true"
         aria-label={`Prezzo rapido ${item.name}`}
         onClick={(e) => e.stopPropagation()}
+        {...sheetDrag(onClose)}
       >
         <div class="sheet-handle-bar">
           <div class="sheet-handle" />

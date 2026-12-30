@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { motionPlan } from "../src/components/list-motion.ts";
 import { swipeAction } from "../src/components/row-swipe.ts";
+import { dragCloses } from "../src/components/sheet-drag.ts";
 import { ARM_PX, pullDistance } from "../src/use-pull-refresh.ts";
 
 describe("swipeAction", () => {
@@ -23,6 +24,22 @@ describe("swipeAction", () => {
     expect(swipeAction(30, 360, 2)).toBeNull();
     expect(swipeAction(60, 360, -0.8)).toBeNull();
     expect(swipeAction(60, 360, 0.2)).toBeNull();
+  });
+});
+
+describe("dragCloses", () => {
+  test("from 30% of a short sheet, from 160 px on a tall one", () => {
+    expect(dragCloses(89, 300)).toBe(false);
+    expect(dragCloses(90, 300)).toBe(true);
+    expect(dragCloses(159, 750)).toBe(false);
+    expect(dragCloses(160, 750)).toBe(true);
+  });
+
+  test("a flick is enough only when long and downwards", () => {
+    expect(dragCloses(50, 750, 0.8)).toBe(true);
+    expect(dragCloses(20, 750, 2)).toBe(false);
+    expect(dragCloses(50, 750, 0.2)).toBe(false);
+    expect(dragCloses(100, 750, -0.8)).toBe(false);
   });
 });
 

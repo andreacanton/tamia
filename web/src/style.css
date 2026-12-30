@@ -1387,7 +1387,7 @@ button.drag-handle {
 }
 
 /* Home: the quantity of a row to buy. The width is that of "− N +" from the start, so the text beside it does not
-   move when "−" appears; the empty part lets the tap through to the row. */
+   move when "−" appears; the empty part takes the tap, so one too many on "−" does not open the item. */
 .row-stepper {
   z-index: 1;
   flex: none;
@@ -1395,10 +1395,6 @@ button.drag-handle {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  pointer-events: none;
-}
-.row-stepper > * {
-  pointer-events: auto;
 }
 button.row-step {
   flex: none;
@@ -1416,11 +1412,6 @@ button.row-step {
 }
 button.row-step--more {
   background: var(--accent-soft);
-}
-button.row-step:disabled {
-  color: var(--muted-subtle);
-  opacity: 0.6;
-  cursor: default;
 }
 .row-count {
   min-width: 30px;

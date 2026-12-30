@@ -72,15 +72,8 @@ const leftAtHome = (item: Item): string | null => {
   return left === null ? null : stockLabel(left);
 };
 
-/** Changing the quantity from the rows of Home. */
-export interface RowStepper {
-  /** The rows already stepped: they keep "−" also back at 1, so that a tap too many does not open the item. */
-  stepped: ReadonlySet<string>;
-  onStep(itemId: string, delta: 1 | -1): void;
-}
-
 /** "+" alone at 1, "− N +" from 2 up. Free text ("500 g") is a button that opens the item. */
-function RowQuantity({ item, stepper, onOpen }: { item: Item; stepper: RowStepper; onOpen(itemId: string): void }) {
+function RowQuantity({ item, onStep, onOpen }: { item: Item; onStep(itemId: string, delta: 1 | -1): void; onOpen(itemId: string): void }) {
   const count = quantityCount(item.quantity);
   if (count === null) {
     return (
@@ -91,15 +84,15 @@ function RowQuantity({ item, stepper, onOpen }: { item: Item; stepper: RowSteppe
   }
   return (
     <div class="row-stepper" role="group" aria-label={`Quantità di ${item.name}`}>
-      {count > 1 || stepper.stepped.has(item.id) ? (
+      {count > 1 ? (
         <>
-          <button type="button" class="row-step" aria-label={`Uno in meno di ${item.name}`} disabled={count <= 1} onClick={() => stepper.onStep(item.id, -1)}>
+          <button type="button" class="row-step" aria-label={`Uno in meno di ${item.name}`} onClick={() => onStep(item.id, -1)}>
             <MinusIcon size={18} />
           </button>
           <span class="row-count" aria-live="polite">{count}</span>
         </>
       ) : null}
-      <button type="button" class="row-step row-step--more" aria-label={`Uno in più di ${item.name}`} onClick={() => stepper.onStep(item.id, 1)}>
+      <button type="button" class="row-step row-step--more" aria-label={`Uno in più di ${item.name}`} onClick={() => onStep(item.id, 1)}>
         <PlusIcon size={18} />
       </button>
     </div>
@@ -148,8 +141,8 @@ export interface NeededSectionProps<T extends NeededListRow, W extends Watchlist
   onCheck?(row: T): void;
   onOpen(itemId: string): void;
   onPriceClick?(item: Item): void;
-  /** Home only. */
-  stepper?: RowStepper;
+  /** Home only: changes the quantity from the row. */
+  onStep?(itemId: string, delta: 1 | -1): void;
   dragRowProps?: DragRowPropsFn;
   dragHandleProps?: DragHandlePropsFn;
   /** Home only: watchlist rows at the end of the same list, not counted, reordered among themselves. */
@@ -171,7 +164,7 @@ export function NeededSection<T extends NeededListRow, W extends WatchlistListRo
   onCheck,
   onOpen,
   onPriceClick,
-  stepper,
+  onStep,
   dragRowProps,
   dragHandleProps,
   watchlist,
@@ -233,8 +226,8 @@ export function NeededSection<T extends NeededListRow, W extends WatchlistListRo
                   ) : (
                     <MissingPriceButton item={row.item} onClick={onPriceClick} />
                   )
-                ) : stepper ? (
-                  <RowQuantity item={row.item} stepper={stepper} onOpen={onOpen} />
+                ) : onStep ? (
+                  <RowQuantity item={row.item} onStep={onStep} onOpen={onOpen} />
                 ) : null}
                 {dragHandleProps ? <DragHandle name={row.item.name} props={dragHandleProps(i)} /> : null}
               </li>

@@ -63,10 +63,14 @@ test("the quantity goes up and down on the row, and by adding the item again, wi
   await expect(page.getByRole("button", { name: "Annulla" })).toHaveCount(0);
   await expect.poll(() => serverField(page, "Orzo di prova", "quantity")).toBe("3");
 
+  // Back at 1 only "+" is left, and a tap too many where "−" was does not open the item.
+  const minus = (await less.boundingBox())!;
   await less.click();
   await less.click();
-  await expect(count).toHaveText("1");
-  await expect(less).toBeDisabled();
+  await expect(less).toHaveCount(0);
+  await expect(count).toHaveCount(0);
+  await page.mouse.click(minus.x + minus.width / 2, minus.y + minus.height / 2);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 
   await quickAdd.fill("orzo di prova");
   await quickAdd.press("Enter");

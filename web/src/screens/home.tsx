@@ -48,14 +48,12 @@ export function Home({ store }: { store: Store }) {
   const swipe = useRowSwipe(onSwipe);
   const { consume, rebuy, step } = pantryActions(store, run, offer);
 
-  const [stepped, setStepped] = useState<ReadonlySet<string>>(new Set());
   /** No toast: the opposite button undoes it. */
   function stepNeeded(itemId: string, delta: 1 | -1) {
     // Read now, not at the last render: quick taps must all count.
     const item = store.getState().domain.items.get(itemId);
     const quantity = item && stepQuantity(item.quantity, delta);
     if (quantity === undefined) return;
-    setStepped((ids) => new Set(ids).add(itemId));
     run(() => store.dispatch({ type: "editItem", itemId, fields: { quantity } }));
   }
 
@@ -110,7 +108,7 @@ export function Home({ store }: { store: Store }) {
             rows={view.needed}
             emptyMessage="Tutto preso! Usa la barra in basso per aggiungere articoli."
             onOpen={setSheetItemId}
-            stepper={{ stepped, onStep: stepNeeded }}
+            onStep={stepNeeded}
             dragRowProps={neededDrag.rowProps}
             dragHandleProps={neededDrag.handleProps}
             watchlist={{

@@ -155,21 +155,19 @@ describe("NeededSection", () => {
     const opened: string[] = [];
     const row = (id: string, quantity: string | null) => ({ item: makeItem({ id, name: id, quantity }), place: null, price: null });
     const tree = NeededSection({
-      rows: [row("uno", null), row("due", "2"), row("tornato", null), row("testo", "500 g")],
+      rows: [row("uno", null), row("due", "2"), row("testo", "500 g")],
       emptyMessage: "-",
       onOpen: (id) => opened.push(id),
-      stepper: { stepped: new Set(["tornato"]), onStep: (id, delta) => steps.push([id, delta]) },
+      onStep: (id, delta) => steps.push([id, delta]),
       watchlist: { rows: [{ ...row("guarda", null), item: makeItem({ id: "guarda", name: "guarda", state: "watchlist" }) }] },
     });
     const nodes = collectNodes(tree).flatMap((n) => (typeof n.type === "function" ? collectNodes((n.type as (p: unknown) => unknown)(n.props)) : [n]));
     const button = (label: string) => nodes.find((n) => n.type === "button" && n.props["aria-label"] === label);
     expect(nodes.some((n) => n.props.type === "checkbox" || n.props.role === "checkbox")).toBe(false);
-    expect(nodes.filter((n) => n.type === "li").map((n) => n.props["data-swipe"])).toEqual(Array(5).fill("archive"));
+    expect(nodes.filter((n) => n.type === "li").map((n) => n.props["data-swipe"])).toEqual(Array(4).fill("archive"));
 
-    // "−" is there from 2 up, or once stepped, when at 1 it is disabled.
+    // "−" is there from 2 up.
     expect(button("Uno in meno di uno")).toBeUndefined();
-    expect(button("Uno in meno di due")!.props.disabled).toBe(false);
-    expect(button("Uno in meno di tornato")!.props.disabled).toBe(true);
     (button("Uno in più di uno")!.props.onClick as () => void)();
     (button("Uno in meno di due")!.props.onClick as () => void)();
     expect(steps).toEqual([["uno", 1], ["due", -1]]);

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <rect width="120" height="120" fill="#1E4E79"/>
+  <g transform="translate(60 60) scale(0.65) translate(-60 -60)">
+    <path d="M20 100V20H100V100H40V40H80V80H60" fill="none" stroke="#F5F3EC" stroke-width="10" stroke-linecap="square"/>
+    <rect x="55" y="55" width="10" height="10" fill="#E0A83B"/>
+  </g>
+  <!-- Staging: an alpha over the app's icon, drawn as a path so that it needs no font. -->
+  <path d="M91 32C82 62 68 89 48 89C33 89 25 76 25 60C25 44 33 31 48 31C68 31 80 62 94 88" fill="none" stroke="#E5484D" stroke-opacity="0.75" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

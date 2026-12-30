@@ -8,8 +8,8 @@ const INTENT_PX = 10;
 const MAX_PX = 90;
 /** How far down the list must be for the release to refresh. */
 export const ARM_PX = 56;
-/** Touches that start here are not pulls: a sheet, the reorder handle, the quick add bar and its suggestions. */
-const NOT_THE_LIST = ".sheet-backdrop, .drag-handle, .quick-add-wrapper";
+/** Touches that start here are not pulls: a sheet, the reorder handle, the bottom bars and the suggestions. */
+const NOT_THE_LIST = ".sheet-backdrop, .drag-handle, .quick-add-wrapper, .consume-bar";
 
 /** How far down the list goes for a finger that moved by `dy` px: less and less, like a spring. */
 export const pullDistance = (dy: number): number => (dy <= 0 ? 0 : MAX_PX * (1 - Math.exp(-dy / 120)));

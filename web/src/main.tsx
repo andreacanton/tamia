@@ -7,10 +7,12 @@ import { Toast } from "./components/toast.tsx";
 import { useMode } from "./mode.ts";
 import { useLogoSync } from "./use-logo-sync.ts";
 import { usePullRefresh } from "./use-pull-refresh.ts";
-import { checkForUpdate, listenForOpenMemo, registerServiceWorker } from "./pwa.ts";
+import { checkForUpdate, listenForNotificationTap, onHomeAsked, registerServiceWorker } from "./pwa.ts";
 import { push } from "./push.ts";
 import { Home } from "./screens/home.tsx";
 import { Memo, MemoHeader } from "./screens/memo.tsx";
+import { Pantry, PantryHeader } from "./screens/pantry.tsx";
+import { PutAway, PutAwayHeader } from "./screens/put-away.tsx";
 import { Places, PlacesHeader, alphabeticalPlaces, normalizeRadii, type PlaceEditing } from "./screens/places.tsx";
 import { StoreMode } from "./screens/store-mode.tsx";
 import {
@@ -84,15 +86,17 @@ function App() {
   const hash = useHash();
   const onPlaces = hash === "#/luoghi";
   const onMemo = hash === "#/memo";
+  const onPantry = hash === "#/dispensa";
+  const onPutAway = hash === "#/metti-via";
   /** Home or Store mode, the screens that the mode and its offers belong to. */
-  const onList = !onPlaces && !onMemo;
+  const onList = !onPlaces && !onMemo && !onPantry && !onPutAway;
   const shell = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLElement>(null);
   // A screen opened from far down the list starts at its top.
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
     main.current?.scrollTo(0, 0);
-  }, [onPlaces, onMemo]);
+  }, [onPlaces, onMemo, onPantry, onPutAway]);
   usePullRefresh(shell, onList, () => {
     logo.startFromPull();
     void store.sync();
@@ -101,6 +105,10 @@ function App() {
   const [me, setMe] = useState<Me | null>(null);
   const [update, setUpdate] = useState<(() => void) | null>(null);
   const [placeEditing, setPlaceEditing] = useState<PlaceEditing>(null);
+  const [pantryAdding, setPantryAdding] = useState(false);
+  useEffect(() => {
+    if (!onPantry) setPantryAdding(false);
+  }, [onPantry]);
   useEffect(() => {
     if (!onPlaces) setPlaceEditing(null);
   }, [onPlaces]);
@@ -109,6 +117,7 @@ function App() {
   const placesByName = useMemo(() => alphabeticalPlaces(domain.places.values()), [domain]);
 
   useEffect(() => registerServiceWorker((apply) => setUpdate(() => apply)), []);
+  useEffect(() => ("serviceWorker" in navigator ? onHomeAsked(navigator.serviceWorker, () => setMode("home")) : undefined), []);
   useEffect(() => {
     fetch("/api/me")
       .then((res) => (res.ok ? (res.json() as Promise<Me>) : null))
@@ -124,6 +133,10 @@ function App() {
         <PlacesHeader places={placesByName} onAdd={() => setPlaceEditing("new")} />
       ) : onMemo ? (
         <MemoHeader store={store} />
+      ) : onPantry ? (
+        <PantryHeader store={store} onAdd={() => setPantryAdding(true)} />
+      ) : onPutAway ? (
+        <PutAwayHeader store={store} />
       ) : (
         <AppHeader
           mode={mode}
@@ -164,6 +177,10 @@ function App() {
           <Places store={store} editing={placeEditing} onEditing={setPlaceEditing} />
         ) : onMemo ? (
           <Memo store={store} />
+        ) : onPantry ? (
+          <Pantry store={store} adding={pantryAdding} onAdding={setPantryAdding} />
+        ) : onPutAway ? (
+          <PutAway store={store} />
         ) : mode === "home" ? <Home store={store} /> : <StoreMode key={mode.placeId} store={store} placeId={mode.placeId} />}
       </main>
     </div>
@@ -183,7 +200,7 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
   window.addEventListener("online", resync);
   // Fails at once and turns on the offline icon, also when nothing is waiting to be sent.
   window.addEventListener("offline", resync);
-  if ("serviceWorker" in navigator) listenForOpenMemo(navigator.serviceWorker, location);
+  if ("serviceWorker" in navigator) listenForNotificationTap(navigator.serviceWorker, location);
   void push.resync();
 
   const root = document.getElementById("app");

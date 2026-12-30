@@ -68,6 +68,16 @@ describe("POST /api/events", () => {
     expect(count()).toBe(0);
   });
 
+  test("the pantry fields are stored, and refused when out of range", async () => {
+    const fields = { track: "both", expiryNoticeDays: 3, stockMin: 1, shelfDays: 10, putAwayAt: 1_700_000_000_000 };
+    expect((await post(Object.entries(fields).map(([field, value]) => ev({ field, value })))).status).toBe(200);
+    const lot = { entity: "lot", field: "pieces" };
+    expect((await post(["milk|2026-03-20", "milk|"].map((entityId) => ev({ ...lot, entityId, value: 2 })))).status).toBe(200);
+    expect((await post([ev({ ...lot, entityId: "milk|", value: -1 })])).status).toBe(400);
+    expect((await post([ev({ ...lot, entityId: "milk", value: 1 })])).status).toBe(400);
+    expect(count()).toBe(7);
+  });
+
   test("an event more than 24 h in the future is refused", async () => {
     const res = await post([ev({ at: Date.now() + 25 * 3600 * 1000 })]);
     expect(res.status).toBe(400);

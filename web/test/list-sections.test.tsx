@@ -29,6 +29,13 @@ function makeItem(overrides: Partial<Item> = {}): Item {
     noticeDays: 0,
     doneOn: null,
     reminderSince: null,
+    track: null,
+    expiryNoticeDays: 3,
+    stockMin: null,
+    shelfDays: null,
+    putAwayAt: null,
+    boughtExpiry: null, boughtPieces: null,
+    lots: [],
     ...overrides,
   };
 }
@@ -180,6 +187,36 @@ describe("NeededSection", () => {
     expect(textContent(cards[0]!)).toContain("1,29 €/kg");
     expect(collectNodes(cards[1]!).some((n) => n.props.class === "item-side")).toBe(false);
     expect(collectNodes(cards[1]!).some((n) => n.props.class === "store-price-btn")).toBe(false);
+  });
+});
+
+describe("what is left at home on the rows to buy", () => {
+  const counted = (id: string, pieces: number, extra: Partial<Item> = {}) => ({
+    item: makeItem({ id, name: id, note: "Nota", track: "count", lots: [{ expiresOn: null, pieces }], ...extra }),
+    place: null,
+    price: null,
+  });
+  const rows = [counted("a", 1), counted("b", 3, { note: "", quantity: "2" }), counted("c", 0), counted("d", 4, { track: "expiry" })];
+  const watched = [counted("w", 2, { state: "watchlist" })];
+  const base = { emptyMessage: "-", onCheck: () => {}, onOpen: () => {} };
+  const metas = (...trees: unknown[]) =>
+    collectNodes(trees)
+      .filter((n) => n.type === "li")
+      .map((li) => textContent(collectNodes(li).find((n) => n.props.class === "item-meta")));
+
+  test("is on the meta line of counted items on Home, apart from the quantity to buy", () => {
+    expect(metas(NeededSection({ ...base, rows, watchlist: { rows: watched, onCheck: () => {} } }))).toEqual(["Ne resta 1 · Nota", "Ne restano 3", "Finito · Nota", "Nota", "Ne restano 2"]);
+  });
+
+  test("stands next to the brand of the price shown", () => {
+    const priced = { ...counted("a", 1), price: { cents: 250, observedOn: "2026-03-01", brand: "Marca A" } };
+    expect(metas(NeededSection({ ...base, rows: [priced] }))).toEqual(["Ne resta 1 · Marca A · Nota"]);
+  });
+
+  test("is not in Store mode", () => {
+    const store = { storeMode: true, onPriceClick: () => {} };
+    const shown = metas(NeededSection({ ...base, ...store, rows }), WatchlistSection({ ...base, ...store, rows: watched }));
+    expect(shown.join()).not.toMatch(/Ne rest|Finito/);
   });
 });
 

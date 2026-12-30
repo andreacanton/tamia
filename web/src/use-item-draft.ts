@@ -1,21 +1,28 @@
 import {
   DomainError,
   MAX_EVERY,
+  MAX_STOCK,
   addInterval,
   applyEvents,
   brandKey,
   brandsOf,
+  isCalendarDay,
+  isStock,
   linkedPlaces,
+  lotsOf,
   plan,
   priceKey,
   pricesAt,
   quantityUnitsFor,
   shortestInterval,
   suggestedPlace,
+  tracksCount,
+  tracksExpiry,
   type DomainEvent,
   type DomainState,
   type Intent,
   type Item,
+  type Lot,
   type ItemState,
   type Place,
   type PlaceChange,
@@ -24,6 +31,7 @@ import {
   type RepeatFrom,
   type RepeatUnit,
   type SheetFields,
+  type Track,
   type Unit,
 } from "@tamia/domain";
 import { useMemo, useState } from "preact/hooks";
@@ -40,13 +48,15 @@ export interface ItemDraft {
   note: string;
   /** Saved only while the state is "reminder". */
   schedule: ScheduleDraft;
+  /** Saved only while the state is not "reminder". */
+  pantry: PantryDraft;
   /** One entry per place touched, in the order they were first touched. */
   places: readonly PlaceChange[];
   /** The place given the star by hand; undefined when the preferred place just follows the other changes. */
   preferredPlaceId?: string;
 }
 
-export type DraftField = "name" | "quantity" | "unit" | "state" | "threshold" | "note" | "schedule";
+export type DraftField = "name" | "quantity" | "unit" | "state" | "threshold" | "note" | "schedule" | "pantry";
 type SaveIntent = Extract<Intent, { type: "saveItem" }>;
 
 export const openDraft = (item: Item): ItemDraft => ({
@@ -57,6 +67,7 @@ export const openDraft = (item: Item): ItemDraft => ({
   threshold: centsToInput(item.threshold),
   note: item.note,
   schedule: openSchedule(item),
+  pantry: openPantry(item),
   places: [],
 });
 
@@ -66,9 +77,13 @@ type ScheduleFields = Pick<SheetFields, "dueOn" | "repeat" | "noticeDays">;
 const sheetSchedule = ({ state, dueOn, repeat, noticeDays }: Item): ScheduleFields =>
   state === "reminder" ? { dueOn, repeat, noticeDays } : { dueOn: null, repeat: null, noticeDays: 0 };
 
+type PantryFields = Pick<SheetFields, "track" | "expiryNoticeDays" | "stockMin" | "lots">;
+
+const sheetPantry = (item: Item): PantryFields => ({ track: item.track, expiryNoticeDays: item.expiryNoticeDays, stockMin: item.stockMin, lots: lotsOf(item) });
+
 const sheetFields = (item: Item): SheetFields => {
   const { name, quantity, unit, state, threshold, note } = item;
-  return { name, quantity, unit, state, threshold, note, ...sheetSchedule(item) };
+  return { name, quantity, unit, state, threshold, note, ...sheetSchedule(item), ...sheetPantry(item) };
 };
 
 export type ScheduleKind = "none" | "once" | "repeat";
@@ -133,13 +148,15 @@ export function changeSchedule(
 }
 
 const NOTICE_CHOICES = [0, 1, 2, 3, 7, 14, 30];
+/** The usual notices and `others`, so that a stored or chosen value outside them is never lost. */
+export const withUsualNotices = (...others: number[]): number[] => [...new Set([...NOTICE_CHOICES, ...others])].sort((a, b) => a - b);
 
 /**
  * The notices offered: the usual ones, plus the stored one and the chosen one so they are never lost.
  * A repeating memo only gets those shorter than its repetition.
  */
 export function noticeChoices({ kind, every, unit, from, noticeDays }: ScheduleDraft, stored: number): number[] {
-  const all = [...new Set([...NOTICE_CHOICES, stored, noticeDays])].sort((a, b) => a - b);
+  const all = withUsualNotices(stored, noticeDays);
   const n = kind === "repeat" ? parseEvery(every) : undefined;
   return n === undefined ? all : all.filter((days) => days < shortestInterval({ every: n, unit, from }));
 }
@@ -165,6 +182,115 @@ export function scheduleFields(schedule: ScheduleDraft, stored: number): Schedul
   if (kind === "repeat" && every === undefined) return `Scrivi ogni quanto si ripete: un numero intero da 1 a ${MAX_EVERY}.`;
   if (dueOn === "") return kind === "once" ? "Scrivi il giorno del memo." : "Scrivi la data della prossima volta.";
   return { dueOn, repeat: kind === "repeat" ? { every: every!, unit, from } : null, noticeDays: effectiveNotice(schedule, stored) };
+}
+
+/** One expiry date of an item as the sheet edits it, with its pieces. */
+export interface LotFields {
+  /** Value of the date input, "" when empty. */
+  expiresOn: string;
+  /** True while the date input holds part of a date, which its value does not show. */
+  halfDate: boolean;
+  /** As typed. Used only when the pieces are counted. */
+  pieces: string;
+}
+
+export const NEW_LOT: LotFields = { expiresOn: "", halfDate: false, pieces: "1" };
+
+/** The pantry of an item as the sheet edits it. What a choice does not use is kept, to come back with it. */
+export interface PantryDraft {
+  /** Null until something is chosen. */
+  track: Track | null;
+  /** At least one, edited while the dates are followed. */
+  lots: readonly LotFields[];
+  noticeDays: number;
+  /** Pieces at home, as typed, edited while only they are followed. */
+  stock: string;
+  /** As typed, "" for none. */
+  stockMin: string;
+}
+
+export function openPantry(item: Item): PantryDraft {
+  const lots = lotsOf(item).map(({ expiresOn, pieces }) => ({ expiresOn: expiresOn ?? "", halfDate: false, pieces: String(pieces) }));
+  if (lots.length === 0) lots.push({ ...NEW_LOT, pieces: tracksCount(item.track) ? "0" : "1" });
+  return { track: item.track, lots, noticeDays: item.expiryNoticeDays, stock: totalOf(lots), stockMin: String(item.stockMin ?? "") };
+}
+
+/** The pieces of all the dates; what is typed in the first while one of them is not a number. */
+function totalOf(lots: readonly LotFields[]): string {
+  const pieces = lots.map((lot) => parseStock(lot.pieces));
+  return lots.length === 1 || pieces.includes(undefined) ? lots[0]!.pieces : String(pieces.reduce((sum: number, n) => sum + n!, 0));
+}
+
+/** Switches what to follow. The number typed goes from the pieces alone to the dates and back. */
+export function chooseTrack(pantry: PantryDraft, track: Track): PantryDraft {
+  const total = totalOf(pantry.lots);
+  const next = { ...pantry, track };
+  if (tracksExpiry(pantry.track)) next.stock = total;
+  // Another number is no longer that of these dates: the first keeps it all.
+  else if (tracksCount(pantry.track) && pantry.stock !== total) next.lots = [{ ...pantry.lots[0]!, pieces: pantry.stock }];
+  // A date input that comes back comes back empty of what was half typed.
+  if (!tracksExpiry(pantry.track)) next.lots = next.lots.map((lot) => ({ ...lot, halfDate: false }));
+  return next;
+}
+
+/** "3" -> 3; anything but a whole number of pieces -> undefined. */
+export function parseStock(text: string): number | undefined {
+  const t = text.trim();
+  return /^\d+$/.test(t) && isStock(Number(t)) ? Number(t) : undefined;
+}
+
+/** One piece more or less, from 1 when there is no number; undefined when there is no such step. */
+export function stepStock(text: string, delta: 1 | -1): string | undefined {
+  const n = text.trim() === "" ? 0 : parseStock(text);
+  return n !== undefined && isStock(n + delta) ? String(n + delta) : undefined;
+}
+
+/** True for a date whose counted pieces are none: there is nothing to expire. */
+export const nothingToExpire = (track: Track | null, lot: LotFields): boolean => tracksCount(track) && parseStock(lot.pieces) === 0;
+
+const samePantry = (a: PantryDraft, b: PantryDraft): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+const NOT_WHOLE = `I pezzi in casa devono essere un numero intero da 0 a ${MAX_STOCK}.`;
+
+/** The lots an edited pantry saves, or why it cannot be saved. */
+function savedLots({ track, lots, stock }: PantryDraft, opened: Item): Lot[] | string {
+  const counted = tracksCount(track);
+  const typed = tracksExpiry(track) ? lots : [{ ...NEW_LOT, pieces: stock }];
+  const out: Lot[] = [];
+  for (const lot of typed) {
+    const pieces = counted ? parseStock(lot.pieces) : 1;
+    if (counted && lot.pieces.trim() === "") return "Scrivi quanti pezzi ci sono in casa.";
+    if (pieces === undefined) return NOT_WHOLE;
+    if (pieces === 0) continue;
+    if (lot.halfDate) return "La data di scadenza è incompleta: riscrivila o lasciala vuota.";
+    const day = lot.expiresOn || null;
+    if (day !== null && !opened.lots.some((l) => l.expiresOn === day) && !(isCalendarDay(day) && day >= "2000-01-01" && day <= "2100-12-31")) {
+      return "La data di scadenza deve essere tra il 2000 e il 2100.";
+    }
+    // Not counted, no date is nothing at home.
+    if (counted || day !== null) out.push({ expiresOn: day, pieces });
+  }
+  return out;
+}
+
+/** The fields an edited pantry saves, or why it cannot be saved. What the choice does not use stays as stored. */
+export function pantryFields(pantry: PantryDraft, opened: Item): PantryFields | string {
+  const stored = sheetPantry(opened);
+  // Untouched goes back as opened, so that a change made meanwhile elsewhere is not written over.
+  if (samePantry(pantry, openPantry(opened))) return stored;
+  const { track } = pantry;
+  const fields: PantryFields = { ...stored, track };
+  if (!tracksCount(track) && !tracksExpiry(track)) return fields;
+  const lots = savedLots(pantry, opened);
+  if (typeof lots === "string") return lots;
+  fields.lots = lots;
+  if (tracksCount(track)) {
+    const min = pantry.stockMin.trim() === "" ? null : parseStock(pantry.stockMin);
+    if (min === undefined) return `La soglia dei pezzi deve essere un numero intero da 0 a ${MAX_STOCK}, o vuota.`;
+    fields.stockMin = min;
+  }
+  if (tracksExpiry(track)) fields.expiryNoticeDays = pantry.noticeDays;
+  return fields;
 }
 
 /** The unit the item will have after Save: the one chosen here, else the current one (another phone may have changed it). */
@@ -256,19 +382,23 @@ export function losesPrices(domain: DomainState, opened: Item, draft: ItemDraft)
   });
 }
 
-export type SaveDraftResult = { ok: true; events: DomainEvent[] } | { ok: false; error: string };
+/** `tab` is the one of the sheet that holds what was refused. */
+export type SaveDraftResult = { ok: true; events: DomainEvent[] } | { ok: false; error: string; tab: "details" | "pantry" };
 
 /** Saves the whole draft with one `saveItem` intent. No change dispatches no event. */
 export function saveDraft(store: Store, opened: Item, draft: ItemDraft): SaveDraftResult {
   const threshold = draft.threshold === centsToInput(opened.threshold) ? opened.threshold : inputToCents(draft.threshold);
-  if (threshold === undefined) return { ok: false, error: "La soglia deve essere un importo, ad esempio 9,00." };
+  if (threshold === undefined) return { ok: false, error: "La soglia deve essere un importo, ad esempio 9,00.", tab: "details" };
   // An untouched schedule goes back as opened, so that one changed meanwhile elsewhere is not written over.
   let schedule = sheetSchedule(opened);
   if (draft.state === "reminder" && !sameSchedule(draft.schedule, openSchedule(opened))) {
     const edited = scheduleFields(draft.schedule, schedule.noticeDays);
-    if (typeof edited === "string") return { ok: false, error: edited };
+    if (typeof edited === "string") return { ok: false, error: edited, tab: "details" };
     schedule = edited;
   }
+  // A memo has no pantry: what was typed there before choosing it is dropped.
+  const pantry = draft.state === "reminder" ? sheetPantry(opened) : pantryFields(draft.pantry, opened);
+  if (typeof pantry === "string") return { ok: false, error: pantry, tab: "pantry" };
   const fields: SheetFields = {
     name: draft.name,
     quantity: draft.quantity === "" ? null : draft.quantity,
@@ -277,11 +407,12 @@ export function saveDraft(store: Store, opened: Item, draft: ItemDraft): SaveDra
     threshold,
     note: draft.note,
     ...schedule,
+    ...pantry,
   };
   try {
     return { ok: true, events: store.dispatch(intentFor(store.getState().domain, opened, draft, fields)) };
   } catch (err) {
-    return { ok: false, error: err instanceof DomainError ? err.message : "Salvataggio non riuscito." };
+    return { ok: false, error: err instanceof DomainError ? err.message : "Salvataggio non riuscito.", tab: "details" };
   }
 }
 

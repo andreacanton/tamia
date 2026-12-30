@@ -1,17 +1,17 @@
 /** @jsxImportSource preact */
-import type { ElsewhereRow, Item, Place, PriceValue } from "@tamia/domain";
+import { piecesLeft, type ElsewhereRow, type Item, type Place, type PriceValue } from "@tamia/domain";
 import type { ButtonHTMLAttributes, ComponentChildren, LiHTMLAttributes } from "preact";
-import { brandsLabel, dueTag, formatMax, formatUnitPrice, memoAge, quantityLabel, repeatLabel } from "../format.ts";
+import { brandsLabel, dueTag, formatMax, formatUnitPrice, memoAge, quantityLabel, repeatLabel, stockLabel } from "../format.ts";
 import type { UndoToast } from "../use-undo-toast.ts";
 import { ArchiveIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, GripIcon, RepeatIcon } from "./icons.tsx";
 import { Toast } from "./toast.tsx";
 
-type Accent = "needed" | "watchlist" | "reminder";
+type Accent = "needed" | "watchlist" | "reminder" | "pantry";
 
 type DragRowPropsFn = (index: number) => LiHTMLAttributes<HTMLLIElement>;
 type DragHandlePropsFn = (index: number) => ButtonHTMLAttributes<HTMLButtonElement>;
 
-function SectionHeader({
+export function SectionHeader({
   titleId,
   title,
   count,
@@ -62,6 +62,12 @@ function DragHandle({ name, props }: { name: string; props: ButtonHTMLAttributes
     </button>
   );
 }
+
+/** What is left at home of a counted item, on the rows to buy of Home. */
+const leftAtHome = (item: Item): string | null => {
+  const left = piecesLeft(item);
+  return left === null ? null : stockLabel(left);
+};
 
 /** Missing price in Store mode: the dashed ochre "+ prezzo" button. */
 function MissingPriceButton({ item, onClick }: { item: Item; onClick(item: Item): void }) {
@@ -146,7 +152,7 @@ export function NeededSection<T extends NeededListRow, W extends WatchlistListRo
             const rp = dragRowProps?.(i);
             const qty = quantityLabel(row.item.quantity);
             const storePrice = storeMode && onPriceClick !== undefined;
-            const meta = [storePrice ? qty : null, rowBrands(row), row.item.note].filter(Boolean).join(" · ");
+            const meta = [storeMode ? null : leftAtHome(row.item), storePrice ? qty : null, rowBrands(row), row.item.note].filter(Boolean).join(" · ");
             const showPlace = !storePrice && row.place;
             return (
               <li
@@ -231,7 +237,7 @@ function watchlistItems<T extends WatchlistListRow>(
     const max = row.item.threshold === null ? null : formatMax(row.item.threshold);
     const storePrice = storeMode && onPriceClick !== undefined;
     const showPlace = !storePrice && row.place;
-    const meta = [storePrice ? max : null, rowBrands(row)].filter(Boolean).join(" · ");
+    const meta = [storeMode ? null : leftAtHome(row.item), storePrice ? max : null, rowBrands(row)].filter(Boolean).join(" · ");
     return (
       <li
         key={row.item.id}
@@ -447,8 +453,12 @@ export function ElsewhereSection({ rows }: { rows: ElsewhereRow[] }) {
   );
 }
 
-/** The "Annulla" toast of the action just made, above the bottom add bar. */
+/** The "Annulla" toast of the action just made, above the bottom bar. */
 export function FloatingUndoToast({ toast, onUndo }: { toast: UndoToast | null; onUndo: () => void }) {
   if (!toast) return null;
-  return <Toast actionLabel="Annulla" onAction={onUndo}>{toast.label}</Toast>;
+  return (
+    <Toast actionLabel="Annulla" onAction={onUndo} extra={toast.action}>
+      {toast.label}
+    </Toast>
+  );
 }

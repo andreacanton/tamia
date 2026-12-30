@@ -3,10 +3,12 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { allEvents } from "../src/db/events.ts";
 import { openDb } from "../src/db/index.ts";
-import { dailyStep, firstDay, memoPayload, runDaily, startDaily, type DailyOptions } from "../src/push/daily.ts";
+import { encryptPush } from "../src/push/crypto.ts";
+import { dailyStep, dailyPayload, dueNames, firstDay, runDaily, startDaily, type DailyOptions } from "../src/push/daily.ts";
 import { localTime } from "../src/push/time.ts";
-import { addDevice, addItem, endpoint } from "./push-fixtures.ts";
+import { addDevice, addItem, endpoint, subscription } from "./push-fixtures.ts";
 
 const ROME = "Europe/Rome";
 const at = (iso: string) => Date.parse(iso);
@@ -262,15 +264,88 @@ describe("delivery", () => {
   });
 });
 
-test("the payload names up to three memos, late first then by date", async () => {
-  expect(memoPayload(["Pulire i filtri"])).toEqual({ title: "Da ricordare", body: "Pulire i filtri" });
-  expect(memoPayload(["A", "B", "C"]).body).toBe("A, B, C");
-  expect(memoPayload(["A", "B", "C", "D"]).body).toBe("A, B, C e un altro");
-  expect(memoPayload(["A", "B", "C", "D", "E"]).body).toBe("A, B, C e altri 2");
-  const long = memoPayload(Array(9).fill("🌱".repeat(500)));
-  expect(new TextEncoder().encode(JSON.stringify(long)).length).toBeLessThan(1500);
-  expect(long.body).toContain("…");
-  expect(long.body).not.toContain("\ufffd");
+const names = (memos: string[], expiring: string[] = []) => dailyPayload({ memos, expiring })!;
+
+test("the payload names up to three memos, or up to three things to consume, or both", () => {
+  expect(names(["Pulire i filtri"])).toEqual({ title: "Da ricordare", body: "Pulire i filtri", open: "memo" });
+  expect(names(["A", "B", "C"]).body).toBe("A, B, C");
+  expect(names(["A", "B", "C", "D"]).body).toBe("A, B, C e un altro");
+  expect(names(["A", "B", "C", "D", "E"]).body).toBe("A, B, C e altri 2");
+  expect(names([], ["A", "B", "C", "D"])).toEqual({ title: "Da consumare", body: "A, B, C e un altro", open: "pantry" });
+  expect(names(["A", "B", "C", "D", "E"], ["F", "G"])).toEqual({
+    title: "Da ricordare e da consumare",
+    body: "Da ricordare: A, B, C e altri 2\nDa consumare: F, G",
+    open: "home",
+  });
+  expect(dailyPayload({ memos: [], expiring: [] })).toBeNull();
+});
+
+test("the longest payload fits in one push", async () => {
+  // Four bytes a character, and control characters, which JSON writes in six.
+  for (const char of ["🌱", "\u0001"]) {
+    const long = names(Array(1000).fill(char.repeat(500)), Array(1000).fill(char.repeat(500)));
+    const bytes = new TextEncoder().encode(JSON.stringify(long));
+    // A push service takes 4096 bytes at most.
+    expect((await encryptPush(bytes, subscription("a"))).length).toBeLessThanOrEqual(4096);
+    expect(long.body).toContain("…");
+    expect(long.body).not.toContain("\ufffd");
+  }
+  const whole = "🌱".repeat(80);
+  expect(names([whole]).body).toBe(whole);
+});
+
+/** A tracked item of the catalog: what the pantry holds. */
+const pantryItem = (name: string, lots: Record<string, number>, fields: Record<string, unknown> = {}) =>
+  addItem(db, name, { state: "catalog", track: "expiry", ...fields }, lots);
+
+describe("expiry dates", () => {
+  beforeEach(() => addDevice(db, "a"));
+
+  test("something to consume notifies on its own, and again each day until consumed", async () => {
+    pantryItem("Yogurt", { "2026-12-01": 1 });
+    await run(NINE);
+    await run(NINE + 60_000);
+    expect(calls).toHaveLength(1);
+    await run(NINE + 24 * 3600_000);
+    expect(calls).toHaveLength(2);
+  });
+
+  test("memos and expiry dates make one notification a day", async () => {
+    due();
+    pantryItem("Yogurt", { [TODAY]: 1 });
+    await run(NINE);
+    await run(NINE + 3600_000);
+    expect(calls).toHaveLength(1);
+  });
+
+  test("it notifies from the first day of the notice, 3 days unless changed", async () => {
+    pantryItem("Yogurt", { "2027-01-01": 1 });
+    pantryItem("Pesto", { "2026-12-30": 1 }, { expiryNoticeDays: 0 });
+    await run(NINE);
+    expect(calls).toHaveLength(0);
+    expect(day()).toBe(TODAY);
+    await run(NINE + 24 * 3600_000);
+    expect(calls).toHaveLength(1);
+    expect(dueNames(allEvents(db), "2026-12-29").expiring).toEqual(["Yogurt"]);
+  });
+
+  test("a count, a threshold, a purchase to put away and what is used up never notify", async () => {
+    pantryItem("Caffè", {}, { track: "count", stockMin: 2 });
+    pantryItem("Ricotta", { [TODAY]: 0 }, { track: "both" });
+    pantryItem("Burro", { [TODAY]: 1 }, { track: "none" });
+    pantryItem("Latte", {}, { boughtAt: NINE - 3600_000 });
+    await run(NINE);
+    expect(calls).toHaveLength(0);
+    expect(day()).toBe(TODAY);
+  });
+
+  test("earliest date first, then by name, once each, apart from the memos", () => {
+    pantryItem("Yogurt", { [TODAY]: 1 });
+    pantryItem("Pesto", { "2026-12-01": 1, [TODAY]: 1, "": 1 }, { track: "both", state: "needed" });
+    pantryItem("Burro", { [TODAY]: 1 });
+    addItem(db, "Pulire i filtri", { dueOn: TODAY });
+    expect(dueNames(allEvents(db), TODAY)).toEqual({ memos: ["Pulire i filtri"], expiring: ["Pesto", "Burro", "Yogurt"] });
+  });
 });
 
 test("the timer checks at once, never overlaps, never throws and stops", async () => {

@@ -270,7 +270,7 @@ describe("plan", () => {
     expect(watch.items.get(c)!.quantity).toBe("4");
     const boughtWatch = run(watch, { type: "check", itemId: c }, 100);
     expect(boughtWatch.state.items.get(c)).toMatchObject({ state: "watchlist", quantity: "4" });
-    expect(boughtWatch.events.map((e) => e.field)).toEqual(["boughtAt"]);
+    expect(boughtWatch.events.map((e) => e.field)).toEqual(["boughtAt", "boughtPieces"]);
 
     // checkAt (needed -> catalog)
     const checkedAt = run(state, { type: "checkAt", itemId: c, placeId: place, index: 0 }, 100);
@@ -351,7 +351,7 @@ describe("plan", () => {
       return r;
     };
 
-    const lastCheck = (id: string) => [...log].reverse().find((e) => e.entityId === id && (e.field === "state" || e.field === "boughtAt") && e.value !== "needed" && e.value !== "reminder" && e.value !== "watchlist")!;
+    const lastCheck = (id: string, field: "state" | "boughtAt" = "state") => [...log].reverse().find((e) => e.entityId === id && e.field === field)!;
     step({ type: "add", text: "Pane 2" }, 100);
     step({ type: "add", text: "Portare scarpe" }, 110);
     step({ type: "add", text: "Ritirare giacca" }, 120);
@@ -389,7 +389,7 @@ describe("plan", () => {
     // 3. First-time checked watchlist item: boughtAt has prev === undefined; undo sets boughtAt to null and .
     step({ type: "check", itemId: olio }, 400);
     expect(state.items.get(olio)).toMatchObject({ state: "watchlist", boughtAt: 400 });
-    const firstWatchRecent = lastCheck(olio);
+    const firstWatchRecent = lastCheck(olio, "boughtAt");
     expect(firstWatchRecent.field).toBe("boughtAt");
     expect(firstWatchRecent.prev).toBeUndefined();
     step({ type: "undo", events: [firstWatchRecent] }, 410);
@@ -399,7 +399,7 @@ describe("plan", () => {
     step({ type: "check", itemId: olio }, 500);
     step({ type: "check", itemId: olio }, 600);
     expect(state.items.get(olio)!.boughtAt).toBe(600);
-    const repeatWatchRecent = lastCheck(olio);
+    const repeatWatchRecent = lastCheck(olio, "boughtAt");
     expect(repeatWatchRecent.field).toBe("boughtAt");
     expect(repeatWatchRecent.prev).toBe(500);
     step({ type: "undo", events: [repeatWatchRecent] }, 610);
@@ -1349,7 +1349,7 @@ describe("shared cart", () => {
   test("checkAt writes checkPlace with the state and the route weight, also when it is unchanged", () => {
     const s = setup(["Pane"]);
     const first = s.check("Pane", s.a, T0);
-    expect(first.map((e) => `${e.entity}.${e.field}`).sort()).toEqual(["item.checkPlace", "item.state", "route.weight"]);
+    expect(first.map((e) => `${e.entity}.${e.field}`).sort()).toEqual(["item.boughtAt", "item.checkPlace", "item.state", "route.weight"]);
     expect(first.find((e) => e.field === "checkPlace")).toMatchObject({ value: s.a });
     expect(first.find((e) => e.field === "checkPlace")!.prev).toBeUndefined();
     s.step({ type: "setState", itemId: s.id("Pane"), state: "needed" }, T0 + 1);
@@ -1418,7 +1418,7 @@ describe("shared cart", () => {
     s.check("Arance", s.a, T0 + 2);
     const row = cartView(s.state, s.log, s.a, T0 + 3).find((r) => r.item.name === "Arance")!;
     expect(row.checkedAt).toBe(T0 + 2);
-    expect(row.events.map((e) => `${e.entity}.${e.field}`).sort()).toEqual(["item.checkPlace", "item.quantity", "item.state", "route.weight"]);
+    expect(row.events.map((e) => `${e.entity}.${e.field}`).sort()).toEqual(["item.boughtAt", "item.checkPlace", "item.quantity", "item.state", "route.weight"]);
     s.step({ type: "undo", events: row.events }, T0 + 4, "phone-b");
     expect(s.state.items.get(s.id("Arance"))).toMatchObject({ state: "needed", quantity: "2", checkPlace: s.b });
     expect(s.state.routes.has(routeKey(s.id("Arance"), s.a))).toBe(false);

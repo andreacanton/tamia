@@ -1,10 +1,11 @@
 /**
- * The event log is the only stored state of Tamia. Every change to an item, a place,
- * a price or a route position is one event that sets one field. Items, places, prices
+ * The event log is the only stored state of Tamia. Every change to an item, a lot, a place,
+ * a price or a route position is one event that sets one field. Items, lots, places, prices
  * and routes are derived from the log by the domain module, the same way on the server
  * and on the phones.
  */
 
+import { TRACKS, isShelfDays, isStock, parseLotKey, readBoughtLots, type Lot, type Track } from "./pantry.ts";
 import { isCalendarDay, isNoticeDays, isRepeat, type Repeat } from "./schedule.ts";
 import { normalizeText } from "./text.ts";
 
@@ -46,7 +47,7 @@ export interface ItemFields {
   note: string;
   /** Free-text quantity to buy (e.g. "3", "500 g"); null when none. A typed "x2" is saved as "2" (`normalizeQuantity`). */
   quantity: string | null;
-  /** When a watchlist item was last bought (ms since epoch): checking it records this instead of changing state. */
+  /** When the item was last bought (ms since epoch): the time of the last check of it while needed or in watchlist. */
   boughtAt: number | null;
   /**
    * Manual position on Home, one order for the household shared by the needed, watchlist and reminder
@@ -67,6 +68,20 @@ export interface ItemFields {
   doneOn: string | null;
   /** When the item became a memo (ms since epoch); while never written, the time of its `state` event (see `project`). */
   reminderSince: number | null;
+  /** What the pantry follows of the item; null when never chosen. */
+  track: Track | null;
+  /** Days before an expiry date from which it is to consume; 0 is the day itself. */
+  expiryNoticeDays: number;
+  /** Pieces at or under which buying it again is offered; null when none. */
+  stockMin: number | null;
+  /** Days it lasted when last put away, to suggest the next date. */
+  shelfDays: number | null;
+  /** When a purchase was last put away or skipped (ms since epoch). */
+  putAwayAt: number | null;
+  /** The dates written at the shop when the item was checked, each with its pieces, for "Metti via" to take; null when none. */
+  boughtExpiry: readonly Lot[] | null;
+  /** The count on the list when the item was checked (more than one), to start the pieces at "Metti via" and at the shop; null when none. */
+  boughtPieces: number | null;
 }
 
 /** What the log holds for an item: its fields, plus the mark that hides it for good (`deleteItem`). */
@@ -89,6 +104,11 @@ export interface PlaceLogFields extends PlaceFields {
   deleted: boolean;
 }
 
+/** Keyed by `lotKey(itemId, expiresOn)`: the pieces at home that expire that day, apart from the `quantity` to buy; 0 when none. */
+export interface LotFields {
+  pieces: number;
+}
+
 /** Keyed by `priceKey(itemId, placeId, brand)`. Null clears the price. */
 export interface PriceFields {
   price: PriceValue | null;
@@ -106,6 +126,7 @@ export interface AvailabilityFields {
 
 export interface EntityFields {
   item: ItemLogFields;
+  lot: LotFields;
   place: PlaceLogFields;
   price: PriceFields;
   route: RouteFields;
@@ -113,7 +134,7 @@ export interface EntityFields {
 }
 
 export type Entity = keyof EntityFields;
-export const ENTITIES = ["item", "place", "price", "route", "availability"] as const satisfies readonly Entity[];
+export const ENTITIES = ["item", "lot", "place", "price", "route", "availability"] as const satisfies readonly Entity[];
 
 export const DEFAULT_RADIUS_M = 100;
 /** Radii offered by the place editor, in metres. Validation still accepts any radius from 10 to 5000. */
@@ -179,6 +200,7 @@ const isCents = (v: unknown): v is number => Number.isInteger(v) && (v as number
 const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const oneOf = <T extends string>(list: readonly T[]) => (v: unknown): v is T => list.includes(v as T);
 const nullable = (check: (v: unknown) => boolean) => (v: unknown) => v === null || check(v);
+const isTime = (v: unknown): v is number => Number.isInteger(v) && (v as number) > 0;
 
 const isPosition = (v: unknown): v is Position =>
   isObj(v) && Number.isFinite(v.lat) && Number.isFinite(v.lon) && Math.abs(v.lat as number) <= 90 && Math.abs(v.lon as number) <= 180;
@@ -200,7 +222,7 @@ const FIELD_CHECKS: { [E in Entity]: { [F in keyof EntityFields[E]]: (v: unknown
     placeId: nullable(isId),
     note: (v) => isText(v),
     quantity: nullable((v) => isText(v, 1)),
-    boughtAt: nullable((v) => Number.isInteger(v) && (v as number) > 0),
+    boughtAt: nullable(isTime),
     homeOrder: (v) => v === null || Number.isFinite(v),
     reminderOrder: (v) => v === null || Number.isFinite(v),
     checkPlace: nullable(isId),
@@ -208,9 +230,17 @@ const FIELD_CHECKS: { [E in Entity]: { [F in keyof EntityFields[E]]: (v: unknown
     repeat: nullable(isRepeat),
     noticeDays: isNoticeDays,
     doneOn: nullable(isCalendarDay),
-    reminderSince: nullable((v) => Number.isInteger(v) && (v as number) > 0),
+    reminderSince: nullable(isTime),
+    track: nullable(oneOf(TRACKS)),
+    expiryNoticeDays: isNoticeDays,
+    stockMin: nullable(isStock),
+    shelfDays: nullable(isShelfDays),
+    putAwayAt: nullable(isTime),
+    boughtExpiry: (v) => readBoughtLots(v) !== undefined,
+    boughtPieces: nullable(isStock),
     deleted: (v) => typeof v === "boolean",
   },
+  lot: { pieces: isStock },
   place: {
     name: (v) => isText(v, 1),
     position: nullable(isPosition),
@@ -236,6 +266,12 @@ const LEGACY_FIELD_CHECKS: { [E in Entity]?: Record<string, (v: unknown) => bool
   place: { kind: oneOf(["store", "other"]) },
 };
 
+function isEntityId(entity: unknown, id: unknown): boolean {
+  if (entity === "price") return isText(id, 1) && id.length <= MAX_PRICE_KEY;
+  if (entity === "lot") return isText(id, 1) && isId(parseLotKey(id)?.itemId);
+  return isId(id);
+}
+
 /**
  * Checks an event received from outside (a client, a file). Returns the event without
  * `author` and `seq`, which only the server sets, or an error message.
@@ -244,8 +280,7 @@ export function validateEvent(input: unknown): { event: DomainEvent } | { error:
   if (!isObj(input)) return { error: "event must be an object" };
   const { id, entity, entityId, field, value, prev, at, clientId } = input;
   if (!isId(id)) return { error: "invalid id" };
-  const isEntityId = entity === "price" ? isText(entityId, 1) && entityId.length <= MAX_PRICE_KEY : isId(entityId);
-  if (!isEntityId) return { error: "invalid entityId" };
+  if (!isEntityId(entity, entityId)) return { error: "invalid entityId" };
   if (!isId(clientId)) return { error: "invalid clientId" };
   if (!Number.isInteger(at) || (at as number) <= 0) return { error: "invalid at" };
   if (!oneOf(ENTITIES)(entity)) return { error: "unknown entity" };

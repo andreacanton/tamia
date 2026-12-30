@@ -220,7 +220,9 @@ button.chip {
   font-size: 0.875rem;
 }
 
-.quick-add-wrapper {
+.quick-add-wrapper,
+.consume-bar,
+.putaway-bar {
   position: fixed;
   bottom: 0;
   left: 0;
@@ -391,6 +393,33 @@ button.chip {
   margin: 0 0 8px;
   font-size: 12px;
 }
+/* Stands where the add bar is. */
+.consume-bar,
+.putaway-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.consume-clear {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+}
+button.consume-confirm {
+  flex: 1;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--pantry);
+  color: var(--on-pantry);
+  font-size: 16px;
+  font-weight: 700;
+}
 .quick-add {
   display: flex;
   align-items: center;
@@ -501,6 +530,14 @@ button.quick-add-submit:active {
   align-items: center;
   gap: 10px;
   box-shadow: var(--shadow-toast);
+}
+/* With two buttons the text gets a line of its own, or a long name would wrap word by word. */
+.toast.toast--two {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.toast--two .toast-label {
+  flex-basis: 100%;
 }
 .toast-pin {
   flex: none;
@@ -714,6 +751,10 @@ h2.section-title {
   font-weight: 700;
   line-height: 1.4;
   font-variant-numeric: tabular-nums;
+}
+.section-count--pantry {
+  background: var(--pantry);
+  color: var(--on-pantry);
 }
 .section-count--needed {
   background: var(--accent);
@@ -935,6 +976,124 @@ button.push-switch[aria-checked="true"] .push-switch-knob {
   border-color: var(--memo-border);
 }
 
+/* Pantry rows. The actions take a line of their own, so long names and tags never meet them on a narrow phone. */
+.item-card.pantry-card {
+  flex-wrap: wrap;
+  padding-right: 6px;
+  background: var(--pantry-bg);
+  border-color: var(--pantry-border);
+  touch-action: manipulation;
+}
+.item-card.pantry-card--count {
+  background: var(--card);
+}
+.item-card.pantry-card.is-selected {
+  background: var(--pantry-selected-bg);
+  border-color: var(--pantry);
+}
+.pantry-actions {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 8px;
+  /* Under the name: past the checkbox and the gap. */
+  padding-left: 39px;
+}
+/* A counted item has no checkbox: its pieces stay on the row, after the name. */
+.pantry-card--count .pantry-actions {
+  flex-basis: auto;
+  margin-left: auto;
+  padding-left: 0;
+}
+/* Which dates a selected item is eaten from, under its name. */
+.pantry-choice {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-left: 39px;
+  font-size: 13px;
+}
+button.pantry-choose {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  min-height: 44px;
+  padding: 0 10px;
+  background: transparent;
+  color: var(--accent-text);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.pantry-choose-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 20px 24px;
+}
+.pantry-choose-help {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.pantry-choose-lot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--pantry-border);
+  border-radius: 14px;
+}
+.pantry-choose-when {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.pantry-stepper {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pantry-pieces {
+  min-width: 2.5ch;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+/* On the row of the name, after the tag: small to look at, 44 px to hit. */
+button.pantry-rebuy,
+.pantry-in-list {
+  flex: none;
+  margin-left: auto;
+  margin-right: 4px;
+}
+button.pantry-rebuy {
+  position: relative;
+  z-index: 1;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  border: 1px solid var(--pantry);
+  background: var(--card);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+button.pantry-rebuy::after {
+  content: "";
+  position: absolute;
+  inset: -6px -4px;
+}
+.pantry-in-list {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
 /* The due tag of a dated memo, and the mark of a repeating one. */
 .due-tag {
   flex: none;
@@ -958,6 +1117,18 @@ button.push-switch[aria-checked="true"] .push-switch-knob {
   background: var(--ice-bg);
   color: var(--ice-text);
 }
+.expiry-tag--late {
+  background: var(--expired-bg);
+  color: var(--expired-text);
+}
+.expiry-tag--today {
+  background: var(--navy);
+  color: var(--on-navy);
+}
+.expiry-tag--later {
+  background: var(--fresh-bg);
+  color: var(--fresh-text);
+}
 .repeat-mark {
   display: inline-flex;
   flex: none;
@@ -972,7 +1143,8 @@ button.push-switch[aria-checked="true"] .push-switch-knob {
   min-width: 0;
 }
 /* Without a drag handle after it, the tag keeps the same air from the edge as the text on the other side. */
-.due-tag:last-child {
+.due-tag:last-child,
+.pantry-card .due-tag {
   margin-right: 8px;
 }
 
@@ -984,6 +1156,19 @@ button.push-switch[aria-checked="true"] .push-switch-knob {
   padding: 0 4px 0 12px;
   color: var(--accent-text);
   font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+/* Home: the button of a pantry with nothing followed yet. */
+.pantry-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  border-radius: 12px;
+  border: 1px dashed var(--line);
+  color: var(--accent-text);
+  font-size: 15px;
   font-weight: 600;
   text-decoration: none;
 }
@@ -1090,6 +1275,33 @@ button.push-switch[aria-checked="true"] .push-switch-knob {
   from {
     transform: rotate(45deg) scale(0);
   }
+}
+
+.item-check--pantry {
+  border-color: var(--pantry);
+}
+.item-check--pantry:hover {
+  background: var(--ok-soft);
+}
+.item-check--pantry:checked,
+.is-checked .item-check--pantry {
+  background: var(--pantry);
+  border-color: var(--pantry);
+}
+.item-check--pantry:checked::after {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 2px;
+  width: 8px;
+  height: 14px;
+  border: solid var(--on-pantry);
+  border-width: 0 3px 3px 0;
+  transform: rotate(45deg);
+}
+.item-check--pantry:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
 .item-body {
@@ -1638,6 +1850,20 @@ main.app-main {
   background: var(--backdrop);
   backdrop-filter: blur(2px);
   animation: fadeIn 0.16s ease forwards;
+}
+/* Covers what is outside the panel (components/sheet.tsx). */
+.sheet-outside {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: default;
+  -webkit-tap-highlight-color: transparent;
+}
+.sheet-outside + .sheet {
+  position: relative;
 }
 @media (min-width: 640px) {
   .app-shell .sheet-backdrop {
@@ -2716,6 +2942,14 @@ input.qty-field-input {
 .unit-segmented.unit-segmented--two {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+.unit-segmented.unit-segmented--four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.sheet-field input:disabled {
+  opacity: 0.4;
+}
+
 .every-field {
   display: grid;
   grid-template-columns: 5rem minmax(0, 1fr);
@@ -2730,6 +2964,38 @@ input.qty-field-input {
 }
 input[type="date"]::-webkit-date-and-time-value {
   text-align: left;
+}
+.lot-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lot-fields--many {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.lot-date {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lot-date input {
+  flex: 1;
+  min-width: 0;
+}
+button.lot-remove,
+button.lot-add {
+  flex: none;
+  min-height: 44px;
+  padding: 0 10px;
+  background: transparent;
+  color: var(--accent-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+button.lot-add {
+  align-self: flex-start;
 }
 .schedule-help,
 .schedule-done {
@@ -2856,6 +3122,37 @@ button.cart-row {
   text-align: left;
   cursor: pointer;
 }
+.cart-item {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+.cart-item button.cart-row {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+/* Optional, after the tick: the check stays one tap. */
+button.cart-expiry {
+  flex: none;
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  border: 1.5px dashed var(--accent-border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--accent-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+button.cart-expiry.has-date {
+  border-style: solid;
+  background: var(--accent-soft);
+  font-variant-numeric: tabular-nums;
+}
 .cart-tick {
   flex: none;
   width: 24px;
@@ -2884,4 +3181,382 @@ button.cart-row {
   margin: 6px 8px 2px;
   font-size: 12px;
   color: var(--text-secondary);
+}
+
+/* "Metti via la spesa": the way in on Home, and one card per purchase. */
+.put-away-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 10px 0 14px;
+  border-radius: 14px;
+  background: var(--pantry);
+  color: var(--on-pantry);
+  text-decoration: none;
+  font-weight: 700;
+}
+.put-away-banner-title {
+  flex: 1;
+  min-width: 0;
+}
+.put-away-banner-count {
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.putaway-label {
+  font-size: 13px;
+  color: var(--muted);
+}
+.putaway-pieces {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.putaway-stepper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+input.putaway-pieces-input {
+  width: 6ch;
+  background: var(--card);
+}
+button.consume-confirm:disabled {
+  opacity: 0.5;
+}
+/* Room for the bar below the last row. */
+.putaway-row:last-child {
+  margin-bottom: 96px;
+}
+.putaway-lot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0;
+  border-bottom: 1px dashed var(--pantry-border);
+}
+.putaway-lot > .putaway-quiet {
+  align-self: flex-end;
+}
+/* A purchase is a row: the tap opens its sheet. One still to do has the dashed edge of a memo. */
+.item-card.putaway-row {
+  padding: 0;
+  gap: 0;
+  align-items: stretch;
+}
+.putaway-row.is-todo {
+  border-style: dashed;
+  border-color: var(--memo-border);
+}
+button.putaway-open {
+  flex: 1;
+  min-width: 0;
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.putaway-row .putaway-stepper {
+  flex: none;
+  padding-right: 10px;
+}
+.putaway-todo {
+  flex: none;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1.5px dashed var(--pantry-border);
+  font-size: 13px;
+  font-weight: 700;
+}
+.putaway-dates {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.putaway-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.putaway-date-wrap {
+  position: relative;
+  border-radius: 14px;
+  background: var(--card);
+}
+input.putaway-date-input,
+.putaway-date-ghost {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 56px;
+  padding: 0 14px;
+  border: 2px solid var(--accent);
+  border-radius: 14px;
+  font: inherit;
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+input.putaway-date-input {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+  color: var(--text);
+}
+/* The zeros behind the digits: the same letters, so each digit lands on its own zero. */
+.putaway-date-ghost {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  border-color: transparent;
+  color: var(--muted);
+  opacity: 0.45;
+  pointer-events: none;
+}
+.putaway-date-typed {
+  visibility: hidden;
+}
+.putaway-hint {
+  font-size: 13px;
+  color: var(--muted);
+}
+.putaway-hint.is-wrong {
+  color: var(--danger);
+}
+.putaway-sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 20px 24px;
+}
+.putaway-total {
+  margin: 4px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.putaway-next {
+  width: 100%;
+  margin-top: 12px;
+  background: var(--accent);
+}
+.putaway-bar {
+  flex-direction: column;
+  align-items: stretch;
+}
+.putaway-bar-note {
+  margin: 0;
+  font-size: 12.5px;
+  text-align: center;
+  color: var(--muted);
+}
+.putaway-error {
+  margin: 0;
+  font-size: 13px;
+}
+.putaway-other {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  border-top: 1px solid var(--pantry-border);
+  margin: 0 -4px -6px;
+  padding-top: 2px;
+}
+button.putaway-quiet {
+  min-height: 44px;
+  padding: 0 10px;
+  background: transparent;
+  color: var(--accent-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+.empty-card a {
+  display: inline-block;
+  padding: 12px 4px;
+  color: var(--accent-text);
+  font-weight: 600;
+}
+/* On the white card of a counted item the stepper needs its own edge. */
+.putaway-stepper button.qty-field-btn,
+input.putaway-pieces-input {
+  border: 1px solid var(--pantry-border);
+}
+
+/* "Aggiungi" on the pantry screen: a name, its matches, and "Nuovo". */
+.pantry-add-panel {
+  margin-bottom: 16px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--pantry-border);
+}
+.pantry-add-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pantry-add-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.pantry-add-close {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+}
+.pantry-add-matches {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.pantry-add-match {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font-size: 15px;
+  text-align: left;
+}
+.pantry-add-match--new {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.putaway-intro {
+  margin: 0 0 12px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+/* "Quanti e quando scadono": one number and one date; with several dates, a line each. */
+.lots {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lots-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lots-total {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent-text);
+}
+.lots-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lots-line .putaway-stepper {
+  flex: none;
+}
+.lots-line input.putaway-pieces-input {
+  width: 4ch;
+  min-width: 0;
+}
+.lots-date {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lots-remove {
+  flex: none;
+  width: 40px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: var(--muted);
+}
+button.lots-more {
+  min-height: 46px;
+  border: 1.5px dashed var(--pantry-border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--accent-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+.putaway-more {
+  position: relative;
+}
+.putaway-more > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.putaway-more > summary::-webkit-details-marker {
+  display: none;
+}
+.putaway-menu {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 2;
+  min-width: 190px;
+  margin-top: 4px;
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--pantry-border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.putaway-menu button {
+  min-height: 46px;
+  padding: 0 14px;
+  text-align: left;
+  background: var(--card);
+  font-size: 15px;
+}
+.putaway-menu button + button {
+  border-top: 1px solid var(--pantry-border);
+}
+/* With a stepper beside it the field is narrower: smaller letters, so "03/01/2027" still fits. */
+.lots-line input.putaway-date-input,
+.lots-line .putaway-date-ghost {
+  min-height: 48px;
+  padding: 0 10px;
+  font-size: 19px;
+}
+.lots-line .putaway-stepper {
+  gap: 2px;
+}
+.lots-line .putaway-stepper button.qty-field-btn {
+  width: 34px;
+  min-width: 0;
+  padding: 0;
+}
+.putaway-menu button {
+  color: var(--text);
 }

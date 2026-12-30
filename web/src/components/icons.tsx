@@ -118,6 +118,18 @@ export function CheckIcon(props: IconProps) {
   );
 }
 
+/** Calendar icon. */
+export function CalendarIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <rect x="4" y="5" width="16" height="15" rx="2" />
+      <path d="M4 10h16" />
+      <path d="M9 3v4" />
+      <path d="M15 3v4" />
+    </StrokeIcon>
+  );
+}
+
 /** Shopping cart icon. */
 export function CartIcon(props: IconProps) {
   return (
@@ -260,6 +272,17 @@ export function CloudOffIcon(props: IconProps) {
       <path d="M2 2l20 20" />
       <path d="M5.8 8.6A6 6 0 0 0 7 20h10.5" />
       <path d="M21.5 16.5A4.5 4.5 0 0 0 17.5 10h-1.3A7 7 0 0 0 9.5 5.2" />
+    </StrokeIcon>
+  );
+}
+
+/** Three dots: the less common actions of a sheet. */
+export function MoreIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props} strokeWidth={2.4}>
+      <circle cx="5" cy="12" r="1" />
+      <circle cx="12" cy="12" r="1" />
+      <circle cx="19" cy="12" r="1" />
     </StrokeIcon>
   );
 }

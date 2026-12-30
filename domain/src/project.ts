@@ -1,7 +1,11 @@
 import { DEFAULT_RADIUS_M, ENTITIES, currentPrice, type DomainEvent, type Entity, type ItemFields, type PlaceFields, type PriceValue } from "./model.ts";
+import { DEFAULT_EXPIRY_NOTICE_DAYS, byExpiry, parseLotKey, readBoughtLots, type Lot } from "./pantry.ts";
 
-export type Item = ItemFields & { id: string };
+/** `lots` is what the log says is at home; `lotsOf` reads it by what is followed of the item. */
+export type Item = ItemFields & { id: string; lots: readonly Lot[] };
 export type Place = PlaceFields & { id: string };
+
+const NO_LOTS: readonly Lot[] = [];
 
 interface Slot {
   entity: Entity;
@@ -20,7 +24,7 @@ const wins = (a: Slot, b: Slot): boolean =>
 const slotKey = (entity: string, entityId: string, field: string) => `${entity}\u0000${entityId}\u0000${field}`;
 
 /**
- * The log projected into items, places, prices and routes. Immutable: `applyEvents` returns a new state.
+ * The log projected into items with their lots, places, prices and routes. Immutable: `applyEvents` returns a new state.
  * The per-field clocks stay private; only the current values are readable.
  */
 export class DomainState {
@@ -42,6 +46,7 @@ export class DomainState {
     this.#slots = slots;
     const groups: Record<Entity, Map<string, Record<string, unknown>>> = {
       item: new Map(),
+      lot: new Map(),
       place: new Map(),
       price: new Map(),
       route: new Map(),
@@ -65,6 +70,12 @@ export class DomainState {
       }
       return out;
     };
+    const lots = new Map<string, Lot[]>();
+    for (const [key, pieces] of build(groups.lot, (_, f) => (f.pieces as number) || undefined)) {
+      const { itemId, expiresOn } = parseLotKey(key)!;
+      lots.set(itemId, [...(lots.get(itemId) ?? []), { expiresOn, pieces }]);
+    }
+    for (const list of lots.values()) list.sort(byExpiry);
     /** Deleting a place leaves its items with no preferred place, whatever their events say. */
     const preferredPlace = (id: string | null) => (id !== null && groups.place.get(id)?.deleted === true ? null : id);
     this.items = build(groups.item, (id, f) =>
@@ -87,6 +98,14 @@ export class DomainState {
             noticeDays: (f.noticeDays as number) ?? 0,
             doneOn: (f.doneOn as string | null) ?? null,
             reminderSince: (f.reminderSince as number | null) ?? (f.state === "reminder" ? stateAt.get(id)! : null),
+            track: (f.track as Item["track"]) ?? null,
+            expiryNoticeDays: (f.expiryNoticeDays as number) ?? DEFAULT_EXPIRY_NOTICE_DAYS,
+            stockMin: (f.stockMin as number | null) ?? null,
+            shelfDays: (f.shelfDays as number | null) ?? null,
+            putAwayAt: (f.putAwayAt as number | null) ?? null,
+            boughtExpiry: readBoughtLots(f.boughtExpiry) ?? null,
+            boughtPieces: (f.boughtPieces as number | null) ?? null,
+            lots: lots.get(id) ?? NO_LOTS,
           }
         : undefined,
     );

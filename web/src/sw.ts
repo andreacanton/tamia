@@ -1,6 +1,6 @@
 // Service worker: keeps the app shell available offline. Hand-written, no domain code.
 // `__PRECACHE__` is replaced at build time (vite.config.ts) with the files of the build.
-import { notificationFor, openMemo, type Clients } from "./sw-push.ts";
+import { notificationFor, openScreen, type Clients } from "./sw-push.ts";
 import { routeFor } from "./sw-routing.ts";
 
 declare const __PRECACHE__: { version: string; files: string[] };
@@ -16,7 +16,7 @@ interface PushMessageEvent extends ExtendableEvent {
   readonly data: { text(): string } | null;
 }
 interface NotificationClickEvent extends ExtendableEvent {
-  readonly notification: { close(): void };
+  readonly notification: { close(): void; readonly data?: { open?: unknown } | null };
 }
 interface WorkerScope {
   addEventListener(type: "install" | "activate", listener: (event: ExtendableEvent) => void): void;
@@ -75,5 +75,5 @@ sw.addEventListener("push", (event) => {
 
 sw.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  event.waitUntil(openMemo(sw.clients));
+  event.waitUntil(openScreen(sw.clients, event.notification.data?.open));
 });

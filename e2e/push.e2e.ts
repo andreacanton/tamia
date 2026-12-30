@@ -168,3 +168,40 @@ test.describe("opened from the notification with a place detected", () => {
     }
   });
 });
+
+test("the worker asks for the pantry screen and for Home", async ({ page }) => {
+  await fakePush(page, "default");
+  await page.goto("/#/memo");
+  const ask = (screen: string) =>
+    page.evaluate(
+      (screen) => navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "OPEN_SCREEN", screen } })),
+      screen,
+    );
+  await expect(page.getByRole("heading", { name: "Memo", exact: true })).toBeVisible();
+
+  await ask("pantry");
+  await expect(page).toHaveURL(/#\/dispensa$/);
+  await expect(page.getByRole("heading", { name: "Dispensa", exact: true })).toBeVisible();
+
+  await ask("home");
+  await expect(page).toHaveURL(/#\/$/);
+  await expect(page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dispensa", exact: true })).toHaveCount(0);
+
+  // Also from Store mode, which has the same address.
+  const write = (field: string, value: unknown) =>
+    page.request.post("/api/events", {
+      data: { events: [{ id: `ask-home-${field}`, entity: "place", entityId: "ask-home-place", field, value, at: Date.now(), clientId: "e2e" }] },
+    });
+  await write("name", "Store della notifica");
+  try {
+    const chip = page.getByRole("button", { name: "Store della notifica" });
+    await chip.click();
+    const home = page.getByRole("button", { name: "Casa", exact: true });
+    await expect(chip).toHaveAttribute("aria-pressed", "true");
+    await ask("home");
+    await expect(home).toHaveAttribute("aria-pressed", "true");
+  } finally {
+    await write("deleted", true);
+  }
+});

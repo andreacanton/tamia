@@ -32,6 +32,13 @@ function memo(name: string, fields: Partial<Item> = {}): HomeRow {
     noticeDays: 0,
     doneOn: null,
     reminderSince: null,
+    track: null,
+    expiryNoticeDays: 3,
+    stockMin: null,
+    shelfDays: null,
+    putAwayAt: null,
+    boughtExpiry: null, boughtPieces: null,
+    lots: [],
     ...fields,
   };
   return { item, place: null, price: null };

@@ -18,10 +18,26 @@ import {
   type PlaceFields,
   type Position,
 } from "./model.ts";
+import {
+  DEFAULT_EXPIRY_NOTICE_DAYS,
+  MAX_BOUGHT_LOTS,
+  MAX_STOCK,
+  TRACKS,
+  byExpiry,
+  fitLots,
+  isShelfDays,
+  isStock,
+  lotKey,
+  lotsOf,
+  tracksCount,
+  tracksExpiry,
+  type Lot,
+  type Track,
+} from "./pantry.ts";
 import { unitPrice, type QuantityUnit } from "./price.ts";
 import type { DomainState, Item, Place } from "./project.ts";
-import { normalizeQuantity } from "./quantity.ts";
-import { addInterval, isCalendarDay, isNoticeDays, isRepeat, nextDue, sameRepeat, shortestInterval, type Repeat } from "./schedule.ts";
+import { normalizeQuantity, quantityCount } from "./quantity.ts";
+import { addInterval, daysBetween, isCalendarDay, isNoticeDays, isRepeat, nextDue, sameRepeat, shortestInterval, type Repeat } from "./schedule.ts";
 import { normalizeText } from "./text.ts";
 import { fallbackPlace, homeOrderOf, homeView, pricesAt, storeView } from "./views.ts";
 
@@ -33,11 +49,18 @@ export interface PlanContext {
   today: string;
 }
 
-/** The item fields edited in the item sheet; the preferred place is in `saveItem` on its own. */
+const PANTRY_FIELDS = ["track", "expiryNoticeDays", "stockMin"] as const;
+/** The pantry fields edited by hand; `shelfDays` and `putAwayAt` are written only by putting a purchase away. */
+type Pantry = Pick<ItemFields, (typeof PANTRY_FIELDS)[number]>;
+
+/** An edit of an item; `lots` replaces all that is at home. */
+export type ItemEdit = Partial<ItemFields> & { lots?: readonly Lot[] };
+
+/** The item fields edited in the item sheet, with the lots as it shows them (`lotsOf`); the preferred place is in `saveItem` on its own. */
 export type SheetFields = Pick<
   ItemFields,
-  "name" | "quantity" | "unit" | "state" | "threshold" | "note" | "dueOn" | "repeat" | "noticeDays"
->;
+  "name" | "quantity" | "unit" | "state" | "threshold" | "note" | "dueOn" | "repeat" | "noticeDays" | keyof Pantry
+> & { lots: readonly Lot[] };
 
 /** A shelf price as typed; one with no brand (or a blank one) stands on its own next to those of the brands. */
 export interface PriceEntry {
@@ -62,16 +85,33 @@ export type Intent =
   /** Quick add: an item to buy by default, or a memo (`as: "reminder"`), each with its own reading of the text. */
   | { type: "add"; text: string; as?: "needed" | "reminder" }
   | { type: "setState"; itemId: string; state: ItemState }
-  | { type: "editItem"; itemId: string; fields: Partial<ItemFields> }
+  | { type: "editItem"; itemId: string; fields: ItemEdit }
   /**
    * Everything the item sheet saves, as one batch or not at all. `opened` holds the fields as they were
    * when the sheet opened: a field still equal to it was not touched by the user and is not written, so
-   * a change made meanwhile on another phone survives. For an item that was not a memo, the sheet gives
+   * a change made meanwhile on another phone survives; of the lots, only the days that differ are written. A change that fits the sheet but no longer the item,
+   * as another phone left it, is dropped. For an item that was not a memo, the sheet gives
    * no schedule (`dueOn` and `repeat` null, `noticeDays` 0). `places` applies in order, then `preferredPlaceId`
    * (set only when the user moved the star).
    */
   | { type: "saveItem"; itemId: string; opened: SheetFields; fields: SheetFields; places: readonly PlaceChange[]; preferredPlaceId?: string }
   | { type: "check"; itemId: string }
+  /** Takes pieces away from lots at home, several in one batch. The state of the items stays. */
+  | { type: "consume"; items: readonly ({ itemId: string } & Lot)[] }
+  /**
+   * Puts a purchase away as one or more lots, next to those at home: each with its expiry date, how many pieces, or
+   * both, which also says what to follow.
+   */
+  | { type: "putAway"; itemId: string; lots: readonly { expiresOn?: string; pieces?: number }[] }
+  /**
+   * The dates of what was just bought, written at the shop for "Metti via" to take, each with its pieces; none takes them back. A day
+   * written twice is one date with the pieces added.
+   */
+  | { type: "setBoughtExpiry"; itemId: string; lots: readonly { expiresOn: string; pieces: number }[] }
+  /** Leaves a purchase out of what is to put away, this time only. */
+  | { type: "skipPutAway"; itemId: string }
+  /** Nothing to follow of this item, now and after the next purchases. */
+  | { type: "stopTracking"; itemId: string }
   /** Removes an item from every view. The log keeps its history, so an undo brings it back whole. */
   | { type: "deleteItem"; itemId: string }
   /** Check in Store mode, from any section: `index` is the size of the place's cart before this check (see `cartView`). */
@@ -163,8 +203,16 @@ function checkEvents(state: DomainState, ctx: PlanContext, itemId: string): Emit
   const item = itemOf(state, itemId);
   const out = new Emitter(state, ctx);
   if (item.state === "reminder" && item.repeat) repeatMemo(out, item, item.repeat);
-  else if (item.state === "needed" || item.state === "reminder") setItemState(out, item, "catalog");
-  else if (item.state === "watchlist") out.set("item", itemId, "boughtAt", ctx.now);
+  else if (item.state === "reminder") setItemState(out, item, "catalog");
+  else if (item.state !== "catalog") {
+    if (item.state === "needed") setItemState(out, item, "catalog");
+    out.set("item", itemId, "boughtAt", ctx.now);
+    // A new purchase: the date of the last one is not its date.
+    out.setIfChanged("item", itemId, "boughtExpiry", null, item.boughtExpiry);
+    // What the list said ("3") is not lost with the quantity: it is the pieces to start from.
+    const count = quantityCount(item.quantity);
+    out.setIfChanged("item", itemId, "boughtPieces", count !== null && count > 1 ? count : null, item.boughtPieces);
+  }
   return out;
 }
 
@@ -235,6 +283,155 @@ function setSchedule(out: Emitter, item: Item, { dueOn, repeat, noticeDays }: Sc
   out.setIfChanged("item", item.id, "noticeDays", noticeDays, item.noticeDays);
 }
 
+const checkDateRange = (day: string): void => {
+  if (day < "2000-01-01" || day > "2100-12-31") throw new DomainError("La data deve essere tra il 2000 e il 2100.");
+};
+
+const checkPieces = (pieces: unknown): void => {
+  if (!Number.isInteger(pieces) || (pieces as number) < 1) throw new DomainError("Il numero di pezzi non è valido.");
+};
+
+/** One value of a pantry field coming from an edit, checked on its own. */
+function pantryValue(field: keyof Pantry, raw: unknown): unknown {
+  if (field === "expiryNoticeDays") {
+    if (!isNoticeDays(raw)) throw new DomainError("Il preavviso non è valido.");
+  } else if (raw !== null) {
+    if (field === "track" && !TRACKS.includes(raw as Track)) throw new DomainError("La scelta di cosa seguire non è valida.");
+    if (field === "stockMin" && !isStock(raw)) throw new DomainError("La soglia dei pezzi non è valida.");
+  }
+  return raw;
+}
+
+const MAX_STOCK_ERROR = `Il numero di pezzi è troppo alto (massimo ${MAX_STOCK}).`;
+const NO_EXPIRY_ERROR = "Per una scadenza va scelto di seguire la scadenza.";
+const NO_COUNT_ERROR = "Per contare i pezzi va scelto di seguire la quantità.";
+
+const total = (lots: readonly Lot[]): number => lots.reduce((sum, lot) => sum + lot.pieces, 0);
+
+function checkExpiry(day: unknown): void {
+  if (!isCalendarDay(day)) throw new DomainError("La data di scadenza non è valida.");
+  checkDateRange(day);
+}
+
+/** Writes the lots that change so that `lots` is all there is at home of the item. */
+function setLots(out: Emitter, item: Item, lots: readonly Lot[]): void {
+  const old = piecesByDay(item.lots);
+  const next = piecesByDay(lots);
+  for (const day of new Set([...old.keys(), ...next.keys()])) {
+    out.setIfChanged("lot", lotKey(item.id, day), "pieces", next.get(day) ?? 0, old.get(day) ?? 0);
+  }
+}
+
+function piecesByDay(lots: readonly Lot[]): Map<string | null, number> {
+  const out = new Map<string | null, number>();
+  for (const { expiresOn, pieces } of lots) out.set(expiresOn, (out.get(expiresOn) ?? 0) + pieces);
+  return out;
+}
+
+/** What `lots` has that an item followed by `track` cannot hold, as a message; null when they fit. */
+function misfit(lots: readonly Lot[], track: Track | null): string | null {
+  const some = lots.filter((lot) => lot.pieces > 0);
+  if (!tracksExpiry(track) && some.some((lot) => lot.expiresOn !== null)) return NO_EXPIRY_ERROR;
+  return !tracksCount(track) && some.some((lot) => lot.expiresOn === null) ? NO_COUNT_ERROR : null;
+}
+
+/**
+ * What an edit of the pantry leaves at home; undefined when it does not say. A new choice of what to follow turns
+ * the lots into those it can hold, so that following something again later does not bring back old data.
+ */
+function editedLots(item: Item, edit: Partial<Pantry>, lots: readonly Lot[] | undefined): Lot[] | undefined {
+  const track = edit.track !== undefined ? edit.track : item.track;
+  if ((edit.stockMin ?? null) !== null && !tracksCount(track)) throw new DomainError(NO_COUNT_ERROR);
+  if (!lots) return edit.track === undefined ? undefined : fitLots(lotsOf(item), track);
+  for (const { expiresOn, pieces } of lots) {
+    if (!isStock(pieces)) throw new DomainError("Il numero di pezzi non è valido.");
+    if (expiresOn !== null && !item.lots.some((lot) => lot.expiresOn === expiresOn)) checkExpiry(expiresOn);
+  }
+  if (total(lots) > MAX_STOCK) throw new DomainError(MAX_STOCK_ERROR);
+  const wrong = misfit(lots, track);
+  if (wrong) throw new DomainError(wrong);
+  return fitLots(lots, track);
+}
+
+/** The lots an item sheet saves over those the item has now: only the days the user changed. Undefined when none. */
+function savedLots(item: Item, opened: SheetFields, fields: SheetFields, chosen: Track | null | undefined): readonly Lot[] | undefined {
+  const track = chosen !== undefined ? chosen : item.track;
+  const follows = (t: Track | null) => tracksExpiry(t) || tracksCount(t);
+  // A choice made here, on an item another phone stopped following: what the sheet shows at home goes with it.
+  if (chosen !== undefined && follows(opened.track) && !follows(item.track)) return fields.lots;
+  const before = piecesByDay(opened.lots);
+  const after = piecesByDay(fields.lots);
+  const days = [...new Set([...before.keys(), ...after.keys()])].filter((day) => (before.get(day) ?? 0) !== (after.get(day) ?? 0));
+  if (days.length === 0) return undefined;
+  // What never fitted the sheet is left for `editItem` to refuse.
+  if (misfit(fields.lots, fields.track)) return fields.lots;
+  const lots = piecesByDay(lotsOf(item));
+  for (const expiresOn of days) {
+    const pieces = after.get(expiresOn) ?? 0;
+    // Dropped when another phone changed what is followed since.
+    if (!misfit([{ expiresOn, pieces }], track)) lots.set(expiresOn, pieces);
+  }
+  return fitLots([...lots].map(([expiresOn, pieces]) => ({ expiresOn, pieces })), track);
+}
+
+function consume(state: DomainState, ctx: PlanContext, items: Extract<Intent, { type: "consume" }>["items"]): DomainEvent[] {
+  if (items.length === 0) throw new DomainError("Scegli cosa consumare.");
+  if (new Set(items.map((i) => lotKey(i.itemId, i.expiresOn))).size !== items.length) throw new DomainError("Lo stesso articolo è indicato due volte.");
+  const out = new Emitter(state, ctx);
+  for (const itemId of new Set(items.map((i) => i.itemId))) {
+    const item = itemOf(state, itemId);
+    const lots = piecesByDay(lotsOf(item));
+    for (const { expiresOn, pieces } of items.filter((i) => i.itemId === itemId)) {
+      checkPieces(pieces);
+      lots.set(expiresOn, Math.max(0, (lots.get(expiresOn) ?? 0) - pieces));
+    }
+    setLots(out, item, [...lots].map(([expiresOn, pieces]) => ({ expiresOn, pieces })));
+  }
+  return out.events;
+}
+
+/** The last purchase is dealt with, also when the phone that bought it has its clock ahead of this one. */
+const setPutAway = (out: Emitter, item: Item): void => {
+  out.set("item", item.id, "putAwayAt", Math.max(out.ctx.now, item.boughtAt ?? 0));
+  out.setIfChanged("item", item.id, "boughtExpiry", null, item.boughtExpiry);
+  out.setIfChanged("item", item.id, "boughtPieces", null, item.boughtPieces);
+};
+
+function putAway(state: DomainState, ctx: PlanContext, { itemId, lots }: Extract<Intent, { type: "putAway" }>): DomainEvent[] {
+  const item = itemOf(state, itemId);
+  if (lots.length === 0 || lots.some((lot) => lot.expiresOn === undefined && lot.pieces === undefined)) {
+    throw new DomainError("Scrivi la scadenza o quanti pezzi.");
+  }
+  for (const { expiresOn, pieces } of lots) {
+    if (expiresOn !== undefined) checkExpiry(expiresOn);
+    if (pieces !== undefined) checkPieces(pieces);
+  }
+  const expiry = tracksExpiry(item.track) || lots.some((lot) => lot.expiresOn !== undefined);
+  const count = tracksCount(item.track) || lots.some((lot) => lot.pieces !== undefined);
+  const track: Track = expiry && count ? "both" : expiry ? "expiry" : "count";
+  const added = lots.map(({ expiresOn = null, pieces = 1 }) => ({ expiresOn, pieces })).sort(byExpiry);
+  const next = [...lotsOf(item), ...added];
+  if (count && total(next) > MAX_STOCK) throw new DomainError(MAX_STOCK_ERROR);
+  const out = new Emitter(state, ctx);
+  out.setIfChanged("item", item.id, "track", track, item.track);
+  setLots(out, item, fitLots(next, track));
+  // Of several dates the first: the next proposal errs on the safe side.
+  const first = added[0]!.expiresOn;
+  const shelfDays = first === null ? null : daysBetween(ctx.today, first);
+  if (isShelfDays(shelfDays)) out.setIfChanged("item", item.id, "shelfDays", shelfDays, item.shelfDays);
+  setPutAway(out, item);
+  return out.events;
+}
+
+function stopTracking(state: DomainState, ctx: PlanContext, itemId: string): DomainEvent[] {
+  const item = itemOf(state, itemId);
+  const out = new Emitter(state, ctx);
+  out.setIfChanged("item", itemId, "track", "none", item.track);
+  setLots(out, item, []);
+  setPutAway(out, item);
+  return out.events;
+}
+
 function add(state: DomainState, ctx: PlanContext, text: string): DomainEvent[] {
   const parsed = parseEntry(text);
   const name = cleanName(parsed.name, "Scrivi il nome dell'articolo.", "Il nome dell'articolo");
@@ -302,18 +499,24 @@ function addMemo(state: DomainState, ctx: PlanContext, text: string): DomainEven
   return out.events;
 }
 
-function editItem(state: DomainState, ctx: PlanContext, itemId: string, fields: Partial<ItemFields>): DomainEvent[] {
+function editItem(state: DomainState, ctx: PlanContext, itemId: string, fields: ItemEdit): DomainEvent[] {
   const item = itemOf(state, itemId);
   const movingToCatalog = fields.state === "catalog" && item.state !== "catalog";
   const changes: [string, unknown][] = [];
   const scheduleEdit: Record<string, unknown> = {};
+  const pantryEdit: Record<string, unknown> = {};
   for (const [field, raw] of Object.entries(fields)) {
-    if (raw === undefined) continue;
+    if (raw === undefined || field === "lots") continue;
     if (!(ITEM_FIELDS as string[]).includes(field)) throw new DomainError("Campo dell'articolo sconosciuto.");
     if (field === "dueOn" || field === "repeat" || field === "noticeDays") {
       scheduleEdit[field] = scheduleValue(field, raw);
       continue;
     }
+    if ((PANTRY_FIELDS as readonly string[]).includes(field)) {
+      pantryEdit[field] = pantryValue(field as keyof Pantry, raw);
+      continue;
+    }
+    if (field === "shelfDays" || field === "putAwayAt" || field === "boughtExpiry" || field === "boughtPieces") throw new DomainError("Questo dato si scrive solo mettendo via la spesa.");
     if (field === "doneOn") throw new DomainError("L'ultima volta si scrive solo spuntando il memo.");
     if (field === "reminderSince") throw new DomainError("La data di creazione del memo non si può modificare.");
     if (field === "checkPlace") throw new DomainError("Il luogo della spunta si scrive solo spuntando in un luogo.");
@@ -339,10 +542,13 @@ function editItem(state: DomainState, ctx: PlanContext, itemId: string, fields: 
   }
   const nextState = fields.state ?? item.state;
   const schedule = editedSchedule(item, nextState, scheduleEdit as Partial<Schedule>);
+  changes.push(...Object.entries(pantryEdit));
+  const lots = editedLots(item, pantryEdit as Partial<Pantry>, fields.lots);
   const out = new Emitter(state, ctx);
   for (const [field, value] of changes) {
     if (field !== "state") out.setIfChanged("item", itemId, field, value, item[field as keyof ItemFields]);
   }
+  if (lots) setLots(out, item, lots);
   // Last, and writing the schedule once: entering or leaving the memos resets it, unless the edit sets it.
   if (fields.state !== undefined) setItemState(out, item, fields.state, schedule);
   else if (schedule) setSchedule(out, item, schedule);
@@ -497,7 +703,16 @@ function undo(state: DomainState, ctx: PlanContext, events: DomainEvent[]): Doma
     else if (e.entity === "item" && (e.field === "dueOn" || e.field === "repeat" || e.field === "doneOn") && e.value !== null)
       out.set("item", e.entityId, e.field, null);
     else if (e.entity === "item" && e.field === "noticeDays" && e.value !== 0) out.set("item", e.entityId, e.field, 0);
+    else if (
+      e.entity === "item" &&
+      (e.field === "track" || e.field === "stockMin" || e.field === "shelfDays" || e.field === "putAwayAt" || e.field === "boughtExpiry" || e.field === "boughtPieces") &&
+      e.value !== null
+    )
+      out.set("item", e.entityId, e.field, null);
+    else if (e.entity === "item" && e.field === "expiryNoticeDays" && e.value !== DEFAULT_EXPIRY_NOTICE_DAYS)
+      out.set("item", e.entityId, e.field, DEFAULT_EXPIRY_NOTICE_DAYS);
     // `reminderSince` stays: written when a memo leaves, it keeps its age.
+    else if (e.entity === "lot" && e.value !== 0) out.set("lot", e.entityId, "pieces", 0);
     else if (e.entity === "price" && e.value !== null) out.set("price", e.entityId, "price", null);
     else if (e.entity === "availability" && e.value === true) out.set("availability", e.entityId, "available", false);
   }
@@ -626,7 +841,7 @@ function saveItem(state: DomainState, ctx: PlanContext, i: Extract<Intent, { typ
 
   const changed = Object.fromEntries(
     Object.entries(i.fields).filter(([field, value]) =>
-      field === "repeat" ? !sameRepeat(value as Repeat | null, i.opened.repeat) : value !== i.opened[field as keyof SheetFields],
+      field === "lots" ? false : field === "repeat" ? !sameRepeat(value as Repeat | null, i.opened.repeat) : value !== i.opened[field as keyof SheetFields],
     ),
   ) as Partial<SheetFields>;
   // Only a memo has a schedule, also when another phone moved the item elsewhere first.
@@ -634,6 +849,14 @@ function saveItem(state: DomainState, ctx: PlanContext, i: Extract<Intent, { typ
     delete changed.dueOn;
     delete changed.repeat;
     delete changed.noticeDays;
+  }
+  if ((changed.state ?? item.state) === "reminder") {
+    for (const field of PANTRY_FIELDS) delete changed[field];
+  } else {
+    // Dropped only when the sheet itself was consistent: what never fitted it is left for `editItem` to refuse.
+    const track = changed.track !== undefined ? changed.track : item.track;
+    if (!tracksCount(track) && tracksCount(i.fields.track)) delete changed.stockMin;
+    changed.lots = savedLots(item, i.opened, i.fields, changed.track);
   }
   // "x2" typed over "2" is no change; the catalog has no quantity, also when another phone moved the item there first.
   if (changed.state === "catalog" || (changed.quantity !== undefined && normalizeQuantity(changed.quantity) === i.opened.quantity)) delete changed.quantity;
@@ -650,7 +873,7 @@ function saveItem(state: DomainState, ctx: PlanContext, i: Extract<Intent, { typ
   }
   if (i.preferredPlaceId !== undefined) step({ type: "editItem", itemId, fields: { placeId: i.preferredPlaceId } });
 
-  return [...batch.values()].filter((e) => !same(e.value, e.prev ?? (e.entity === "availability" ? false : null)));
+  return [...batch.values()].filter((e) => !same(e.value, e.prev ?? (e.entity === "availability" ? false : e.entity === "lot" ? 0 : null)));
 }
 
 /** Turns a user action into the events that realise it, each carrying `prev` from the current state. */
@@ -686,6 +909,31 @@ export function plan(state: DomainState, intent: Intent, ctx: PlanContext): Doma
       out.set("item", intent.itemId, "checkPlace", intent.placeId);
       return out.events;
     }
+    case "consume":
+      return consume(state, ctx, intent.items);
+    case "putAway":
+      return putAway(state, ctx, intent);
+    case "setBoughtExpiry": {
+      const item = itemOf(state, intent.itemId);
+      if (intent.lots.length > MAX_BOUGHT_LOTS) throw new DomainError("Troppe date: ne bastano poche.");
+      for (const { expiresOn, pieces } of intent.lots) {
+        checkExpiry(expiresOn);
+        checkPieces(pieces);
+        if (pieces < 1) throw new DomainError("Il numero di pezzi non è valido.");
+      }
+      const merged = fitLots(intent.lots, "both");
+      if (total(merged) > MAX_STOCK) throw new DomainError(MAX_STOCK_ERROR);
+      const out = new Emitter(state, ctx);
+      out.setIfChanged("item", item.id, "boughtExpiry", merged.length === 0 ? null : merged, item.boughtExpiry);
+      return out.events;
+    }
+    case "skipPutAway": {
+      const out = new Emitter(state, ctx);
+      setPutAway(out, itemOf(state, intent.itemId));
+      return out.events;
+    }
+    case "stopTracking":
+      return stopTracking(state, ctx, intent.itemId);
     case "move":
       return move(state, ctx, intent);
     case "moveHome":

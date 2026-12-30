@@ -104,9 +104,9 @@ describe("store", () => {
     const before = store.getState().log.length;
     store.undo(checked);
     expect(needed(store)).toEqual(["Latte"]);
-    expect(store.getState().log.length).toBe(before + 1);
+    expect(store.getState().log.length).toBe(before + checked.length);
     await store.sync();
-    expect(server.events).toHaveLength(before + 1);
+    expect(server.events).toHaveLength(before + checked.length);
   });
 
   test("undo wins even when the clock does not advance", () => {

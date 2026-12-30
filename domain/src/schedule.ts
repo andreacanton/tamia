@@ -56,6 +56,7 @@ export const sameRepeat = (a: Repeat | null, b: Repeat | null): boolean =>
   a === null || b === null ? a === b : a.every === b.every && a.unit === b.unit && a.from === b.from;
 
 export const addDays = (day: string, days: number): string => toDay(Date.parse(day) + days * DAY_MS);
+export const daysBetween = (from: string, to: string): number => (Date.parse(to) - Date.parse(from)) / DAY_MS;
 
 /** `day` plus `every` units; a month or a year that is too short gives its last day. */
 export function addInterval(day: string, every: number, unit: RepeatUnit): string {

@@ -255,3 +255,16 @@ test("staging-proxy.ts passes requests and open streams through", async () => {
     await target.stop(true);
   }
 });
+
+test("the staging icon is the app's icon with something over it", () => {
+  const app = readFileSync(join(SCRIPTS, "../web/public/icon.svg"), "utf8").replace(/<\/svg>\s*$/, "");
+  const staging = readFileSync(join(SCRIPTS, "staging-icon.svg"), "utf8");
+  expect(staging.startsWith(app)).toBe(true);
+  expect(staging.slice(app.length)).toContain("<path");
+});
+
+test("the staging manifest is the app's manifest with another name", async () => {
+  const app = await Bun.file(join(SCRIPTS, "../web/public/manifest.webmanifest")).json();
+  const staging = await Bun.file(join(SCRIPTS, "staging-manifest.webmanifest")).json();
+  expect(staging).toEqual({ ...app, name: "Tamia Staging", short_name: "Tamia Staging" });
+});

@@ -275,7 +275,7 @@ test("three packs with three dates: put away at once, and the one eaten is consu
   // Counted from now on: a date is corrected and a pack added in the sheet.
   await card(page, name).getByRole("button", { name, exact: true }).click();
   const edit = page.getByRole("dialog", { name: `Articolo ${name}` });
-  await edit.getByRole("button", { name: "Entrambe" }).click();
+  await edit.getByRole("button", { name: "+ Quantità" }).click();
   await edit.getByLabel("Scadenza 2", { exact: true }).fill(inDays(8));
   await edit.getByRole("button", { name: "Un pezzo in più in casa 2" }).click();
   await edit.getByRole("button", { name: "Togli la scadenza 3" }).click();

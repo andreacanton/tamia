@@ -154,17 +154,24 @@ describe("pantry fields", () => {
     return { nodes, names, named, button, pressed, changes, text: textContent(nodes[0]) };
   };
 
-  test("each choice shows its own fields; never set has none pressed and a hint", () => {
-    const unset = render(empty);
-    expect(unset.names).toEqual([]);
-    expect(unset.pressed).toEqual([]);
-    expect(unset.text).toContain("in casa");
-    expect(render({ ...empty, track: "none" }).pressed).toEqual(["Niente"]);
-    expect(render({ ...empty, track: "expiry" }).names).toEqual(["expires-on", "expiry-notice-days"]);
-    expect(render({ ...empty, track: "count" }).names).toEqual(["stock", "stock-min"]);
+  test("each state of what is followed shows its own fields; nothing followed shows the count at 0 and a date to add", () => {
+    for (const unset of [render(empty), render({ ...empty, track: "none" })]) {
+      expect(unset.names).toEqual(["stock"]);
+      expect(unset.named("stock").props.value).toBe("0");
+      expect(unset.button("+ Scadenza")).toBeDefined();
+      expect(unset.button("Non seguire più")).toBeUndefined();
+    }
+    const dated = render({ ...empty, track: "expiry" });
+    expect(dated.names).toEqual(["expires-on", "expiry-notice-days"]);
+    expect(dated.button("+ Quantità")).toBeDefined();
+    const counted = render({ ...empty, track: "count" });
+    expect(counted.names).toEqual(["stock", "stock-min"]);
+    expect(counted.button("+ Scadenza")).toBeDefined();
+    expect(counted.button("Non seguire più")).toBeDefined();
     const both = render({ ...empty, track: "both" });
     expect(both.names).toEqual(["lot-pieces", "expires-on", "stock-min", "expiry-notice-days"]);
     expect(both.button("Togli la scadenza 1")).toBeUndefined();
+    expect(both.button("Senza scadenze")).toBeDefined();
     expect(both.named("expires-on").props.disabled).toBe(false);
     expect(both.text).toContain("Vuoto: quando sono finiti.");
   });
@@ -199,8 +206,13 @@ describe("pantry fields", () => {
     const view = render({ ...empty, track: "count", stock: "1" });
     expect(view.button("Un pezzo in più in casa").props.disabled).toBe(false);
     click(view.button("Un pezzo in meno in casa"));
-    click(view.button("Entrambe"));
-    expect(view.changes.map((c) => [c.track, c.stock])).toEqual([["count", "0"], ["both", "1"]]);
+    click(view.button("+ Scadenza"));
+    click(view.button("Non seguire più"));
+    expect(view.changes.map((c) => [c.track, c.stock])).toEqual([["count", "0"], ["both", "1"], ["none", "1"]]);
+    // Counting a piece of what is followed by nothing makes it followed by its count.
+    const unset = render(empty);
+    (unset.named("stock").props.onInput as (e: unknown) => void)({ currentTarget: { value: "2" } });
+    expect(unset.changes.map((c) => [c.track, c.stock])).toEqual([["count", "2"]]);
     const dated = render({ ...empty, track: "expiry" });
     const blur = dated.named("expires-on").props.onBlur as (e: unknown) => void;
     blur({ currentTarget: { value: "", validity: { badInput: false } } });

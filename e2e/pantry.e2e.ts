@@ -19,15 +19,17 @@ async function open(page: Page, name: string) {
 }
 
 const pantryCard = (page: Page) => page.getByRole("dialog").getByRole("region", { name: "In casa" });
-const track = (page: Page, choice: string) => page.getByRole("dialog").getByRole("group", { name: "Cosa seguire" }).getByRole("button", { name: choice });
+const dateButton = (page: Page) => page.getByRole("dialog").getByRole("button", { name: "+ Scadenza" });
 const state = (page: Page, choice: string) => page.getByRole("dialog").getByRole("group", { name: "Stato" }).getByRole("button", { name: choice, exact: true });
 const save = (page: Page) => page.getByRole("dialog").getByRole("button", { name: "Salva", exact: true }).click();
 
 test("what is followed of an item is saved, seen again after a reload, and undone", async ({ page }) => {
   const sheet = await newItem(page, "Ceci in scatola");
-  await expect(sheet.getByRole("group", { name: "Cosa seguire" }).locator('[aria-pressed="true"]')).toHaveCount(0);
-  await track(page, "Entrambe").click();
   const stock = sheet.getByLabel("Quanti in casa", { exact: true });
+  // Pieces can always be counted; nothing is followed until one is, or a date is written.
+  await expect(stock).toHaveValue("0");
+  await expect(sheet.getByLabel("Scadenza", { exact: true })).toHaveCount(0);
+  await dateButton(page).click();
   await expect(stock).toHaveValue("1");
   await sheet.getByRole("button", { name: "Un pezzo in più in casa" }).click();
   await sheet.getByLabel("Proponi di ricomprare quando ne restano").fill("1");
@@ -38,7 +40,6 @@ test("what is followed of an item is saved, seen again after a reload, and undon
 
   await reloadSynced(page);
   await open(page, "Ceci in scatola");
-  await expect(track(page, "Entrambe")).toHaveAttribute("aria-pressed", "true");
   await expect(stock).toHaveValue("2");
   await expect(sheet.getByLabel("Proponi di ricomprare quando ne restano")).toHaveValue("1");
   await expect(sheet.getByLabel("Scadenza", { exact: true })).toHaveValue("2030-05-01");
@@ -56,13 +57,13 @@ test("what is followed of an item is saved, seen again after a reload, and undon
 
 test("bad input brings the In casa card into view; a half typed date is refused", async ({ page }) => {
   const sheet = await newItem(page, "Latte di riso");
-  await track(page, "Quantità").click();
   await sheet.getByLabel("Quanti in casa", { exact: true }).fill("1,5");
   await save(page);
   await expect(sheet.getByRole("alert")).toContainText("numero intero da 0 a 9999");
   await expect(pantryCard(page)).toBeInViewport();
 
-  await track(page, "Scadenza").click();
+  await sheet.getByLabel("Quanti in casa", { exact: true }).fill("1");
+  await dateButton(page).click();
   const date = sheet.getByLabel("Scadenza", { exact: true });
   // Only the first part of the date.
   await date.pressSequentially("1");
@@ -89,4 +90,29 @@ test("a memo sheet has no In casa card, and an article sheet has no schedule", a
   await expect(memo.getByRole("group", { name: "Quando" })).toBeVisible();
   await expect(pantryCard(page)).toHaveCount(0);
   await expect(memo.getByRole("group", { name: "Stato" })).toHaveCount(0);
+});
+
+test("pieces are counted with no choice to make; a date is added and dropped, and Non seguire più goes back to nothing", async ({ page }) => {
+  const sheet = await newItem(page, "Pasta corta");
+  const stock = sheet.getByLabel("Quanti in casa", { exact: true });
+  await sheet.getByRole("button", { name: "Un pezzo in più in casa" }).click();
+  await expect(stock).toHaveValue("1");
+  await expect(sheet.getByLabel("Scadenza", { exact: true })).toHaveCount(0);
+  await dateButton(page).click();
+  await expect(sheet.getByLabel("Scadenza", { exact: true })).toBeVisible();
+  await sheet.getByRole("button", { name: "Senza scadenze" }).click();
+  await expect(sheet.getByLabel("Scadenza", { exact: true })).toHaveCount(0);
+  await expect(stock).toHaveValue("1");
+  await save(page);
+  await expect(sheet).toBeHidden();
+
+  await reloadSynced(page);
+  await open(page, "Pasta corta");
+  await expect(stock).toHaveValue("1");
+  await sheet.getByRole("button", { name: "Non seguire più" }).click();
+  await expect(stock).toHaveValue("0");
+  await save(page);
+  await open(page, "Pasta corta");
+  await expect(stock).toHaveValue("0");
+  await expect(sheet.getByRole("button", { name: "Non seguire più" })).toHaveCount(0);
 });

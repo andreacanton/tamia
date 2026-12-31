@@ -44,7 +44,7 @@ async function addPlace(page: Page, name: string) {
 async function draftEverything(page: Page, item: string, place: string) {
   await needed(page).getByRole("button", { name: item, exact: true }).click();
   const sheet = page.getByRole("dialog", { name: `Articolo ${item}` });
-  await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Watchlist" }).click();
+  await sheet.getByRole("checkbox", { name: "Da tenere d'occhio" }).check();
   await sheet.getByRole("textbox", { name: "Quantità", exact: true }).fill("x2");
   await sheet.getByRole("button", { name: "Aumenta quantità" }).click();
   await expect(sheet.getByRole("textbox", { name: "Quantità", exact: true })).toHaveValue("3");

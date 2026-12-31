@@ -58,3 +58,33 @@ export function useHomeDrag(store: Store, rows: HomeRow[], run: Run) {
     },
   );
 }
+
+/**
+ * Drag on Home over "Da comprare" followed by "Da tenere d'occhio", one list divided by a dashed line. A drop on the
+ * same side is a reorder (`moveHome`); a drop across the line changes the state (`needed` or `watchlist`) and puts the
+ * item where it was dropped. One undo toast covers both.
+ */
+export function useHomeBoundaryDrag(store: Store, needed: HomeRow[], watchlist: HomeRow[], run: Run) {
+  const boundary = needed.length;
+  const rows = [...needed, ...watchlist];
+  return {
+    boundary,
+    ...useRowDrag(
+      rows.map((r) => r.item.id),
+      (from, to, crossed) => {
+        const item = rows[from]?.item;
+        if (!item) return;
+        const label = `Spostato: ${item.name}`;
+        const moveTo = (index: number) => store.dispatch({ type: "moveHome", itemId: item.id, to: index });
+        if (crossed && from < boundary) {
+          run(() => [...store.dispatch({ type: "setState", itemId: item.id, state: "watchlist" }), ...moveTo(to - (boundary - 1))], label);
+        } else if (crossed) {
+          run(() => [...store.dispatch({ type: "setState", itemId: item.id, state: "needed" }), ...moveTo(to)], label);
+        } else {
+          run(() => moveTo(from < boundary ? to : to - boundary), label);
+        }
+      },
+      boundary,
+    ),
+  };
+}

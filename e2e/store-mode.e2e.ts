@@ -103,7 +103,7 @@ test.describe("inside the radius", () => {
     await addItem(page, "Olio di prova");
     await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name: "Olio di prova", exact: true }).click();
     let sheet = page.getByRole("dialog", { name: /Articolo Olio di prova/ });
-    await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Watchlist" }).click();
+    await sheet.getByRole("checkbox", { name: "Da tenere d'occhio" }).check();
     await sheet.getByRole("button", { name: "Al litro" }).click();
     await sheet.getByLabel("Soglia della watchlist").fill("8,00");
     await sheet.getByRole("button", { name: "Salva", exact: true }).click();
@@ -119,7 +119,7 @@ test.describe("inside the radius", () => {
     await addItem(page, "Aceto di prova");
     await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name: "Aceto di prova", exact: true }).click();
     sheet = page.getByRole("dialog", { name: /Articolo Aceto di prova/ });
-    await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Watchlist" }).click();
+    await sheet.getByRole("checkbox", { name: "Da tenere d'occhio" }).check();
     await sheet.getByRole("button", { name: "Salva", exact: true }).click();
 
     for (const [name, place] of [["Ricordo G di prova", "Store G di prova"], ["Ricordo H di prova", "Store H di prova"]] as [string, string][]) {

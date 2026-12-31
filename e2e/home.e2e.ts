@@ -331,7 +331,7 @@ test("Home order: watchlist rows last in Da comprare and not counted, each kind 
   // The database is shared by the tests: look only at the items of this one.
   const mine = new Set(["Pane di prova", "Burro di prova", "Mele di prova", "Olio di prova", "Aceto di prova"]);
   const namesIn = (rows: Locator) => async () => (await rows.locator(".item-main").allTextContents()).filter((n) => mine.has(n));
-  const neededNames = namesIn(needed.locator("li:not(.item-card--watchlist)"));
+  const neededNames = namesIn(needed.locator("li.item-card:not(.item-card--watchlist)"));
   const watchNames = namesIn(watch);
 
   for (const text of ["Pane di prova", "Burro di prova", "Mele di prova", "Olio di prova max 9 €/l", "Aceto di prova"]) {
@@ -341,13 +341,13 @@ test("Home order: watchlist rows last in Da comprare and not counted, each kind 
   for (const name of ["Olio di prova", "Aceto di prova"]) {
     await needed.getByRole("button", { name, exact: true }).click();
     const sheet = page.getByRole("dialog", { name: new RegExp(`Articolo ${name}`) });
-    await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Watchlist", exact: true }).click();
+    await sheet.getByRole("checkbox", { name: "Da tenere d'occhio" }).check();
     await sheet.getByRole("button", { name: "Salva", exact: true }).click();
   }
   await expect.poll(neededNames).toEqual(["Burro di prova", "Mele di prova", "Pane di prova"]);
   await expect.poll(watchNames).toEqual(["Aceto di prova", "Olio di prova"]);
   await expect(page.getByRole("heading", { name: /Da tenere d'occhio/ })).toHaveCount(0);
-  const neededCount = await needed.locator("li:not(.item-card--watchlist)").count();
+  const neededCount = await needed.locator("li.item-card:not(.item-card--watchlist)").count();
   await expect(needed.locator(".section-count")).toHaveText(String(neededCount));
   const kinds = await needed.locator("li").evaluateAll((rows) => rows.map((r) => r.classList.contains("item-card--watchlist")));
   expect(kinds).toEqual([...kinds].sort((a, b) => Number(a) - Number(b)));
@@ -383,4 +383,68 @@ test("Home order: watchlist rows last in Da comprare and not counted, each kind 
   await reloadSynced(page);
   await expect.poll(neededNames).toEqual(neededMoved);
   await expect.poll(watchNames).toEqual(watchMoved);
+});
+
+test("Home: dragging a row across the dashed line changes its state, in both directions, and one undo puts it back", async ({ page }) => {
+  await page.goto("/");
+  const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" });
+  const needed = page.getByRole("region", { name: /Da comprare/ });
+  const watch = needed.locator("li.item-card--watchlist");
+  const mine = new Set(["Riso X di prova", "Tonno X di prova", "Sale X di prova"]);
+  const namesIn = (rows: Locator) => async () => (await rows.locator(".item-main").allTextContents()).filter((n) => mine.has(n));
+  const neededNames = namesIn(needed.locator("li.item-card:not(.item-card--watchlist)"));
+  const watchNames = namesIn(watch);
+
+  for (const text of ["Riso X di prova", "Tonno X di prova", "Sale X di prova"]) {
+    await quickAdd.fill(text);
+    await quickAdd.press("Enter");
+  }
+  await needed.getByRole("button", { name: "Sale X di prova", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: /Articolo Sale X di prova/ });
+  await sheet.getByRole("checkbox", { name: "Da tenere d'occhio" }).check();
+  await sheet.getByRole("button", { name: "Salva", exact: true }).click();
+  await expect.poll(watchNames).toEqual(["Sale X di prova"]);
+  await expect(needed.locator("li.drop-line")).toHaveCount(1);
+
+  const drag = async (name: string, targetName: string, edge: "top" | "bottom") => {
+    const handle = needed.getByRole("button", { name: `Trascina ${name}` });
+    await handle.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    const from = (await handle.boundingBox())!;
+    const target = (await needed.getByRole("listitem").filter({ hasText: targetName }).boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + from.width / 2, edge === "top" ? target.y + 2 : target.y + target.height - 2, { steps: 12 });
+    await page.mouse.up();
+  };
+
+  // Down across the line: Riso, dropped onto Sale, is watched and lands after it.
+  await drag("Riso X di prova", "Sale X di prova", "bottom");
+  await expect.poll(neededNames).not.toContain("Riso X di prova");
+  await expect.poll(watchNames).toEqual(["Sale X di prova", "Riso X di prova"]);
+  await expect(page.getByRole("status")).toContainText("Spostato: Riso X di prova");
+
+  // One undo puts it back where it was.
+  await page.getByRole("status").getByRole("button", { name: "Annulla" }).click();
+  await expect.poll(watchNames).toEqual(["Sale X di prova"]);
+  await expect.poll(neededNames).toContain("Riso X di prova");
+
+  // Only the line is passed, no row of the other group: that is enough.
+  const line = needed.locator("li.drop-line");
+  const riso = needed.getByRole("button", { name: "Trascina Riso X di prova" });
+  await riso.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const rFrom = (await riso.boundingBox())!;
+  const lineBox = (await line.boundingBox())!;
+  await page.mouse.move(rFrom.x + rFrom.width / 2, rFrom.y + rFrom.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(rFrom.x + rFrom.width / 2, lineBox.y + lineBox.height / 2 + 6, { steps: 12 });
+  await page.mouse.up();
+  await expect.poll(watchNames).toEqual(["Riso X di prova", "Sale X di prova"]);
+  await page.getByRole("status").getByRole("button", { name: "Annulla" }).click();
+  await expect.poll(watchNames).toEqual(["Sale X di prova"]);
+
+  // Up across the line: Sale, dropped onto Tonno, is to buy again and lands before it.
+  await drag("Sale X di prova", "Tonno X di prova", "top");
+  await expect.poll(watchNames).toEqual([]);
+  const order = await neededNames();
+  expect(order.indexOf("Sale X di prova")).toBe(order.indexOf("Tonno X di prova") - 1);
 });

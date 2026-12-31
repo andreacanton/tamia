@@ -2039,7 +2039,7 @@ main.app-main {
 }
 .state-segmented {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
   border-radius: 12px;
@@ -2065,10 +2065,6 @@ main.app-main {
 .state-seg-btn.is-active[data-state="needed"] {
   background: var(--accent);
   color: var(--on-accent);
-}
-.state-seg-btn.is-active[data-state="watchlist"] {
-  background: var(--slate);
-  color: var(--on-slate);
 }
 .state-seg-btn.is-active[data-state="reminder"] {
   background: var(--gold);

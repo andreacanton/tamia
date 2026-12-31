@@ -1,7 +1,6 @@
 /** @jsxImportSource preact */
 import {
   DomainError,
-  ITEM_STATES,
   MAX_TEXT,
   brandKey,
   compareByName,
@@ -14,7 +13,7 @@ import {
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { DeleteButton } from "../components/delete-button.tsx";
-import { ChevronLeftIcon, CloseIcon, PlusIcon, StarIcon } from "../components/icons.tsx";
+import { BoxIcon, CartIcon, ChevronLeftIcon, CloseIcon, MinusIcon, PlusIcon, StarIcon } from "../components/icons.tsx";
 import { PantryFields } from "../components/pantry-fields.tsx";
 import { BrandField, PriceFields, PriceFormError, usePriceForm, type PriceFormState } from "../components/price-form.tsx";
 import { ScheduleFields } from "../components/schedule-fields.tsx";
@@ -38,7 +37,7 @@ const SEGMENT_LABELS: Partial<Record<ItemState, string>> = {
   catalog: "Catalogo",
 };
 /** Watchlist is not a segment: it is the "Da tenere d'occhio" checkbox of a thing to buy. */
-const SEGMENT_STATES = ITEM_STATES.filter((s): s is "needed" | "reminder" | "catalog" => s !== "watchlist");
+const SEGMENT_STATES: ("needed" | "catalog")[] = ["needed", "catalog"];
 
 const UNIT_CHOICES: [Unit, string][] = [
   ["piece", "A pezzo"],
@@ -54,20 +53,21 @@ interface ItemSheetProps {
   onSaved(name: string, events: DomainEvent[]): void;
   /** Called after the item was deleted, for the same undo. */
   onDeleted(name: string, events: DomainEvent[]): void;
-  /** The tab it opens on; "details" by default. */
-  initialTab?: "details" | "places" | "pantry";
 }
 
 /** The open price editor: a linked place, or NEW_PLACE for "Collega un luogo". */
 const NEW_PLACE = "+new";
 
-/** Item sheet: state and quantity on top, then the details, the places and the pantry (not for a memo). Everything is a draft until "Salva". */
-export function ItemSheet({ store, item, onClose, onSaved, onDeleted, initialTab = "details" }: ItemSheetProps) {
+/**
+ * Item sheet, in two layouts picked by the state the item has: an article (to buy or in the catalog) is a page of
+ * cards for the list, the prices, what is at home and the note; a memo is the schedule and the note. Nothing in the
+ * sheet turns one into the other. Everything is a draft until "Salva".
+ */
+export function ItemSheet({ store, item, onClose, onSaved, onDeleted }: ItemSheetProps) {
   const { domain } = useStore(store);
   const places = useMemo(() => [...domain.places.values()].sort(compareByName), [domain]);
   const { draft, opened, unit, rows, brands, set, link, price, clearPrice, unlink, star } = useItemDraft(store, item);
 
-  const [tab, setTab] = useState<"details" | "places" | "pantry">(initialTab);
   const [error, setError] = useState<string | null>(null);
 
   const form = usePriceForm(unit);
@@ -85,15 +85,11 @@ export function ItemSheet({ store, item, onClose, onSaved, onDeleted, initialTab
   function edit<F extends DraftField>(field: F, value: ItemDraft[F]) {
     set(field, value);
     setError(null);
-    if (field === "state" && value === "reminder" && tab === "pantry") setTab("details");
   }
 
-  function openTab(next: typeof tab) {
-    // The date input is mounted anew, without what was half typed in it.
-    if (next === "pantry" && tab !== "pantry" && draft.pantry.lots.some((lot) => lot.halfDate)) {
-      set("pantry", { ...draft.pantry, lots: draft.pantry.lots.map((lot) => ({ ...lot, halfDate: false })) });
-    }
-    setTab(next);
+  /** Brings the card that holds what was refused into view. */
+  function showCard(card: "details" | "places" | "pantry") {
+    document.getElementById(`item-card-${card}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 
   /** Opens the editor on the price of `brand`, by default the one shown on the row. */
@@ -151,7 +147,7 @@ export function ItemSheet({ store, item, onClose, onSaved, onDeleted, initialTab
     if (placeId) {
       const typed = typedPrice();
       if (typeof typed === "string") {
-        setTab("places");
+        showCard("places");
         return form.setError(typed);
       }
       if (typed) next = priceInDraft(next, placeId, typed);
@@ -160,7 +156,7 @@ export function ItemSheet({ store, item, onClose, onSaved, onDeleted, initialTab
     if (losesPrices(domain, opened, next) && !window.confirm("I prezzi salvati per questo articolo verranno rimossi")) return;
     const res = saveDraft(store, opened, next);
     if (!res.ok) {
-      openTab(res.tab);
+      showCard(res.tab);
       setError(res.error);
       return;
     }
@@ -178,14 +174,48 @@ export function ItemSheet({ store, item, onClose, onSaved, onDeleted, initialTab
   }
 
   const thresholdCents = inputToCents(draft.threshold);
+  const isMemo = draft.state === "reminder";
+  // A memo is tied to places too: where it shows in Store mode.
+  const placesList = (
+    <ItemPlaces
+      title={isMemo ? "Luoghi" : "Luoghi e prezzi"}
+            rows={rows}
+            unlinked={unlinked}
+            noPlaces={places.length === 0}
+            unit={unit}
+            threshold={thresholdCents ?? null}
+            form={form}
+            brands={brands}
+            open={open}
+            adding={adding}
+            onAddPrice={addPrice}
+            chosenNew={chosenNew}
+            onOpen={openEditor}
+            onChooseNew={setNewPlaceId}
+            onApply={applyEditor}
+            onClearPrice={(id, brand) => {
+              const refused = clearPrice(id, brand);
+              form.reset();
+              setError(refused);
+            }}
+            onStar={(id) => setError(star(id))}
+            onUnlink={(id) => {
+              const refused = unlink(id);
+              openEditor(null);
+              setError(refused);
+            }}
+          />
+  );
+  const isCatalog = draft.state === "catalog";
+  const isWatched = draft.state === "watchlist";
 
   return (
     <div class="sheet-backdrop" onClick={onClose}>
       <section
-        class="sheet bottom-sheet item-detail-sheet"
+        class={`sheet bottom-sheet item-detail-sheet is-${isMemo ? "memo" : "article"}`}
         role="dialog"
         aria-modal="true"
-        aria-label={`Articolo ${item.name}`}
+        aria-label={`${isMemo ? "Memo" : "Articolo"} ${item.name}`}
         onClick={(e) => e.stopPropagation()}
         {...sheetDrag(onClose)}
       >
@@ -198,116 +228,82 @@ export function ItemSheet({ store, item, onClose, onSaved, onDeleted, initialTab
 
           <div class="sheet-header">
             <div class="sheet-header-text">
-              <h3 class="sheet-title">{item.name}</h3>
-              <p class="sheet-subtitle">Dettagli articolo e prezzi</p>
+              <input
+                class="sheet-title sheet-title-input"
+                name="name"
+                aria-label="Nome"
+                maxLength={MAX_TEXT}
+                value={draft.name}
+                onInput={(e) => edit("name", e.currentTarget.value)}
+              />
             </div>
             <button type="button" class="sheet-close" aria-label="Chiudi" onClick={onClose}>
               <CloseIcon size={18} />
             </button>
           </div>
 
-          <div class="item-sheet-controls">
-            <div class="state-segmented" role="group" aria-label="Stato">
-              {SEGMENT_STATES.map((s) => {
-                // A watched item is still on the shopping side.
-                const active = draft.state === s || (s === "needed" && draft.state === "watchlist");
-                return (
-                  <button
-                    key={s}
-                    type="button"
-                    data-state={s}
-                    aria-pressed={active}
-                    class={`state-seg-btn${active ? " is-active" : ""}`}
-                    onClick={() => edit("state", s)}
-                  >
-                    {SEGMENT_LABELS[s]}
-                  </button>
-                );
-              })}
+          {isMemo ? null : (
+            <div class="item-sheet-controls">
+              <div class="state-segmented state-segmented--two" role="group" aria-label="Stato">
+                {SEGMENT_STATES.map((s) => {
+                  // A watched item is still on the shopping side.
+                  const active = draft.state === s || (s === "needed" && isWatched);
+                  return (
+                    <button
+                      key={s}
+                      type="button"
+                      data-state={s}
+                      aria-pressed={active}
+                      class={`state-seg-btn${active ? " is-active" : ""}`}
+                      onClick={() => edit("state", s)}
+                    >
+                      {s === "needed" ? <CartIcon size={18} /> : <BoxIcon size={18} />}
+                      {SEGMENT_LABELS[s]}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            {draft.state === "needed" || draft.state === "watchlist" ? (
-              <label class="check watch-check">
-                <input type="checkbox" checked={draft.state === "watchlist"} onChange={(e) => edit("state", e.currentTarget.checked ? "watchlist" : "needed")} />
-                Da tenere d'occhio
-              </label>
-            ) : null}
+          )}
 
-            <QuantityField value={draft.quantity} onChange={(next) => edit("quantity", next)} />
-
-            <div class="sheet-tabs" role="tablist">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === "details"}
-                class={`sheet-tab${tab === "details" ? " is-active" : ""}`}
-                onClick={() => openTab("details")}
-              >
-                Dettagli
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === "places"}
-                class={`sheet-tab${tab === "places" ? " is-active" : ""}`}
-                onClick={() => openTab("places")}
-              >
-                <span>Luoghi</span>
-                <span class="sheet-tab-badge">{rows.length}</span>
-              </button>
-              {draft.state !== "reminder" ? (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === "pantry"}
-                  class={`sheet-tab${tab === "pantry" ? " is-active" : ""}`}
-                  onClick={() => openTab("pantry")}
-                >
-                  Dispensa
-                </button>
-              ) : null}
-            </div>
-          </div>
-
-          <div class="sheet-body thin-scroll">
-            {tab === "details" ? (
-              <ItemDetails
-                draft={draft}
-                unit={unit}
-                doneOn={item.doneOn}
-                storedNotice={opened.state === "reminder" ? opened.noticeDays : 0}
-                onEdit={edit}
-                onUnitChange={changeUnit}
-              />
-            ) : tab === "pantry" ? (
-              <PantryFields pantry={draft.pantry} storedNotice={opened.expiryNoticeDays} onChange={(next) => edit("pantry", next)} />
+          <div class="sheet-body thin-scroll item-sheet-cards">
+            {isMemo ? (
+              <>
+                <section class="sheet-card" id="item-card-details" aria-label="Quando">
+                  <ScheduleFields schedule={draft.schedule} storedNotice={opened.state === "reminder" ? opened.noticeDays : 0} doneOn={item.doneOn} onChange={(next) => edit("schedule", next)} />
+                </section>
+                <section class="sheet-card" id="item-card-places" aria-label="Luoghi">
+                  {placesList}
+                </section>
+                <NoteCard draft={draft} onEdit={edit} />
+              </>
             ) : (
-              <ItemPlaces
-                rows={rows}
-                unlinked={unlinked}
-                noPlaces={places.length === 0}
-                unit={unit}
-                threshold={thresholdCents ?? null}
-                form={form}
-                brands={brands}
-                open={open}
-                adding={adding}
-                onAddPrice={addPrice}
-                chosenNew={chosenNew}
-                onOpen={openEditor}
-                onChooseNew={setNewPlaceId}
-                onApply={applyEditor}
-                onClearPrice={(id, brand) => {
-                  const refused = clearPrice(id, brand);
-                  form.reset();
-                  setError(refused);
-                }}
-                onStar={(id) => setError(star(id))}
-                onUnlink={(id) => {
-                  const refused = unlink(id);
-                  openEditor(null);
-                  setError(refused);
-                }}
-              />
+              <>
+                {isCatalog ? null : (
+                  <section class="sheet-card" aria-label="Da comprare">
+                    <QuantityField value={draft.quantity} onChange={(next) => edit("quantity", next)} />
+                    <label class="check watch-check item-switch">
+                      <input type="checkbox" checked={isWatched} onChange={(e) => edit("state", e.currentTarget.checked ? "watchlist" : "needed")} />
+                      Da tenere d'occhio
+                    </label>
+                  </section>
+                )}
+                <section class="sheet-card" id="item-card-places" aria-label="Prezzi">
+                  <PriceSettings draft={draft} unit={unit} onEdit={edit} onUnitChange={changeUnit} />
+                  {placesList}
+                </section>
+                <section class="sheet-card" id="item-card-pantry" aria-label="In casa">
+                  <span class="sheet-card-title">In casa</span>
+                  <PantryFields pantry={draft.pantry} storedNotice={opened.expiryNoticeDays} onChange={(next) => edit("pantry", next)} />
+                </section>
+                <NoteCard draft={draft} onEdit={edit} />
+                {isCatalog ? (
+                  <button type="button" class="sheet-card sheet-card-action" onClick={() => edit("state", "needed")}>
+                    Metti in lista
+                    <CartIcon size={20} />
+                  </button>
+                ) : null}
+              </>
             )}
           </div>
 
@@ -349,7 +345,7 @@ export function QuantityField({ value, onChange }: { value: string; onChange(nex
           disabled={down === undefined}
           onClick={() => down !== undefined && onChange(down ?? "")}
         >
-          −
+          <MinusIcon size={18} />
         </button>
         <input
           id="item-quantity"
@@ -369,47 +365,17 @@ export function QuantityField({ value, onChange }: { value: string; onChange(nex
           disabled={up === undefined}
           onClick={() => up !== undefined && onChange(up ?? "")}
         >
-          +
+          <PlusIcon size={18} />
         </button>
       </div>
     </div>
   );
 }
 
-interface ItemDetailsProps {
-  draft: ItemDraft;
-  unit: Unit;
-  doneOn: string | null;
-  storedNotice: number;
-  onEdit<F extends DraftField>(field: F, value: ItemDraft[F]): void;
-  onUnitChange(unit: Unit): void;
-}
-
-/**
- * The "Dettagli" tab: the schedule of a memo, then name, note, unit and the watchlist threshold, a reference
- * shown as "max X €" on the rows.
- */
-export function ItemDetails({ draft, unit, doneOn, storedNotice, onEdit, onUnitChange }: ItemDetailsProps) {
+/** The unit the prices are in and the "max X €" threshold, a reference shown on the rows. */
+function PriceSettings({ draft, unit, onEdit, onUnitChange }: { draft: ItemDraft; unit: Unit; onEdit<F extends DraftField>(field: F, value: ItemDraft[F]): void; onUnitChange(unit: Unit): void }) {
   return (
     <div class="sheet-details-form">
-      {draft.state === "reminder" ? (
-        <ScheduleFields schedule={draft.schedule} storedNotice={storedNotice} doneOn={doneOn} onChange={(next) => onEdit("schedule", next)} />
-      ) : null}
-      <label class="sheet-field">
-        <span class="sheet-field-label">Nome</span>
-        <input name="name" maxLength={MAX_TEXT} value={draft.name} onInput={(e) => onEdit("name", e.currentTarget.value)} />
-      </label>
-      <label class="sheet-field">
-        <span class="sheet-field-label">Nota</span>
-        <textarea
-          name="note"
-          rows={1}
-          maxLength={MAX_TEXT}
-          placeholder="Formato, altri dettagli"
-          value={draft.note}
-          onInput={(e) => onEdit("note", e.currentTarget.value)}
-        />
-      </label>
       <div class="sheet-field">
         <span class="sheet-field-label" id="item-unit-label">
           Prezzo
@@ -442,6 +408,24 @@ export function ItemDetails({ draft, unit, doneOn, storedNotice, onEdit, onUnitC
         </span>
       </label>
     </div>
+  );
+}
+
+function NoteCard({ draft, onEdit }: { draft: ItemDraft; onEdit<F extends DraftField>(field: F, value: ItemDraft[F]): void }) {
+  return (
+    <section class="sheet-card sheet-details-form">
+      <label class="sheet-field">
+        <span class="sheet-field-label">Nota</span>
+        <textarea
+          name="note"
+          rows={1}
+          maxLength={MAX_TEXT}
+          placeholder="Formato, altri dettagli"
+          value={draft.note}
+          onInput={(e) => onEdit("note", e.currentTarget.value)}
+        />
+      </label>
+    </section>
   );
 }
 
@@ -527,6 +511,8 @@ export function placeMeta({ price, starred }: Pick<DraftPlaceRow, "price" | "sta
 }
 
 interface ItemPlacesProps {
+  /** "Luoghi e prezzi" for an article, "Luoghi" for a memo, which has no price to speak of. */
+  title: string;
   rows: DraftPlaceRow[];
   unlinked: Place[];
   noPlaces: boolean;
@@ -547,7 +533,7 @@ interface ItemPlacesProps {
 }
 
 /**
- * The "Luoghi" tab: every place the item is tied to, the star on the preferred one, the price
+ * The places card: every place the item is tied to, the star on the preferred one, the price
  * editor opened under a row, and "Collega un luogo". It shows and changes the draft only.
  */
 export function ItemPlaces(p: ItemPlacesProps) {
@@ -555,7 +541,7 @@ export function ItemPlaces(p: ItemPlacesProps) {
   return (
     <div class="sheet-prices-tab">
       <div class="sheet-places-head">
-        <span class="sheet-places-title">Prezzo per luogo</span>
+        <span class="sheet-places-title">{p.title}</span>
         {p.threshold !== null ? (
           <span class="sheet-places-threshold">
             Soglia <strong>{formatUnitPrice(p.threshold, unit)}</strong>

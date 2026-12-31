@@ -16,8 +16,7 @@ async function expired(page: Page, name: string, stock: number) {
   await quickAdd(page).press("Enter");
   await needed(page).getByRole("button", { name, exact: true }).click();
   const sheet = page.getByRole("dialog", { name: `Articolo ${name}` });
-  await sheet.getByRole("tab", { name: "Dispensa" }).click();
-  await sheet.getByRole("group", { name: "Cosa seguire" }).getByRole("button", { name: "Entrambe" }).click();
+  await sheet.getByRole("button", { name: "+ Scadenza" }).click();
   await sheet.getByLabel("Quanti in casa", { exact: true }).fill(String(stock));
   await sheet.getByLabel("Scadenza", { exact: true }).fill("2020-01-01");
   await sheet.getByRole("button", { name: "Salva", exact: true }).click();

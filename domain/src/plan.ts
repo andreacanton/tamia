@@ -439,6 +439,7 @@ function add(state: DomainState, ctx: PlanContext, text: string): DomainEvent[] 
   if (parsed.threshold !== null) checkCents(parsed.threshold.cents, "La soglia", "alta");
   const key = normalizeText(name);
   const existing = [...state.items.values()].find((i) => normalizeText(i.name) === key);
+  if (existing?.state === "reminder") throw new DomainError("C'è già un memo con questo nome.");
   if (existing) {
     const nextThreshold = parsed.threshold ? thresholdFor(existing, parsed.threshold) : null;
     if (nextThreshold) checkMaxText(nextThreshold.note, "La nota", "lunga");
@@ -467,8 +468,9 @@ function add(state: DomainState, ctx: PlanContext, text: string): DomainEvent[] 
 }
 
 /**
- * Quick add of a memo, on the item of that name if there is one. A repetition in the text sets it and the
- * first date, one repetition from today; without one, an item already a memo is left as it is.
+ * Quick add of a memo, on the memo of that name if there is one: an article of that name is another thing and
+ * is never turned into a memo. A repetition in the text sets it and the first date, one repetition from today;
+ * without one, a memo is left as it is.
  */
 function addMemo(state: DomainState, ctx: PlanContext, text: string): DomainEvent[] {
   const parsed = parseMemoEntry(text);
@@ -477,13 +479,12 @@ function addMemo(state: DomainState, ctx: PlanContext, text: string): DomainEven
   const dueOn = repeat && addInterval(ctx.today, repeat.every, repeat.unit);
   const key = normalizeText(name);
   const existing = [...state.items.values()].find((i) => normalizeText(i.name) === key);
+  if (existing && existing.state !== "reminder") throw new DomainError("C'è già un articolo con questo nome.");
   if (existing) {
-    const memo = existing.state === "reminder";
-    if (memo && !repeat) return [];
-    if (!repeat) return editItem(state, ctx, existing.id, { state: "reminder" });
+    if (!repeat) return [];
     // The text says how often, not from which day: a memo keeps its own choice, and its notice while it fits.
-    const from = (memo && existing.repeat?.from) || repeat.from;
-    const noticeDays = memo && existing.noticeDays < shortestInterval(repeat) ? existing.noticeDays : 0;
+    const from = existing.repeat?.from || repeat.from;
+    const noticeDays = existing.noticeDays < shortestInterval(repeat) ? existing.noticeDays : 0;
     return editItem(state, ctx, existing.id, { state: "reminder", dueOn, repeat: { ...repeat, from }, noticeDays });
   }
   const id = ctx.newId();

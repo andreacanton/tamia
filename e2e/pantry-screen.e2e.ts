@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { lotKey } from "../domain/src/pantry.ts";
 import { archive, waitSynced } from "./helpers.ts";
 
 const needed = (page: Page) => page.getByRole("region", { name: /Da comprare/ });
@@ -10,7 +11,34 @@ const select = (page: Page, name: string) => page.getByRole("checkbox", { name: 
 const consume = (page: Page, pieces: number) => page.getByRole("button", { name: `Consuma ${pieces}`, exact: true });
 const anyConsume = (page: Page) => page.getByRole("button", { name: /^Consuma \d/ });
 
-/** A new item set up in the "Dispensa" tab of its sheet, then taken off the list. */
+/** A new item set up in the "In casa" card of its sheet, then taken off the list. */
+/**
+ * An item followed by its date alone, taken off the list, as putting a purchase away leaves it: the sheet counts
+ * pieces, so it can no longer set this up. Written through the API.
+ */
+async function storedByDate(page: Page, name: string, expiresOn: string) {
+  await page.goto("/");
+  const id = crypto.randomUUID();
+  const field = (f: string, value: unknown) => ({ id: crypto.randomUUID(), entity: "item", entityId: id, field: f, value, at: Date.now(), clientId: "e2e-seed" });
+  const seeded = await page.request.post("/api/events", {
+    data: {
+      events: [
+        field("name", name),
+        field("unit", "piece"),
+        field("state", "catalog"),
+        field("threshold", null),
+        field("note", ""),
+        field("quantity", null),
+        field("track", "expiry"),
+        { id: crypto.randomUUID(), entity: "lot", entityId: lotKey(id, expiresOn), field: "pieces", value: 1, at: Date.now(), clientId: "e2e-seed" },
+      ],
+    },
+  });
+  expect(seeded.ok()).toBe(true);
+  await page.reload();
+  await waitSynced(page);
+}
+
 async function stored(page: Page, name: string, { stock, stockMin, expiresOn }: { stock?: number; stockMin?: number; expiresOn?: string }) {
   await page.goto("/");
   const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" });
@@ -18,9 +46,8 @@ async function stored(page: Page, name: string, { stock, stockMin, expiresOn }: 
   await quickAdd.press("Enter");
   await needed(page).getByRole("button", { name, exact: true }).click();
   const sheet = page.getByRole("dialog", { name: `Articolo ${name}` });
-  await sheet.getByRole("tab", { name: "Dispensa" }).click();
-  const choice = stock === undefined ? "Scadenza" : expiresOn ? "Entrambe" : "Quantità";
-  await sheet.getByRole("group", { name: "Cosa seguire" }).getByRole("button", { name: choice }).click();
+  // Pieces are always counted; a date comes with them.
+  if (expiresOn) await sheet.getByRole("button", { name: "+ Scadenza" }).click();
   if (stock !== undefined) await sheet.getByLabel("Quanti in casa", { exact: true }).fill(String(stock));
   if (stockMin !== undefined) await sheet.getByLabel("Proponi di ricomprare quando ne restano").fill(String(stockMin));
   if (expiresOn) await sheet.getByLabel("Scadenza", { exact: true }).fill(expiresOn);
@@ -48,7 +75,7 @@ async function synced(page: Page) {
 
 test("several items are consumed together with chosen pieces, and Annulla brings all back", async ({ page }) => {
   await stored(page, "Yogurt di capra", { stock: 6, expiresOn: "2020-01-01" });
-  await stored(page, "Pesto in vasetto", { expiresOn: "2020-01-02" });
+  await storedByDate(page, "Pesto in vasetto", "2020-01-02");
   await openPantry(page);
   const yogurt = row(page, "Yogurt di capra");
   const pesto = row(page, "Pesto in vasetto");
@@ -103,12 +130,10 @@ test("one tap on the checkbox or on the row consumes nothing", async ({ page }) 
   await select(page, "Burro salato").check();
   await butter.getByRole("button", { name: "Un pezzo in più di Burro salato" }).click();
   await butter.getByRole("button", { name: "Burro salato", exact: true }).click();
-  await sheet.getByRole("tab", { name: "Dispensa" }).click();
   await sheet.getByLabel("Quanti in casa", { exact: true }).fill("5");
   await sheet.getByRole("button", { name: "Salva", exact: true }).click();
   await expect(consume(page, 2)).toBeVisible();
   await butter.getByRole("button", { name: "Burro salato", exact: true }).click();
-  await sheet.getByRole("tab", { name: "Dispensa" }).click();
   await sheet.getByLabel("Quanti in casa", { exact: true }).fill("1");
   await sheet.getByRole("button", { name: "Salva", exact: true }).click();
   await expect(consume(page, 1)).toBeVisible();
@@ -161,7 +186,7 @@ test("Ricompra from the row and from the toast puts it in Da comprare and can be
 
 test("what another phone consumes leaves the selection", async ({ page, browser }) => {
   await stored(page, "Succo di pera", { stock: 3, expiresOn: "2030-01-01" });
-  await stored(page, "Ricotta fresca", { expiresOn: "2020-01-01" });
+  await storedByDate(page, "Ricotta fresca", "2020-01-01");
   await openPantry(page);
   await select(page, "Succo di pera").check();
   const juice = row(page, "Succo di pera");

@@ -90,6 +90,16 @@ export function ArchiveIcon(props: IconProps) {
   );
 }
 
+/** Open box: the catalog, in the item sheet's segments. */
+export function BoxIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <path d="M3 8l9-4 9 4v9l-9 4-9-4z" />
+      <path d="M3 8l9 4 9-4M12 12v9" />
+    </StrokeIcon>
+  );
+}
+
 /** Back navigation chevron icon. */
 export function ChevronLeftIcon(props: IconProps) {
   return (

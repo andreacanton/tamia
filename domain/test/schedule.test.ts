@@ -206,9 +206,9 @@ describe("editing", () => {
     expect(h.item("Filtri")).toMatchObject({ dueOn: null, repeat: null, noticeDays: 0, reminderSince: since });
     h.undo(archived);
     expect(h.item("Filtri")).toMatchObject({ state: "reminder", dueOn: "2026-04-01", repeat: every(1, "month"), noticeDays: 2, reminderSince: since });
-    // Quick add leaves memo too.
-    h.step({ type: "add", text: "Filtri" });
-    expect(h.item("Filtri")).toMatchObject({ state: "needed", dueOn: null, repeat: null, noticeDays: 0 });
+    // Quick add never turns a memo into an article.
+    expect(() => h.step({ type: "add", text: "Filtri" })).toThrow("C'è già un memo con questo nome.");
+    expect(h.item("Filtri")).toMatchObject({ state: "reminder", dueOn: "2026-04-01" });
   });
 
   test("clearing the date clears the repetition and the notice", () => {
@@ -541,21 +541,20 @@ describe("quick add of a memo", () => {
     expect(memoView(h.state, "2026-03-10").upcoming.map((r) => r.item.name)).toEqual(["Pulire i filtri"]);
   });
 
-  test("an item of that name becomes the memo, from the catalog, the list and the watchlist", () => {
+  test("an article of that name is never turned into a memo, from the catalog, the list or the watchlist", () => {
     const h = household("Filtri", "Orlo", "Bollo");
     h.step({ type: "setState", itemId: h.id("Filtri"), state: "catalog" });
     h.edit("Bollo", { state: "watchlist" });
+    const before = h.log.length;
     for (const text of ["filtri ogni 3 mesi", "Orlo", "BOLLO ogni 3 mesi"]) {
-      const events = addMemo(h, text);
-      expect(new Set(events.map((e) => e.field)).size).toBe(events.length);
+      expect(() => addMemo(h, text)).toThrow("C'è già un articolo con questo nome.");
     }
+    expect(h.log.length).toBe(before);
     expect(h.state.items.size).toBe(3);
-    expect(scheduleOf(h.item("Filtri"))).toEqual(quarterly);
-    expect(scheduleOf(h.item("Orlo"))).toEqual(noSchedule);
-    expect(scheduleOf(h.item("Bollo"))).toEqual(quarterly);
+    expect(["Filtri", "Orlo", "Bollo"].map((n) => h.item(n).state)).toEqual(["catalog", "needed", "watchlist"]);
   });
 
-  test("a schedule left on a catalog item is dropped", () => {
+  test("a schedule left on a catalog item is dropped when it becomes a memo by editing", () => {
     const h = household("Filtri", "Orlo");
     for (const name of ["Filtri", "Orlo"]) {
       h.step({ type: "setState", itemId: h.id(name), state: "catalog" });
@@ -563,7 +562,10 @@ describe("quick add of a memo", () => {
       h.log.push(stale("dueOn", "2020-01-01"), stale("noticeDays", 3));
     }
     let state = project(h.log);
-    for (const text of ["Filtri ogni 3 mesi", "Orlo"]) state = applyEvents(state, plan(state, { type: "add", text, as: "reminder" }, ctx(h.now + 1, "2026-03-10")));
+    for (const name of ["Filtri", "Orlo"]) {
+      const fields = name === "Filtri" ? { state: "reminder" as const, dueOn: "2026-06-10", repeat: every(3, "month"), noticeDays: 0 } : { state: "reminder" as const };
+      state = applyEvents(state, plan(state, { type: "editItem", itemId: h.id(name), fields }, ctx(h.now + 1, "2026-03-10")));
+    }
     expect([...state.items.values()].map(scheduleOf)).toEqual([quarterly, noSchedule]);
   });
 
@@ -586,19 +588,6 @@ describe("quick add of a memo", () => {
     h.undo(events);
     expect(h.item("Pulire i filtri")).toEqual({ ...made, state: "catalog", dueOn: null, repeat: null });
     expect(memoView(h.state, "2030-01-01")).toEqual({ due: [], upcoming: [] });
-  });
-
-  test("undo of the other cases brings the item back as it was", () => {
-    const h = household("Filtri", "Orlo", "Bollo");
-    h.edit("Orlo", { quantity: "2" });
-    h.memo("Bollo", { dueOn: "2026-12-01", repeat: every(1, "year", "due"), noticeDays: 30 });
-    h.step({ type: "setState", itemId: h.id("Filtri"), state: "catalog" });
-    for (const [name, text] of [["Filtri", "Filtri ogni 3 mesi"], ["Orlo", "Orlo"], ["Bollo", "Bollo ogni mese"]] as const) {
-      const before = h.item(name);
-      h.undo(addMemo(h, text));
-      // The age written when it became a memo stays, unused outside the memos.
-      expect(h.item(name)).toEqual({ ...before, reminderSince: expect.anything() as never, ...(before.state === "reminder" && { reminderSince: before.reminderSince }) });
-    }
   });
 
   test("an empty or over-long name is refused", () => {

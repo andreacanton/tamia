@@ -17,24 +17,31 @@ const byName = (scope: Locator, name: string) => scope.getByRole("button", { nam
 const toast = (page: Page) => page.getByRole("status");
 const memos = (page: Page) => region(page, /Da ricordare/);
 
-/** Adds an item and opens its sheet with the state drafted as Memo. */
+/** Adds a memo from the Memo screen and opens its sheet. */
 async function newMemo(page: Page, name: string) {
-  await page.goto("/");
-  const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" });
+  await page.goto("/#/memo");
+  const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un memo" });
   await quickAdd.fill(name);
   await quickAdd.press("Enter");
-  await needed(page).getByRole("button", { name, exact: true }).click();
-  const sheet = page.getByRole("dialog", { name: `Articolo ${name}` });
-  await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Memo", exact: true }).click();
-  return sheet;
+  await page.getByRole("button", { name, exact: true }).click();
+  backHome = true;
+  return page.getByRole("dialog", { name: `Memo ${name}` });
 }
 
 async function reopen(page: Page, name: string) {
   await memos(page).getByRole("button", { name, exact: true }).click();
-  return page.getByRole("dialog", { name: `Articolo ${name}` });
+  return page.getByRole("dialog", { name: `Memo ${name}` });
 }
 
-const save = (page: Page) => page.getByRole("dialog").getByRole("button", { name: "Salva", exact: true }).click();
+/** True from a memo made on the Memo screen until its first save, which then goes back to Home, where the checks of the tests are. */
+let backHome = false;
+const save = async (page: Page) => {
+  await page.getByRole("dialog").getByRole("button", { name: "Salva", exact: true }).click();
+  if (backHome && (await page.getByRole("dialog").count()) === 0) {
+    backHome = false;
+    await page.getByRole("link", { name: "Torna a Casa" }).click();
+  }
+};
 const pressed = (page: Page, group: string, button: string) =>
   expect(page.getByRole("dialog").getByRole("group", { name: group }).getByRole("button", { name: button, exact: true })).toHaveAttribute("aria-pressed", "true");
 
@@ -43,12 +50,10 @@ test("a memo every 3 months keeps its schedule, and Senza data removes it", asyn
   await sheet.getByRole("group", { name: "Quando" }).getByRole("button", { name: "Si ripete" }).click();
   await sheet.getByLabel("Ogni", { exact: true }).fill("3");
   await expect(sheet.getByLabel("Prossima volta")).toHaveValue(addInterval(day(), 3, "month"));
-  // An empty number is refused from the other tab too, and nothing is saved.
+  // An empty number is refused, and nothing is saved.
   await sheet.getByLabel("Ogni", { exact: true }).fill("");
-  await sheet.getByRole("tab", { name: /Luoghi/ }).click();
   await save(page);
   await expect(sheet.getByRole("alert")).toContainText("un numero intero da 1 a 365");
-  await expect(sheet.getByRole("tab", { name: "Dettagli" })).toHaveAttribute("aria-selected", "true");
   await sheet.getByLabel("Ogni", { exact: true }).fill("3");
   // Due today, so that the row is on Home to reopen it.
   await sheet.getByLabel("Prossima volta").fill(day());
@@ -129,7 +134,7 @@ test("an upcoming memo is counted on Home and listed on the Memo screen, where i
   await expect(byName(due(page), "Bollo in arrivo")).toHaveCount(0);
 
   await byName(coming(page), "Bollo in arrivo").click();
-  const sheet = page.getByRole("dialog", { name: "Articolo Bollo in arrivo" });
+  const sheet = page.getByRole("dialog", { name: "Memo Bollo in arrivo" });
   await sheet.getByLabel("Giorno", { exact: true }).fill(day(-2));
   await save(page);
   await expect(due(page).getByRole("listitem").filter({ hasText: "Bollo in arrivo" })).toContainText("Da 2 giorni");
@@ -158,7 +163,7 @@ test("a checked repeating memo moves to In arrivo with its next date, also early
 
   // Early, from "In arrivo": the next time counts from the day of this check.
   await byName(due(page), "Filtri ripetuti").click();
-  const sheet = page.getByRole("dialog", { name: "Articolo Filtri ripetuti" });
+  const sheet = page.getByRole("dialog", { name: "Memo Filtri ripetuti" });
   await sheet.getByLabel("Prossima volta").fill(day(3));
   await save(page);
   await page.getByRole("checkbox", { name: "Spunta Filtri ripetuti" }).click();
@@ -197,7 +202,6 @@ test("in Store mode a checked repeating memo goes into the cart and comes back w
   const sheet = await newMemo(page, "Lama ripetuta");
   await sheet.getByRole("group", { name: "Quando" }).getByRole("button", { name: "Si ripete" }).click();
   await sheet.getByLabel("Prossima volta").fill(day(-1));
-  await sheet.getByRole("tab", { name: /Luoghi/ }).click();
   await sheet.getByRole("button", { name: "Collega un luogo" }).click();
   const add = sheet.getByRole("group", { name: "Collega un luogo" });
   await add.locator('select[name="new-place"]').selectOption({ label: "Store A dei memo" });
@@ -273,5 +277,18 @@ test("the popover adds a plain text as a memo, and keeps a repetition in the nam
   await addBar(page).fill("Rivista ogni mese");
   await choices(page).filter({ hasText: "Da comprare ·" }).click();
   await expect(byName(needed(page), "Rivista ogni mese")).toBeVisible();
+  await waitSynced(page);
+});
+
+test("a name taken by a memo is not turned into an article by the add bar, nor the other way round", async ({ page }) => {
+  await page.goto("/");
+  await addBar(page).fill("Spurgo tubi");
+  await choices(page).filter({ hasText: "Memo ·" }).click();
+  await expect(byName(memos(page), "Spurgo tubi")).toBeVisible();
+
+  await addBar(page).fill("spurgo tubi");
+  await choices(page).filter({ hasText: "Da comprare ·" }).click();
+  await expect(page.getByText("C'è già un memo con questo nome.")).toBeVisible();
+  await expect(byName(needed(page), "Spurgo tubi")).toHaveCount(0);
   await waitSynced(page);
 });

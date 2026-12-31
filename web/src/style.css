@@ -2074,44 +2074,6 @@ main.app-main {
   background: var(--navy);
   color: var(--on-navy);
 }
-.sheet-tabs {
-  display: flex;
-  gap: 22px;
-  border-bottom: 1px solid var(--line);
-}
-.sheet-tab {
-  min-height: 44px;
-  padding: 3px 0 0;
-  border-radius: 0;
-  border-bottom: 3px solid transparent;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 15px;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  transition: color 0.15s ease, border-color 0.15s ease;
-}
-.sheet-tab.is-active {
-  color: var(--text);
-  font-weight: 700;
-  border-bottom-color: var(--accent-text);
-}
-.sheet-tab-badge {
-  padding: 1px 7px;
-  border-radius: 9999px;
-  background: var(--surface);
-  color: var(--accent-text);
-  font-size: 12px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-.sheet-tab.is-active .sheet-tab-badge {
-  background: var(--accent);
-  color: var(--on-accent);
-}
 .sheet-details-form {
   display: flex;
   flex-direction: column;
@@ -3633,4 +3595,120 @@ button.lots-more {
 }
 .putaway-menu button {
   color: var(--text);
+}
+
+/* Item sheet: a page of cards on the page colour, the same for an article and a memo. */
+.sheet.bottom-sheet.item-detail-sheet {
+  background: var(--bg);
+}
+.item-detail-sheet .item-sheet-controls {
+  padding: 0 16px 10px;
+  background: var(--bg);
+}
+.item-detail-sheet .state-segmented {
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+.item-detail-sheet .state-seg-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 13.5px;
+}
+.item-detail-sheet .state-segmented--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.item-detail-sheet .sheet-title-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+.item-detail-sheet .sheet-title-input:focus {
+  outline: 2px solid var(--accent-border);
+  outline-offset: 2px;
+}
+.item-sheet-cards {
+  padding: 0 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sheet-card {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  text-align: left;
+}
+.sheet-card-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.sheet-card .sheet-details-form {
+  gap: 12px;
+}
+button.sheet-card-action {
+  min-height: 52px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--accent-text);
+  font-size: 15.5px;
+  font-weight: 600;
+}
+.item-switch {
+  min-height: 44px;
+  justify-content: space-between;
+  flex-direction: row-reverse;
+  font-size: 15.5px;
+  font-weight: 600;
+}
+.item-switch input {
+  appearance: none;
+  flex: none;
+  width: 48px;
+  height: 28px;
+  margin: 0;
+  border-radius: 14px;
+  background: var(--border-strong);
+  position: relative;
+  transition: background-color 0.15s ease;
+}
+.item-switch input::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  background: var(--on-accent);
+  transition: transform 0.15s ease;
+}
+.item-switch input:checked {
+  background: var(--accent);
+}
+.item-switch input:checked::after {
+  transform: translateX(20px);
+}
+.item-switch input:focus-visible {
+  outline: 2px solid var(--accent-border);
+  outline-offset: 2px;
 }

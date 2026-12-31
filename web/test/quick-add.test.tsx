@@ -177,18 +177,18 @@ describe("submitQuickAdd and reactivateQuickAddItem", () => {
     expect(store.getState().dispatchCount).toBe(countBefore + 1);
   });
 
-  test("an item to buy that was a repeating memo offers its undo, which gives the schedule back", async () => {
+  test("an article never takes the name of a memo, and a memo never takes the name of an article", async () => {
     const store = createStore({ clientId: "c1", transport: noopTransport, persistence: createMemoryPersistence() });
     await store.start();
     submitQuickAdd(store, "Filtri ogni 3 mesi", "reminder");
     const item = () => [...store.getState().domain.items.values()][0]!;
-    const { dueOn, repeat } = item();
-    const offers: [string, DomainEvent[]][] = [];
-    submitQuickAdd(store, "filtri", "needed", (label, events) => void offers.push([label, events]));
-    expect(item()).toMatchObject({ state: "needed", dueOn: null, repeat: null });
-    expect(offers.map(([label]) => label)).toEqual(["Filtri: Da comprare"]);
-    store.undo(offers[0]![1]);
-    expect(item()).toMatchObject({ state: "reminder", dueOn, repeat });
+    const before = item();
+    const offers: string[] = [];
+    expect(submitQuickAdd(store, "filtri", "needed", (label) => void offers.push(label))).toBe("C'è già un memo con questo nome.");
+    expect(item()).toEqual(before);
+    expect(offers).toEqual([]);
+    submitQuickAdd(store, "Latte", "needed");
+    expect(submitQuickAdd(store, "latte", "reminder")).toBe("C'è già un articolo con questo nome.");
   });
 
   test("submitQuickAdd surfaces domain errors for over-long names and over-max thresholds", async () => {
@@ -217,18 +217,19 @@ describe("quick add of a memo", () => {
     expect(quickAddDefault("Filtri", true)).toBe("reminder");
   });
 
-  test("matches are searched by the memo name, keeping its numbers", async () => {
-    const store = await newStore("Filtri", "Interno");
+  test("matches are searched by the memo name, keeping its numbers, among the memos only", async () => {
+    const store = await newStore("Interno");
+    submitQuickAdd(store, "Filtri ogni 3 mesi", "reminder");
     const names = (text: string, memoScreen = false) =>
       quickAddMatches(store.getState().domain, text, quickAddDefault(text, memoScreen)).map((m) => m.item.name);
     expect(names("Filtri ogni 3 mesi")).toEqual(["Filtri"]);
+    expect(names("Filtri")).toEqual([]);
     expect(names("Interno 3")).toEqual(["Interno"]);
     expect(names("Interno 3", true)).toEqual([]);
   });
 
   test("the popover lists the default first, with the repetition and first date of the memo", async () => {
-    const store = await newStore("Pulire i filtri");
-    store.dispatch({ type: "setState", itemId: only(store).id, state: "catalog" });
+    const store = await newStore();
     const text = "Pulire i filtri ogni 3 mesi";
     const tree = QuickAddPopover({
       text,
@@ -243,9 +244,6 @@ describe("quick add of a memo", () => {
     expect(textContent(tree)).toContain(
       "Memo · Pulire i filtriogni 3 mesi, la prima volta il 28 mar 2027Da comprare · Pulire i filtri ogni 3 mesi",
     );
-    // The catalog match goes where Enter would.
-    expect(textContent(tree)).toContain("Nessun prezzo salvatoMemo");
-    expect(textContent(tree)).not.toContain("Riattiva");
   });
 
   test("the toast of a memo", () => {
@@ -264,27 +262,5 @@ describe("quick add of a memo", () => {
     expect(offers.map((o) => o.label)).toEqual(["Memo: Orlo"]);
     store.undo(offers[0]!.events);
     expect(Object.fromEntries([...store.getState().domain.items.values()].map((i) => [i.name, i.state]))).toEqual({ Latte: "needed", Orlo: "catalog" });
-  });
-
-  test("a catalog match reactivated as a memo takes the typed repetition, not a quantity", async () => {
-    const store = await newStore("Filtri");
-    store.dispatch({ type: "setState", itemId: only(store).id, state: "catalog" });
-    let label = "";
-    let events: Parameters<typeof store.undo>[0] = [];
-    const offer = (l: string, e: Parameters<typeof store.undo>[0]) => {
-      label = l;
-      events = e;
-    };
-
-    expect(reactivateQuickAddItem(store, only(store), offer, "Filt ogni 3 mesi", "reminder")).toBeNull();
-    const due = addInterval(localDay(), 3, "month");
-    expect(only(store)).toMatchObject({ state: "reminder", dueOn: due, repeat: { every: 3, unit: "month", from: "done" }, quantity: null });
-    expect(label).toBe(memoAddedLabel(only(store), localDay()));
-    store.undo(events);
-    expect(only(store)).toMatchObject({ state: "catalog", dueOn: null, repeat: null });
-
-    expect(reactivateQuickAddItem(store, only(store), offer, "Filtri 3", "reminder")).toBeNull();
-    expect(only(store)).toMatchObject({ state: "reminder", dueOn: null, repeat: null, quantity: null });
-    expect(label).toBe("Memo: Filtri");
   });
 });

@@ -2,7 +2,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Item } from "@tamia/domain";
 import { ScheduleFields, noticeLabel } from "../src/components/schedule-fields.tsx";
-import { ItemDetails } from "../src/screens/item-sheet.tsx";
 import { createMemoryPersistence, createStore, type Transport } from "../src/store/index.ts";
 import {
   changeSchedule,
@@ -171,14 +170,11 @@ describe("schedule fields", () => {
     expect(view.changes).toEqual([chooseKind(empty, "repeat", today)]);
   });
 
-  test("the sheet shows the schedule only for a memo, above the name", () => {
-    const names = (state: Item["state"]) => {
-      const draft = { ...openDraft(setup().item()), state, schedule: { ...empty, kind: "once" as const } };
-      return collectNodes(<ItemDetails draft={draft} unit="piece" doneOn={null} storedNotice={0} onEdit={() => {}} onUnitChange={() => {}} />)
-        .map((n) => n.props.name)
-        .filter(Boolean);
-    };
-    expect(names("reminder").slice(0, 3)).toEqual(["due-on", "notice-days", "name"]);
-    expect(names("needed")[0]).toBe("name");
+  test("a once schedule asks for the day first, then the notice", () => {
+    const names = collectNodes(<ScheduleFields schedule={{ ...empty, kind: "once" }} storedNotice={0} doneOn={null} onChange={() => {}} />)
+      .map((n) => n.props.name)
+      .filter(Boolean);
+    expect(names).toEqual(["due-on", "notice-days"]);
   });
+
 });

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   ArchiveIcon,
+  BoxIcon,
   BrandMark,
   CheckIcon,
   ChevronLeftIcon,
@@ -23,6 +24,7 @@ const webRoot = resolve(import.meta.dir, "..");
 describe("inline SVG icon helpers", () => {
   const icons = [
     ["ArchiveIcon", ArchiveIcon],
+    ["BoxIcon", BoxIcon],
     ["ChevronDownIcon", ChevronDownIcon],
     ["CloudOffIcon", CloudOffIcon],
     ["PinIcon", PinIcon],

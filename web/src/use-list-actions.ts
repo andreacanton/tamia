@@ -71,14 +71,14 @@ export function useHomeBoundaryDrag(store: Store, needed: HomeRow[], watchlist: 
     boundary,
     ...useRowDrag(
       rows.map((r) => r.item.id),
-      (from, to) => {
+      (from, to, crossed) => {
         const item = rows[from]?.item;
         if (!item) return;
         const label = `Spostato: ${item.name}`;
         const moveTo = (index: number) => store.dispatch({ type: "moveHome", itemId: item.id, to: index });
-        if (from < boundary && to >= boundary) {
+        if (crossed && from < boundary) {
           run(() => [...store.dispatch({ type: "setState", itemId: item.id, state: "watchlist" }), ...moveTo(to - (boundary - 1))], label);
-        } else if (from >= boundary && to < boundary) {
+        } else if (crossed) {
           run(() => [...store.dispatch({ type: "setState", itemId: item.id, state: "needed" }), ...moveTo(to)], label);
         } else {
           run(() => moveTo(from < boundary ? to : to - boundary), label);

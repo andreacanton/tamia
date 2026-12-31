@@ -58,11 +58,11 @@ function SwipeActions({ archiveOnly = false }: { archiveOnly?: boolean }) {
   );
 }
 
-export type DropLineProps = { class: string; style?: LiHTMLAttributes<HTMLLIElement>["style"] };
+export type DropLineProps = { ref?: (el: HTMLElement | null) => void; class: string; style?: LiHTMLAttributes<HTMLLIElement>["style"] };
 
 /** The dashed line between "Da comprare" and "Da tenere d'occhio": no text, rows are dragged across it. */
 export function DropLine({ props }: { props?: DropLineProps }) {
-  return <li class={props?.class ?? "drop-line"} style={props?.style} aria-hidden="true" />;
+  return <li ref={props?.ref} class={props?.class ?? "drop-line"} style={props?.style} aria-hidden="true" />;
 }
 
 function DragHandle({ name, props }: { name: string; props: ButtonHTMLAttributes<HTMLButtonElement> }) {

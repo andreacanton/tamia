@@ -71,16 +71,16 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
     run(() => store.dispatch({ type: "move", placeId, itemId: item.id, to }), `Spostato: ${item.name}`);
 
   // Da comprare and Da tenere d'occhio are divided by a dashed line, and a row dragged across it changes state.
-  // Indexes are in the two lists together. Inside "Da tenere d'occhio" there is no order to change.
+  // Indexes are in the two lists together, and `crossed` says the row went over the line. Inside "Da tenere d'occhio" there is no order to change.
   const boundary = view.needed.length;
   const drag = useRowDrag(
     [...view.needed, ...watchlist].map((r) => r.item.id),
-    (from, to) => {
+    (from, to, crossed) => {
       const item = [...view.needed, ...watchlist][from]?.item;
       if (!item) return;
-      if (from < boundary && to >= boundary) {
+      if (crossed && from < boundary) {
         run(() => store.dispatch({ type: "setState", itemId: item.id, state: "watchlist" }), `Spostato: ${item.name}`);
-      } else if (from >= boundary && to < boundary) {
+      } else if (crossed) {
         run(() => [...store.dispatch({ type: "setState", itemId: item.id, state: "needed" }), ...store.dispatch({ type: "move", placeId, itemId: item.id, to })], `Spostato: ${item.name}`);
       } else if (from < boundary) moveItem(item, to);
     },

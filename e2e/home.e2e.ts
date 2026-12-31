@@ -428,6 +428,20 @@ test("Home: dragging a row across the dashed line changes its state, in both dir
   await expect.poll(watchNames).toEqual(["Sale X di prova"]);
   await expect.poll(neededNames).toContain("Riso X di prova");
 
+  // Only the line is passed, no row of the other group: that is enough.
+  const line = needed.locator("li.drop-line");
+  const riso = needed.getByRole("button", { name: "Trascina Riso X di prova" });
+  await riso.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const rFrom = (await riso.boundingBox())!;
+  const lineBox = (await line.boundingBox())!;
+  await page.mouse.move(rFrom.x + rFrom.width / 2, rFrom.y + rFrom.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(rFrom.x + rFrom.width / 2, lineBox.y + lineBox.height / 2 + 6, { steps: 12 });
+  await page.mouse.up();
+  await expect.poll(watchNames).toEqual(["Riso X di prova", "Sale X di prova"]);
+  await page.getByRole("status").getByRole("button", { name: "Annulla" }).click();
+  await expect.poll(watchNames).toEqual(["Sale X di prova"]);
+
   // Up across the line: Sale, dropped onto Tonno, is to buy again and lands before it.
   await drag("Sale X di prova", "Tonno X di prova", "top");
   await expect.poll(watchNames).toEqual([]);

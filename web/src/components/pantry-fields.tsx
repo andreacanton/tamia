@@ -1,6 +1,7 @@
 /** @jsxImportSource preact */
 import { MAX_STOCK, tracksCount, tracksExpiry, type Track } from "@tamia/domain";
 import { NEW_LOT, chooseTrack, nothingToExpire, stepStock, withUsualNotices, type LotFields, type PantryDraft } from "../use-item-draft.ts";
+import { MinusIcon, PlusIcon } from "./icons.tsx";
 import { noticeLabel } from "./schedule-fields.tsx";
 
 /** Pieces at home with − and +. `suffix` tells the dates of an item apart: "" for the first one. */
@@ -14,7 +15,7 @@ function StockField({ id, name, value, suffix = "", onChange }: { id: string; na
       </label>
       <div class="qty-field">
         <button type="button" class="qty-field-btn" aria-label={`Un pezzo in meno in casa${suffix}`} disabled={down === undefined} onClick={() => down !== undefined && onChange(down)}>
-          −
+          <MinusIcon size={18} />
         </button>
         <input
           id={id}
@@ -28,7 +29,7 @@ function StockField({ id, name, value, suffix = "", onChange }: { id: string; na
           onInput={(e) => onChange(e.currentTarget.value)}
         />
         <button type="button" class="qty-field-btn" aria-label={`Un pezzo in più in casa${suffix}`} disabled={up === undefined} onClick={() => up !== undefined && onChange(up)}>
-          +
+          <PlusIcon size={18} />
         </button>
       </div>
     </div>

@@ -13,7 +13,7 @@ import {
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { DeleteButton } from "../components/delete-button.tsx";
-import { BoxIcon, CartIcon, ChevronLeftIcon, CloseIcon, PlusIcon, StarIcon } from "../components/icons.tsx";
+import { BoxIcon, CartIcon, ChevronLeftIcon, CloseIcon, MinusIcon, PlusIcon, StarIcon } from "../components/icons.tsx";
 import { PantryFields } from "../components/pantry-fields.tsx";
 import { BrandField, PriceFields, PriceFormError, usePriceForm, type PriceFormState } from "../components/price-form.tsx";
 import { ScheduleFields } from "../components/schedule-fields.tsx";
@@ -345,7 +345,7 @@ export function QuantityField({ value, onChange }: { value: string; onChange(nex
           disabled={down === undefined}
           onClick={() => down !== undefined && onChange(down ?? "")}
         >
-          −
+          <MinusIcon size={18} />
         </button>
         <input
           id="item-quantity"
@@ -365,7 +365,7 @@ export function QuantityField({ value, onChange }: { value: string; onChange(nex
           disabled={up === undefined}
           onClick={() => up !== undefined && onChange(up ?? "")}
         >
-          +
+          <PlusIcon size={18} />
         </button>
       </div>
     </div>

@@ -18,7 +18,6 @@ async function stored(page: Page, name: string, { stock, stockMin, expiresOn }: 
   await quickAdd.press("Enter");
   await needed(page).getByRole("button", { name, exact: true }).click();
   const sheet = page.getByRole("dialog", { name: `Articolo ${name}` });
-  await sheet.getByRole("tab", { name: "Dispensa" }).click();
   const choice = stock === undefined ? "Scadenza" : expiresOn ? "Entrambe" : "Quantità";
   await sheet.getByRole("group", { name: "Cosa seguire" }).getByRole("button", { name: choice }).click();
   if (stock !== undefined) await sheet.getByLabel("Quanti in casa", { exact: true }).fill(String(stock));
@@ -103,12 +102,10 @@ test("one tap on the checkbox or on the row consumes nothing", async ({ page }) 
   await select(page, "Burro salato").check();
   await butter.getByRole("button", { name: "Un pezzo in più di Burro salato" }).click();
   await butter.getByRole("button", { name: "Burro salato", exact: true }).click();
-  await sheet.getByRole("tab", { name: "Dispensa" }).click();
   await sheet.getByLabel("Quanti in casa", { exact: true }).fill("5");
   await sheet.getByRole("button", { name: "Salva", exact: true }).click();
   await expect(consume(page, 2)).toBeVisible();
   await butter.getByRole("button", { name: "Burro salato", exact: true }).click();
-  await sheet.getByRole("tab", { name: "Dispensa" }).click();
   await sheet.getByLabel("Quanti in casa", { exact: true }).fill("1");
   await sheet.getByRole("button", { name: "Salva", exact: true }).click();
   await expect(consume(page, 1)).toBeVisible();

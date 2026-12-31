@@ -13,10 +13,13 @@ async function openItem(page: Page, name: string) {
   await page.waitForTimeout(400);
 }
 
-/** Drags with the mouse from the middle of the header, slowly enough not to be a flick. */
+/**
+ * Drags with the mouse from the top of the header, slowly enough not to be a flick. The title is a field: a mouse
+ * press on its text, after a drag there selected some, starts dragging the text instead.
+ */
 async function dragHeader(page: Page, dy: number) {
-  const box = (await page.locator(".sheet-title").boundingBox())!;
-  const [x, y] = [box.x + 20, box.y + box.height / 2];
+  const box = (await page.locator(".sheet-header").boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + 3];
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x, y + dy, { steps: 10 });

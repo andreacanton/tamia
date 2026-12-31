@@ -35,7 +35,6 @@ test("a place added without price shows as such and puts the item in that store'
   await addItem(page, "Sale di prova");
   await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name: "Sale di prova", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: /Articolo Sale di prova/ });
-  await sheet.getByRole("tab", { name: /Luoghi/ }).click();
   await sheet.getByRole("button", { name: "Collega un luogo" }).click();
   const form = sheet.getByRole("group", { name: "Collega un luogo" });
   await form.locator('select[name="new-place"]').selectOption({ label: "Store Z di prova" });
@@ -108,7 +107,6 @@ test.describe("inside the radius", () => {
     await sheet.getByLabel("Soglia della watchlist").fill("8,00");
     await sheet.getByRole("button", { name: "Salva", exact: true }).click();
     await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name: "Olio di prova", exact: true }).click();
-    await sheet.getByRole("tab", { name: /Luoghi/ }).click();
     await sheet.getByRole("button", { name: "Collega un luogo" }).click();
     const form = sheet.getByRole("group", { name: "Collega un luogo" });
     await form.locator('select[name="new-place"]').selectOption({ label: "Store G di prova" });
@@ -123,17 +121,19 @@ test.describe("inside the radius", () => {
     await sheet.getByRole("button", { name: "Salva", exact: true }).click();
 
     for (const [name, place] of [["Ricordo G di prova", "Store G di prova"], ["Ricordo H di prova", "Store H di prova"]] as [string, string][]) {
-      await addItem(page, name);
-      await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name, exact: true }).click();
-      sheet = page.getByRole("dialog", { name: new RegExp(`Articolo ${name}`) });
-      await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Memo", exact: true }).click();
-      await sheet.getByRole("tab", { name: /Luoghi/ }).click();
+      await page.goto("/#/memo");
+      const memoAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un memo" });
+      await memoAdd.fill(name);
+      await memoAdd.press("Enter");
+      await page.getByRole("button", { name, exact: true }).click();
+      sheet = page.getByRole("dialog", { name: new RegExp(`Memo ${name}`) });
       await sheet.getByRole("button", { name: "Collega un luogo" }).click();
       const add = sheet.getByRole("group", { name: "Collega un luogo" });
       await add.locator('select[name="new-place"]').selectOption({ label: place });
       await add.getByRole("button", { name: "Collega", exact: true }).click();
       await sheet.getByRole("button", { name: "Salva", exact: true }).click();
     }
+    await page.goto("/#/");
 
     // Detection happens on open.
     await reloadSynced(page);

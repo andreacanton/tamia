@@ -56,7 +56,6 @@ async function home(page: Page) {
 async function expiriesOf(page: Page, name: string, ...expected: string[]) {
   await card(page, name).first().getByRole("button", { name, exact: true }).click();
   const sheet = page.getByRole("dialog", { name: `Articolo ${name}` });
-  await sheet.getByRole("tab", { name: "Dispensa" }).click();
   const dates = sheet.getByLabel(/^Scadenza( \d+)?$/);
   await expect(dates).toHaveCount(expected.length);
   for (const [i, day] of expected.entries()) await expect(dates.nth(i)).toHaveValue(day);
@@ -276,7 +275,6 @@ test("three packs with three dates: put away at once, and the one eaten is consu
   // Counted from now on: a date is corrected and a pack added in the sheet.
   await card(page, name).getByRole("button", { name, exact: true }).click();
   const edit = page.getByRole("dialog", { name: `Articolo ${name}` });
-  await edit.getByRole("tab", { name: "Dispensa" }).click();
   await edit.getByRole("button", { name: "Entrambe" }).click();
   await edit.getByLabel("Scadenza 2", { exact: true }).fill(inDays(8));
   await edit.getByRole("button", { name: "Un pezzo in più in casa 2" }).click();

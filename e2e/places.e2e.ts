@@ -43,7 +43,6 @@ test("places and prices: the first place gets the star, a row opens its price, t
   await sheet.getByRole("button", { name: "Salva", exact: true }).click();
 
   await needed.getByRole("button", { name: "Pasta di prova", exact: true }).click();
-  await sheet.getByRole("tab", { name: /Luoghi/ }).click();
   await expect(sheet.getByText(EMPTY)).toBeVisible();
 
   // A kg item offers only weight units, defaulting to kg.
@@ -115,7 +114,6 @@ test("one item keeps the prices of two brands at the same place", async ({ page 
   const needed = page.getByRole("region", { name: /Da comprare/ });
   await needed.getByRole("button", { name: "Cracker di prova", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: /Articolo Cracker di prova/ });
-  await sheet.getByRole("tab", { name: /Luoghi/ }).click();
   await addItemPlace(sheet, "Store M di prova", "3,10");
 
   // The price with no brand stays until it is removed; each brand adds its own.
@@ -173,7 +171,6 @@ test("place and price form: a piece item has no unit choice and counts pieces", 
   const needed = page.getByRole("region", { name: /Da comprare/ });
   await needed.getByRole("button", { name: "Uova di prova", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: /Articolo Uova di prova/ });
-  await sheet.getByRole("tab", { name: /Luoghi/ }).click();
   await sheet.getByRole("button", { name: "Collega un luogo" }).click();
   const add = sheet.getByRole("group", { name: "Collega un luogo" });
   await expect(add.locator('select[name="new-unit"]')).toBeDisabled();
@@ -196,7 +193,6 @@ test("item sheet places tab: availability only, and Scollega handing the star ov
   const needed = page.getByRole("region", { name: /Da comprare/ });
   await needed.getByRole("button", { name: "Biscotti di prova", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: /Articolo Biscotti di prova/ });
-  await sheet.getByRole("tab", { name: /Luoghi/ }).click();
 
   await sheet.getByRole("button", { name: "Collega un luogo" }).click();
   const add = sheet.getByRole("group", { name: "Collega un luogo" });
@@ -233,7 +229,6 @@ test("price form: unit change removes prices after confirmation", async ({ page 
   await sheet.getByRole("button", { name: "Salva", exact: true }).click();
 
   await needed.getByRole("button", { name: "Latte di prova", exact: true }).click();
-  await sheet.getByRole("tab", { name: /Luoghi/ }).click();
   await expect(sheet.getByText(EMPTY)).toBeVisible();
   await addItemPlace(sheet, "Store C di prova", "1,50", "1", "l");
   await expect(sheet.getByText("1,50 €/l")).toBeVisible();
@@ -253,7 +248,6 @@ test("price form: unit change removes prices after confirmation", async ({ page 
   });
   await sheet.getByRole("button", { name: "Salva", exact: true }).click();
   await needed.getByRole("button", { name: "Latte di prova", exact: true }).click();
-  await sheet.getByRole("tab", { name: /Luoghi/ }).click();
   // The prices are gone; the preferred place stays.
   await expect(sheet.getByText("1,50 €/l")).toBeHidden();
   await expect(row(sheet, "Store C di prova")).toContainText(/nessun prezzo/i);
@@ -629,7 +623,6 @@ test("Elimina removes a place after a second tap, keeps its items and can be und
   const item = page.getByRole("button", { name: "Aceto di bottega", exact: true });
   await item.click();
   const itemSheet = page.getByRole("dialog", { name: "Articolo Aceto di bottega" });
-  await itemSheet.getByRole("tab", { name: /Luoghi/ }).click();
   await addItemPlace(itemSheet, "Bottega da eliminare", "2,50");
   await itemSheet.getByRole("button", { name: "Salva" }).click();
   const chip = (p: Page) => p.getByRole("group", { name: "Modalità e luoghi" }).getByRole("button", { name: "Bottega da eliminare" });

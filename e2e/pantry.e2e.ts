@@ -18,14 +18,13 @@ async function open(page: Page, name: string) {
   return page.getByRole("dialog", { name: `Articolo ${name}` });
 }
 
-const pantryTab = (page: Page) => page.getByRole("dialog").getByRole("tab", { name: "Dispensa" });
+const pantryCard = (page: Page) => page.getByRole("dialog").getByRole("region", { name: "In casa" });
 const track = (page: Page, choice: string) => page.getByRole("dialog").getByRole("group", { name: "Cosa seguire" }).getByRole("button", { name: choice });
 const state = (page: Page, choice: string) => page.getByRole("dialog").getByRole("group", { name: "Stato" }).getByRole("button", { name: choice, exact: true });
 const save = (page: Page) => page.getByRole("dialog").getByRole("button", { name: "Salva", exact: true }).click();
 
 test("what is followed of an item is saved, seen again after a reload, and undone", async ({ page }) => {
   const sheet = await newItem(page, "Ceci in scatola");
-  await pantryTab(page).click();
   await expect(sheet.getByRole("group", { name: "Cosa seguire" }).locator('[aria-pressed="true"]')).toHaveCount(0);
   await track(page, "Entrambe").click();
   const stock = sheet.getByLabel("Quanti in casa", { exact: true });
@@ -39,7 +38,6 @@ test("what is followed of an item is saved, seen again after a reload, and undon
 
   await reloadSynced(page);
   await open(page, "Ceci in scatola");
-  await pantryTab(page).click();
   await expect(track(page, "Entrambe")).toHaveAttribute("aria-pressed", "true");
   await expect(stock).toHaveValue("2");
   await expect(sheet.getByLabel("Proponi di ricomprare quando ne restano")).toHaveValue("1");
@@ -52,45 +50,43 @@ test("what is followed of an item is saved, seen again after a reload, and undon
   await save(page);
   await toast(page).getByRole("button", { name: "Annulla" }).click();
   await open(page, "Ceci in scatola");
-  await pantryTab(page).click();
   await expect(stock).toHaveValue("2");
   await expect(sheet.getByLabel("Scadenza", { exact: true })).toHaveValue("2030-05-01");
 });
 
-test("bad input opens the Dispensa tab; a half typed date is refused", async ({ page }) => {
+test("bad input brings the In casa card into view; a half typed date is refused", async ({ page }) => {
   const sheet = await newItem(page, "Latte di riso");
-  await pantryTab(page).click();
   await track(page, "Quantità").click();
   await sheet.getByLabel("Quanti in casa", { exact: true }).fill("1,5");
-  await sheet.getByRole("tab", { name: "Dettagli" }).click();
   await save(page);
   await expect(sheet.getByRole("alert")).toContainText("numero intero da 0 a 9999");
-  await expect(pantryTab(page)).toHaveAttribute("aria-selected", "true");
+  await expect(pantryCard(page)).toBeInViewport();
 
   await track(page, "Scadenza").click();
   const date = sheet.getByLabel("Scadenza", { exact: true });
-  // Only the first part of the date, from the tab itself and from another one.
+  // Only the first part of the date.
   await date.pressSequentially("1");
   await save(page);
   await expect(sheet.getByRole("alert")).toContainText("incompleta");
-  await sheet.getByRole("tab", { name: "Dettagli" }).click();
-  await save(page);
-  await expect(sheet.getByRole("alert")).toContainText("incompleta");
-  await expect(pantryTab(page)).toHaveAttribute("aria-selected", "true");
-  // The input shown now is empty, and saves as such.
+  await expect(pantryCard(page)).toBeInViewport();
+  // Emptied, it saves as such.
+  await date.fill("");
   await save(page);
   await expect(sheet).toBeHidden();
 });
 
-test("a memo has no Dispensa tab", async ({ page }) => {
+test("a memo sheet has no In casa card, and an article sheet has no schedule", async ({ page }) => {
   const sheet = await newItem(page, "Sbrinare il freezer");
-  await pantryTab(page).click();
-  await track(page, "Quantità").click();
-  await sheet.getByLabel("Quanti in casa", { exact: true }).fill("5");
-  await state(page, "Memo").click();
-  await expect(pantryTab(page)).toHaveCount(0);
-  await expect(sheet.getByRole("tab", { name: "Dettagli" })).toHaveAttribute("aria-selected", "true");
-  await state(page, "Da comprare").click();
-  await pantryTab(page).click();
-  await expect(sheet.getByLabel("Quanti in casa", { exact: true })).toHaveValue("5");
+  await expect(pantryCard(page)).toBeVisible();
+  await expect(sheet.getByRole("group", { name: "Quando" })).toHaveCount(0);
+  await save(page);
+  await page.goto("/#/memo");
+  const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un memo" });
+  await quickAdd.fill("Sbrinare il congelatore");
+  await quickAdd.press("Enter");
+  await page.getByRole("button", { name: "Sbrinare il congelatore", exact: true }).click();
+  const memo = page.getByRole("dialog", { name: "Memo Sbrinare il congelatore" });
+  await expect(memo.getByRole("group", { name: "Quando" })).toBeVisible();
+  await expect(pantryCard(page)).toHaveCount(0);
+  await expect(memo.getByRole("group", { name: "Stato" })).toHaveCount(0);
 });

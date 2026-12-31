@@ -52,7 +52,6 @@ async function draftEverything(page: Page, item: string, place: string) {
   await sheet.getByLabel("Nota").fill("Nota toast");
   await sheet.getByRole("button", { name: "Al litro" }).click();
   await sheet.getByLabel("Soglia della watchlist").fill("9,00");
-  await sheet.getByRole("tab", { name: /Luoghi/ }).click();
   await sheet.getByRole("button", { name: "Collega un luogo" }).click();
   const form = sheet.getByRole("group", { name: "Collega un luogo" });
   await form.locator('select[name="new-place"]').selectOption({ label: place });
@@ -75,7 +74,7 @@ test("item sheet: the close button and the backdrop discard the draft", async ({
   for (const close of ["Chiudi", "backdrop"]) {
     const { sheet, form } = await draftEverything(page, "Olio bozza", "Negozio bozza");
     await form.getByRole("button", { name: "Collega", exact: true }).click();
-    await expect(sheet.getByRole("tab", { name: /Luoghi/ })).toContainText("1");
+    await expect(sheet.getByRole("region", { name: "Prezzi" }).getByRole("listitem")).toHaveCount(1);
     if (close === "backdrop") await page.locator(".sheet-backdrop").click({ position: { x: 10, y: 10 } });
     else await sheet.getByRole("button", { name: close, exact: true }).click();
     await expect(sheet).toBeHidden();
@@ -154,7 +153,6 @@ test("item sheet: one save, one toast, and its Annulla undoes everything, on Hom
     await expect(reopened.getByLabel("Nota")).toHaveValue("");
     await expect(reopened.getByLabel("Soglia della watchlist")).toHaveValue("");
     await expect(reopened.getByRole("button", { name: "A pezzo" })).toHaveAttribute("aria-pressed", "true");
-    await reopened.getByRole("tab", { name: /Luoghi/ }).click();
     await expect(reopened.getByText(/^Nessun luogo collegato/)).toBeVisible();
     await reopened.getByRole("button", { name: "Chiudi", exact: true }).click();
   }

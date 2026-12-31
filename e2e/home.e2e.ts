@@ -264,15 +264,14 @@ test.describe("reminders order", () => {
     await expect(page.getByRole("button", { name: "Store R di prova" })).toBeVisible();
     await page.getByRole("link", { name: "Torna a Casa" }).click();
 
-    const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un articolo" });
+    await page.goto("/#/memo");
+    const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un memo" });
     for (const name of ["Ricordo A di prova", "Ricordo B di prova", "Ricordo C di prova"]) {
       await quickAdd.fill(name);
       await quickAdd.press("Enter");
-      await page.getByRole("region", { name: /Da comprare/ }).getByRole("button", { name, exact: true }).click();
-      const sheet = page.getByRole("dialog", { name: new RegExp(`Articolo ${name}`) });
-      await sheet.getByRole("group", { name: "Stato" }).getByRole("button", { name: "Memo", exact: true }).click();
+      await page.getByRole("button", { name, exact: true }).click();
+      const sheet = page.getByRole("dialog", { name: new RegExp(`Memo ${name}`) });
       // The first place added becomes the preferred one, where the reminder shows.
-      await sheet.getByRole("tab", { name: /Luoghi/ }).click();
       await sheet.getByRole("button", { name: "Collega un luogo" }).click();
       const add = sheet.getByRole("group", { name: "Collega un luogo" });
       await add.locator('select[name="new-place"]').selectOption({ label: "Store R di prova" });
@@ -280,6 +279,7 @@ test.describe("reminders order", () => {
       await sheet.getByRole("button", { name: "Salva", exact: true }).click();
     }
 
+    await page.getByRole("link", { name: "Torna a Casa" }).click();
     const reminders = page.getByRole("region", { name: /Da ricordare/ });
     const names = () => reminders.locator("li .item-main").allTextContents();
     const initial = ["Ricordo A di prova", "Ricordo B di prova", "Ricordo C di prova"];

@@ -52,7 +52,8 @@ function offerMemo(store: Store, events: DomainEvent[], offer: Offer) {
 export function quickAddMatches(domain: DomainState, text: string, target = quickAddDefault(text)): QuickAddMatch[] {
   const name = (target === "reminder" ? parseMemoEntry(text) : parseEntry(text)).name;
   if (name.trim() === "") return [];
-  const raw = search(domain, name);
+  // A memo and an article of the same name are different things: each kind is offered only its own.
+  const raw = search(domain, name).filter((item) => (item.state === "reminder") === (target === "reminder"));
   const ordered = [...raw].sort((a, b) => (a.state === "catalog" ? 0 : 1) - (b.state === "catalog" ? 0 : 1));
   return ordered.map((item) => ({
     item,
@@ -60,41 +61,27 @@ export function quickAddMatches(domain: DomainState, text: string, target = quic
   }));
 }
 
-/** Validates and dispatches a quick-add entry. A memo offers its undo, and so does an item to buy that was a memo: it lost its schedule. */
+/** Validates and dispatches a quick-add entry. A memo offers its undo. */
 export function submitQuickAdd(store: Store, text: string, target: QuickAddTarget = "needed", offer?: Offer): string | null {
   if (text.trim() === "") return null;
   try {
     const events = store.dispatch({ type: "add", text, as: target });
     if (!offer) return null;
     if (target === "reminder") offerMemo(store, events, offer);
-    else {
-      const left = events.find((e) => e.entity === "item" && e.field === "state" && e.prev === "reminder");
-      if (left) offer(`${store.getState().domain.items.get(left.entityId)!.name}: Da comprare`, events);
-    }
     return null;
   } catch (err) {
     return message(err);
   }
 }
 
-/**
- * Takes a catalog item back and offers an undo toast: into "needed" with the parsed quantity, or among the memos
- * with the parsed repetition.
- */
+/** Takes a catalog item back into "needed", with the parsed quantity, and offers an undo toast. */
 export function reactivateQuickAddItem(
   store: Store,
   item: Item,
   offer: Offer,
   text = "",
-  target: QuickAddTarget = "needed",
 ): string | null {
   try {
-    if (target === "reminder") {
-      const { repeat } = parseMemoEntry(text);
-      const schedule = repeat && { repeat, dueOn: addInterval(localDay(), repeat.every, repeat.unit), noticeDays: 0 };
-      offerMemo(store, store.dispatch({ type: "editItem", itemId: item.id, fields: { state: "reminder", ...schedule } }), offer);
-      return null;
-    }
     const quantity = parseEntry(text).quantity;
     const events =
       quantity !== null
@@ -157,7 +144,7 @@ export function QuickAddPopover({ text, matches, showAll, target, today, onShowA
                       </p>
                     </div>
                     <span class={isCatalog ? "popover-badge popover-badge--reactivate" : "popover-badge popover-badge--in-list"}>
-                      {isCatalog ? (target === "reminder" ? "Memo" : "Riattiva") : "Già in lista"}
+                      {isCatalog ? "Riattiva" : target === "reminder" ? "Già nei memo" : "Già in lista"}
                     </span>
                   </button>
                 </li>
@@ -256,7 +243,7 @@ export function QuickAdd({ store, domain, offer, onOpen, memoScreen = false, hid
 
   function selectMatch(item: Item) {
     if (item.state === "catalog") {
-      const err = reactivateQuickAddItem(store, item, offer, text, target);
+      const err = reactivateQuickAddItem(store, item, offer, text);
       if (err) {
         setError(err);
         return;

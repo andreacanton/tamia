@@ -58,6 +58,13 @@ function SwipeActions({ archiveOnly = false }: { archiveOnly?: boolean }) {
   );
 }
 
+export type DropLineProps = { class: string; style?: LiHTMLAttributes<HTMLLIElement>["style"] };
+
+/** The dashed line between "Da comprare" and "Da tenere d'occhio": no text, rows are dragged across it. */
+export function DropLine({ props }: { props?: DropLineProps }) {
+  return <li class={props?.class ?? "drop-line"} style={props?.style} aria-hidden="true" />;
+}
+
 function DragHandle({ name, props }: { name: string; props: ButtonHTMLAttributes<HTMLButtonElement> }) {
   return (
     <button type="button" aria-label={`Trascina ${name}`} {...props}>
@@ -146,7 +153,7 @@ export interface NeededSectionProps<T extends NeededListRow, W extends Watchlist
   dragRowProps?: DragRowPropsFn;
   dragHandleProps?: DragHandlePropsFn;
   /** Home only: watchlist rows at the end of the same list, not counted, reordered among themselves. */
-  watchlist?: Omit<WatchlistSectionProps<W>, "storeMode" | "onOpen" | "onPriceClick">;
+  watchlist?: Omit<WatchlistSectionProps<W>, "storeMode" | "onOpen" | "onPriceClick"> & { lineProps?: DropLineProps };
   /** Shown at the end of the section, under the list (the cart in Store mode). */
   children?: ComponentChildren;
 }
@@ -233,7 +240,12 @@ export function NeededSection<T extends NeededListRow, W extends WatchlistListRo
               </li>
             );
           })}
-          {watchlist ? watchlistItems(watchlist.rows, { ...watchlist, onOpen }) : null}
+          {watchlist ? (
+            <>
+              {watchlist.lineProps ? <DropLine props={watchlist.lineProps} /> : null}
+              {watchlistItems(watchlist.rows, { ...watchlist, onOpen })}
+            </>
+          ) : null}
         </ul>
       )}
       {children}
@@ -324,7 +336,7 @@ function watchlistItems<T extends WatchlistListRow>(
   });
 }
 
-/** "Da tenere d'occhio", its own section in Store mode. */
+/** "Da tenere d'occhio", its own section in Store mode, opened by the dashed line. */
 export function WatchlistSection<T extends WatchlistListRow>({
   rows,
   storeMode = false,
@@ -333,12 +345,17 @@ export function WatchlistSection<T extends WatchlistListRow>({
   onPriceClick,
   dragRowProps,
   dragHandleProps,
-}: WatchlistSectionProps<T>) {
+  lineProps,
+}: WatchlistSectionProps<T> & { lineProps?: DropLineProps }) {
   return (
     <section aria-labelledby="section-watchlist" class="list-section">
-      <SectionHeader titleId="section-watchlist" title="Da tenere d'occhio" count={rows.length} accent="watchlist" />
-      {rows.length > 0 ? (
+      {/* The dashed line is the only thing shown; the name stays for screen readers. */}
+      <h2 id="section-watchlist" class="sr-only">
+        Da tenere d'occhio
+      </h2>
+      {lineProps || rows.length > 0 ? (
         <ul class="cards-list">
+          {lineProps ? <DropLine props={lineProps} /> : null}
           {watchlistItems(rows, { storeMode, onCheck, onOpen, onPriceClick, dragRowProps, dragHandleProps })}
         </ul>
       ) : null}

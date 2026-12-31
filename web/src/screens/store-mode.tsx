@@ -70,12 +70,21 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
   const moveItem = (item: Item, to: number) =>
     run(() => store.dispatch({ type: "move", placeId, itemId: item.id, to }), `Spostato: ${item.name}`);
 
+  // Da comprare and Da tenere d'occhio are divided by a dashed line, and a row dragged across it changes state.
+  // Indexes are in the two lists together. Inside "Da tenere d'occhio" there is no order to change.
+  const boundary = view.needed.length;
   const drag = useRowDrag(
-    view.needed.map((r) => r.item.id),
+    [...view.needed, ...watchlist].map((r) => r.item.id),
     (from, to) => {
-      const row = view.needed[from];
-      if (row) moveItem(row.item, to);
+      const item = [...view.needed, ...watchlist][from]?.item;
+      if (!item) return;
+      if (from < boundary && to >= boundary) {
+        run(() => store.dispatch({ type: "setState", itemId: item.id, state: "watchlist" }), `Spostato: ${item.name}`);
+      } else if (from >= boundary && to < boundary) {
+        run(() => [...store.dispatch({ type: "setState", itemId: item.id, state: "needed" }), ...store.dispatch({ type: "move", placeId, itemId: item.id, to })], `Spostato: ${item.name}`);
+      } else if (from < boundary) moveItem(item, to);
     },
+    boundary,
   );
 
   const swipe = useRowSwipe((itemId, action) => {
@@ -107,6 +116,9 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
   const watchlistEl = (
     <WatchlistSection
       rows={watchlist}
+      lineProps={view.needed.length + watchlist.length > 1 ? drag.line : undefined}
+      dragRowProps={(i) => drag.rowProps(boundary + i)}
+      dragHandleProps={(i) => drag.handleProps(boundary + i)}
       storeMode
       onCheck={(r) => checkHere(r.item)}
       onOpen={openItem}

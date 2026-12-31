@@ -32,12 +32,13 @@ import {
   type ItemDraft,
 } from "../use-item-draft.ts";
 
-const SEGMENT_LABELS: Record<ItemState, string> = {
+const SEGMENT_LABELS: Partial<Record<ItemState, string>> = {
   needed: "Da comprare",
-  watchlist: "Watchlist",
   reminder: "Memo",
   catalog: "Catalogo",
 };
+/** Watchlist is not a segment: it is the "Da tenere d'occhio" checkbox of a thing to buy. */
+const SEGMENT_STATES = ITEM_STATES.filter((s): s is "needed" | "reminder" | "catalog" => s !== "watchlist");
 
 const UNIT_CHOICES: [Unit, string][] = [
   ["piece", "A pezzo"],
@@ -207,19 +208,29 @@ export function ItemSheet({ store, item, onClose, onSaved, onDeleted, initialTab
 
           <div class="item-sheet-controls">
             <div class="state-segmented" role="group" aria-label="Stato">
-              {ITEM_STATES.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  data-state={s}
-                  aria-pressed={draft.state === s}
-                  class={`state-seg-btn${draft.state === s ? " is-active" : ""}`}
-                  onClick={() => edit("state", s)}
-                >
-                  {SEGMENT_LABELS[s]}
-                </button>
-              ))}
+              {SEGMENT_STATES.map((s) => {
+                // A watched item is still on the shopping side.
+                const active = draft.state === s || (s === "needed" && draft.state === "watchlist");
+                return (
+                  <button
+                    key={s}
+                    type="button"
+                    data-state={s}
+                    aria-pressed={active}
+                    class={`state-seg-btn${active ? " is-active" : ""}`}
+                    onClick={() => edit("state", s)}
+                  >
+                    {SEGMENT_LABELS[s]}
+                  </button>
+                );
+              })}
             </div>
+            {draft.state === "needed" || draft.state === "watchlist" ? (
+              <label class="check watch-check">
+                <input type="checkbox" checked={draft.state === "watchlist"} onChange={(e) => edit("state", e.currentTarget.checked ? "watchlist" : "needed")} />
+                Da tenere d'occhio
+              </label>
+            ) : null}
 
             <QuantityField value={draft.quantity} onChange={(next) => edit("quantity", next)} />
 

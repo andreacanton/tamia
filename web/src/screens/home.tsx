@@ -17,7 +17,7 @@ import { stepQuantity } from "../format.ts";
 import { pantryActions } from "../pantry-actions.ts";
 import { lotsOfItem, selectedPieces, usePantrySelection } from "../pantry-selection.ts";
 import { useStore, type Store } from "../store/index.ts";
-import { useHomeDrag, useListActions } from "../use-list-actions.ts";
+import { useHomeBoundaryDrag, useHomeDrag, useListActions } from "../use-list-actions.ts";
 import { useToday } from "../use-today.ts";
 import { ItemSheet } from "./item-sheet.tsx";
 
@@ -42,8 +42,8 @@ export function Home({ store }: { store: Store }) {
   const { error, toast, offer, undo, run, check, onSwipe } = useListActions(store, motion.markChecked);
 
   // One drag per kind of row.
-  const neededDrag = useHomeDrag(store, view.needed, run);
-  const watchlistDrag = useHomeDrag(store, view.watchlist, run);
+  // Da comprare and Da tenere d'occhio are one list divided by a dashed line: rows can cross it.
+  const listDrag = useHomeBoundaryDrag(store, view.needed, view.watchlist, run);
   const reminderDrag = useHomeDrag(store, view.reminders, run);
   const swipe = useRowSwipe(onSwipe);
   const { consume, rebuy, step } = pantryActions(store, run, offer);
@@ -109,12 +109,13 @@ export function Home({ store }: { store: Store }) {
             emptyMessage="Tutto preso! Usa la barra in basso per aggiungere articoli."
             onOpen={setSheetItemId}
             onStep={stepNeeded}
-            dragRowProps={neededDrag.rowProps}
-            dragHandleProps={neededDrag.handleProps}
+            dragRowProps={listDrag.rowProps}
+            dragHandleProps={listDrag.handleProps}
             watchlist={{
               rows: view.watchlist,
-              dragRowProps: watchlistDrag.rowProps,
-              dragHandleProps: watchlistDrag.handleProps,
+              lineProps: view.needed.length + view.watchlist.length > 1 ? listDrag.line : undefined,
+              dragRowProps: (i) => listDrag.rowProps(listDrag.boundary + i),
+              dragHandleProps: (i) => listDrag.handleProps(listDrag.boundary + i),
             }}
           />
           <div class="row-ghosts" ref={motion.layerRef} aria-hidden="true" />

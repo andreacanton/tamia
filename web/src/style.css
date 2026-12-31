@@ -669,6 +669,34 @@ button.drag-handle:hover {
   cursor: grabbing;
 }
 
+/* The dashed line between Da comprare and Da tenere d'occhio. It lights up while a dragged row crosses it. */
+.cards-list li.drop-line {
+  height: 12px;
+  margin: 2px 0;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  transition: transform 150ms ease;
+}
+.cards-list li.drop-line::before {
+  content: "";
+  flex: 1;
+  border-top: 2px dashed var(--watch-border);
+  transition: border-color 150ms ease;
+}
+.cards-list li.drop-line.is-crossing::before {
+  border-top-width: 3px;
+  border-color: var(--gold);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 /* Home and Store mode list sections, rows, and the collapsible boxes */
 /* Pull to refresh: how far down the list is, and how close to a refresh, 0 to 1 (use-pull-refresh.ts sets them). */
 @property --pull-y {

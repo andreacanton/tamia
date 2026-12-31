@@ -48,10 +48,13 @@ interface DragState {
  * Rows keep their place in the DOM while dragging: the lifted row and the rows it passes are
  * shifted with `translateY`, and `onMove(from, to)` runs once on drop (never on cancel).
  * The page scrolls when the pointer is within `EDGE_PX` of the top or bottom of the viewport.
+ * `boundary` is set when the rows are two groups in one list (Da comprare, then Da tenere d'occhio): it is the
+ * index of the first row of the second group, a dashed line sits between them (`line`), and a row dropped on the
+ * other side of it reports it through `onMove`'s indexes, which are always in the combined list.
  * `keys` identifies the rows in order: if they change during a drag (a sync, a check from the
  * other phone), the indexes are stale and the drag is cancelled without moving anything.
  */
-export function useRowDrag(keys: readonly string[], onMove: (from: number, to: number) => void) {
+export function useRowDrag(keys: readonly string[], onMove: (from: number, to: number) => void, boundary?: number) {
   const count = keys.length;
   const listKey = keys.join("\u0000");
   const [drag, setDrag] = useState<DragState | null>(null);
@@ -135,7 +138,15 @@ export function useRowDrag(keys: readonly string[], onMove: (from: number, to: n
     return 0;
   }
 
+  const crossing =
+    drag && boundary !== undefined ? (drag.from < boundary && drag.to >= boundary ? "down" : drag.from >= boundary && drag.to < boundary ? "up" : null) : null;
+
   return {
+    /** Props for the dashed line between the two groups: it moves with the rows that pass it, and lights up while a row crosses. */
+    line: {
+      class: crossing ? "drop-line is-crossing" : "drop-line",
+      style: drag && crossing ? { transform: `translateY(${crossing === "down" ? -drag.height : drag.height}px)` } : undefined,
+    },
     /** Props for row `i`'s list item. */
     rowProps: (i: number) => ({
       ref: (el: HTMLElement | null) => void (rows.current[i] = el),

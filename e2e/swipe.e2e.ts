@@ -41,7 +41,7 @@ test("on Home swiping a row to buy either way archives it, and a short swipe doe
   // The same on the watchlist.
   await row("Swipe due di prova").getByRole("button", { name: "Swipe due di prova", exact: true }).click();
   const sheet = page.getByRole("dialog");
-  await sheet.getByRole("button", { name: "Watchlist" }).click();
+  await sheet.getByRole("checkbox", { name: "Da tenere d'occhio" }).check();
   await sheet.getByRole("button", { name: "Salva" }).click();
   const watched = page.locator("li.item-card--watchlist").filter({ hasText: "Swipe due di prova" });
   await expect(watched).toBeVisible();

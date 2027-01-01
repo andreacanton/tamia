@@ -156,6 +156,31 @@ describe("resync at app start", () => {
   });
 });
 
+describe("the time", () => {
+  test("is read from and sent to the server for this device", async () => {
+    const f = fake({ permission: "granted", subscribed: null });
+    f.env.fetch = async (url, init) => {
+      f.done.push(`${init?.method ?? "GET"} ${url}`);
+      return url.includes("/time") && !init?.method ? Response.json({ time: "18:30" }) : new Response(null, { status: 204 });
+    };
+    const push = createPush(f.env);
+    expect(await push.time()).toBe("18:30");
+    await push.setTime("07:15");
+    expect(f.done.filter((d) => d.includes("/time"))).toEqual([
+      "GET /api/push/time?endpoint=https%3A%2F%2Fpush.invalid%2Fdevice",
+      "PUT /api/push/time",
+    ]);
+  });
+
+  test("is null with no subscription or server, and a refusal rejects", async () => {
+    expect(await fake().push.time()).toBeNull();
+    const offline = fake({ permission: "granted", subscribed: null });
+    offline.state.offline = true;
+    expect(await offline.push.time()).toBeNull();
+    await expect(offline.push.setTime("07:15")).rejects.toThrow();
+  });
+});
+
 describe("the switch", () => {
   const view = (props: Partial<PushSwitchProps>) => {
     const tree = <PushSwitch state="off" busy={false} failure={null} onToggle={() => {}} {...props} />;
@@ -166,7 +191,14 @@ describe("the switch", () => {
   test("on and off can be tapped", () => {
     expect(view({}).toggle).toMatchObject({ "aria-checked": false, disabled: false });
     expect(view({ state: "on" }).toggle).toMatchObject({ "aria-checked": true, disabled: false });
-    expect(view({}).text).toBe("Notifica alle 9:00Una al giorno, solo se c'è qualcosa da fare o da consumare");
+    expect(view({}).text).toBe("Notifica giornalieraUna al giorno, solo se c'è qualcosa da fare o da consumare");
+  });
+
+  test("the time field shows only when it is on and the time is known", () => {
+    const has = (props: Partial<PushSwitchProps>) => collectNodes(<PushSwitch state="off" busy={false} failure={null} onToggle={() => {}} onTime={() => {}} {...props} />).some((n) => n.type === "input");
+    expect(has({ state: "on", time: "09:00" })).toBe(true);
+    expect(has({ state: "on", time: null })).toBe(false);
+    expect(has({ state: "off", time: "09:00" })).toBe(false);
   });
 
   test("the other states are disabled and say why", () => {

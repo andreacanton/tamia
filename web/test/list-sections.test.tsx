@@ -366,14 +366,14 @@ describe("RemindersSection", () => {
     expect(homeNodes.some((n) => n.type === "button" && n.props["aria-label"] === "Trascina Sacchetti compost")).toBe(true);
 
     const storeTree = RemindersSection({
-      title: "Memo",
+      title: "Promemoria",
       rows: [{ item: rows[0]!.item, place: null, price: null }],
       today: "2026-12-28",
       onCheck: () => {},
       onOpen: () => {},
     });
     const storeNodes = collectNodes(storeTree);
-    expect(textContent(storeTree)).toContain("Memo");
+    expect(textContent(storeTree)).toContain("Promemoria");
     expect(textContent(storeTree)).toContain("Sacchetti compost");
     expect(storeNodes.some((n) => n.type === "button" && String(n.props["aria-label"] ?? "").startsWith("Trascina"))).toBe(false);
   });

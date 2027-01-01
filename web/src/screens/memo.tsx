@@ -23,7 +23,7 @@ export function MemoHeader({ store }: { store: Store }) {
         <ChevronLeftIcon size={20} />
       </a>
       <div class="places-header-info">
-        <h2 class="places-title">Memo</h2>
+        <h2 class="places-title">Promemoria</h2>
         <p class="places-subtitle">
           {due.length} da fare · {upcoming.length} in arrivo
         </p>
@@ -43,7 +43,7 @@ export interface MemoListProps {
 /** Presentational groups of the "Memo" screen: "Da fare", reordered by hand, and "In arrivo", by date. */
 export function MemoList({ view, today, onCheck, onOpen, drag }: MemoListProps) {
   if (view.due.length + view.upcoming.length === 0) {
-    return <p class="empty-card">Nessun memo. Scrivilo nella barra in basso, per esempio «Filtri ogni 3 mesi».</p>;
+    return <p class="empty-card">Nessun promemoria. Scrivilo nella barra in basso, per esempio «Filtri ogni 3 mesi».</p>;
   }
   return (
     <>

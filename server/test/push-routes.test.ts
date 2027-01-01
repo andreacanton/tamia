@@ -154,12 +154,66 @@ test("migration 003 adds the push tables to a version 2 database and keeps its d
     `INSERT INTO event (id, entity, entity_id, field, value, at, client_id, author_id)
      VALUES ('e1', 'item', 'i1', 'name', '"Latte"', 1, 'phone-1', 1)`,
   );
-  expect(migrate(old)).toBe(1);
+  expect(migrate(old, loadMigrations().slice(0, 3))).toBe(1);
   const count = (table: string) => old.query<{ n: number }, []>(`SELECT count(*) AS n FROM ${table}`).get()!.n;
   expect([count("user"), count("event"), count("push_device"), count("push_key")]).toEqual([1, 1, 0, 0]);
   // The rollback in the README: an older image needs version 2 again, and coming back keeps the devices.
   old.run("INSERT INTO push_key (id, public_key, private_key) VALUES (1, 'p', 's')");
   old.run("PRAGMA user_version = 2");
-  expect(migrate(old)).toBe(1);
+  expect(migrate(old, loadMigrations().slice(0, 3))).toBe(1);
   expect(count("push_key")).toBe(1);
+});
+
+test("migration 004 gives the devices already there the time of 9:00", () => {
+  const old = new Sqlite(":memory:", { strict: true });
+  migrate(old, loadMigrations().slice(0, 3));
+  old.run("INSERT INTO user (tailscale_login, name) VALUES ('alice@example.com', 'Alice')");
+  old.run("INSERT INTO push_device (endpoint, p256dh, auth, user_id) VALUES ('e', 'p', 'a', 1)");
+  expect(migrate(old)).toBe(1);
+  expect(old.query<{ notify_at: number }, []>("SELECT notify_at FROM push_device").get()!.notify_at).toBe(540);
+});
+
+describe("the time of the notification", () => {
+  const put = (time: unknown, name = "a", headers: Record<string, string> = ALICE) =>
+    app.request("/api/push/time", {
+      method: "PUT",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ endpoint: endpoint(name), time }),
+    });
+  const read = async (name = "a", headers: Record<string, string> = ALICE) => {
+    const response = await app.request(`/api/push/time?endpoint=${encodeURIComponent(endpoint(name))}`, { headers });
+    return [response.status, response.status === 200 ? ((await response.json()) as { time: string }).time : null];
+  };
+
+  test("a device starts at 9:00 and keeps the time it was given, also when it subscribes again", async () => {
+    await send("POST", body("a"));
+    expect(await read()).toEqual([200, "09:00"]);
+    expect((await put("18:30")).status).toBe(204);
+    expect(await read()).toEqual([200, "18:30"]);
+    await send("POST", body("a"));
+    expect(await read()).toEqual([200, "18:30"]);
+  });
+
+  test("only one's own device, and only a time of day", async () => {
+    await send("POST", body("a"));
+    expect((await put("18:30", "a", BOB)).status).toBe(404);
+    expect(await read("a", BOB)).toEqual([404, null]);
+    expect(await read("b")).toEqual([404, null]);
+    for (const time of ["24:00", "9:00", "09:60", "", null, 900]) expect((await put(time)).status).toBe(400);
+    expect(await read()).toEqual([200, "09:00"]);
+    expect((await put("10:00", "a", { ...ALICE, "Sec-Fetch-Site": "cross-site" })).status).toBe(403);
+  });
+
+  test("a time already past today starts tomorrow, a later one still notifies today", async () => {
+    now = Date.parse("2026-12-28T10:00:00Z"); // 11:00 in Rome
+    await send("POST", body("a")); // after 9:00: starts tomorrow
+    await send("POST", body("b"), ALICE);
+    await put("12:00", "a");
+    await put("10:30", "b");
+    expect(rows().map((r) => r.day)).toEqual(["2026-12-28", "2026-12-28"]);
+    db.run("UPDATE push_device SET last_notified_on = NULL");
+    await put("12:00", "a");
+    await put("10:30", "b");
+    expect(rows().map((r) => r.day)).toEqual([null, "2026-12-28"]);
+  });
 });

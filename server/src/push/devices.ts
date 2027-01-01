@@ -8,6 +8,8 @@ export const MAX_DEVICES_PER_USER = 20;
 
 export interface Device extends Subscription {
   id: number;
+  /** Minutes after local midnight. */
+  notifyAt: number;
 }
 
 /** The server's key pair, made the first time it is needed. */
@@ -48,11 +50,40 @@ export function deleteDevice(db: Database, id: number): void {
   db.query("DELETE FROM push_device WHERE id = $id").run({ id });
 }
 
+/** The time of an own device, in minutes after midnight; null when it is not stored. */
+export function ownNotifyAt(db: Database, userId: number, endpoint: string): number | null {
+  return (
+    db
+      .query<{ notifyAt: number }, { endpoint: string; userId: number }>(
+        "SELECT notify_at AS notifyAt FROM push_device WHERE endpoint = $endpoint AND user_id = $userId",
+      )
+      .get({ endpoint, userId })?.notifyAt ?? null
+  );
+}
+
+/**
+ * Sets the time of an own device; false when there is no such device. A time already past today starts
+ * tomorrow, like a device subscribing then: a notification is never sent twice in a day.
+ */
+export function setOwnNotifyAt(db: Database, userId: number, endpoint: string, notifyAt: number, now: { day: string; minutes: number }): boolean {
+  return db.transaction(() => {
+    const changed = db
+      .query("UPDATE push_device SET notify_at = $notifyAt WHERE endpoint = $endpoint AND user_id = $userId")
+      .run({ notifyAt, endpoint, userId }).changes;
+    if (changed === 1 && now.minutes >= notifyAt) {
+      db.query(
+        "UPDATE push_device SET last_notified_on = $day WHERE endpoint = $endpoint AND (last_notified_on IS NULL OR last_notified_on < $day)",
+      ).run({ day: now.day, endpoint });
+    }
+    return changed === 1;
+  })();
+}
+
 /** The devices not yet dealt with on `day`. */
 export function pendingDevices(db: Database, day: string): Device[] {
   return db
     .query<Device, { day: string }>(
-      "SELECT id, endpoint, p256dh, auth FROM push_device WHERE last_notified_on IS NULL OR last_notified_on < $day ORDER BY id",
+      "SELECT id, endpoint, p256dh, auth, notify_at AS notifyAt FROM push_device WHERE last_notified_on IS NULL OR last_notified_on < $day ORDER BY id",
     )
     .all({ day });
 }

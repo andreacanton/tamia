@@ -84,7 +84,7 @@ export function Home({ store }: { store: Store }) {
               dragRowProps={reminderDrag.rowProps}
               dragHandleProps={reminderDrag.handleProps}
               action={
-                <a href="#/memo" class="section-link" aria-label="Tutti i memo">
+                <a href="#/memo" class="section-link" aria-label="Tutti i promemoria">
                   Tutti
                 </a>
               }

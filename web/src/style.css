@@ -829,6 +829,25 @@ h2.section-title {
   font-size: 13px;
   color: var(--muted);
 }
+.push-time {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 16px;
+}
+.push-time input {
+  font: inherit;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  color: inherit;
+}
 .push-row-note {
   flex-basis: 100%;
   margin-top: 8px;

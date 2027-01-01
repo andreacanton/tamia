@@ -82,11 +82,11 @@ test("a memo sheet has no In casa card, and an article sheet has no schedule", a
   await expect(sheet.getByRole("group", { name: "Quando" })).toHaveCount(0);
   await save(page);
   await page.goto("/#/memo");
-  const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un memo" });
+  const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un promemoria" });
   await quickAdd.fill("Sbrinare il congelatore");
   await quickAdd.press("Enter");
   await page.getByRole("button", { name: "Sbrinare il congelatore", exact: true }).click();
-  const memo = page.getByRole("dialog", { name: "Memo Sbrinare il congelatore" });
+  const memo = page.getByRole("dialog", { name: "Promemoria Sbrinare il congelatore" });
   await expect(memo.getByRole("group", { name: "Quando" })).toBeVisible();
   await expect(pantryCard(page)).toHaveCount(0);
   await expect(memo.getByRole("group", { name: "Stato" })).toHaveCount(0);

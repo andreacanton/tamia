@@ -127,7 +127,7 @@ export function StoreMode({ store, placeId }: { store: Store; placeId: string })
   );
   const remindersEl = (
     <RemindersSection
-      title="Memo"
+      title="Promemoria"
       rows={memos}
       today={today}
       onCheck={(r) => checkHere(r.item)}

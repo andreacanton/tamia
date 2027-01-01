@@ -253,7 +253,7 @@ function scheduleValue(field: keyof Schedule, raw: unknown): unknown {
 function editedSchedule(item: Item, state: ItemState, edit: Partial<Schedule>): Schedule | undefined {
   if (Object.keys(edit).length === 0) return undefined;
   if (state !== "reminder") {
-    if (edit.dueOn || edit.repeat || edit.noticeDays) throw new DomainError("Solo un memo può avere una data, una ripetizione o un preavviso.");
+    if (edit.dueOn || edit.repeat || edit.noticeDays) throw new DomainError("Solo un promemoria può avere una data, una ripetizione o un preavviso.");
     return undefined;
   }
   // What a memo to be has on it is stale: it starts with no schedule.
@@ -263,7 +263,7 @@ function editedSchedule(item: Item, state: ItemState, edit: Partial<Schedule>): 
   if (edit.dueOn && edit.dueOn !== before.dueOn && (edit.dueOn < "2000-01-01" || edit.dueOn > "2100-12-31")) {
     throw new DomainError("La data deve essere tra il 2000 e il 2100.");
   }
-  if (repeat && !dueOn) throw new DomainError("Per ripetere un memo serve una data.");
+  if (repeat && !dueOn) throw new DomainError("Per ripetere un promemoria serve una data.");
   if (noticeDays > 0 && !dueOn) throw new DomainError("Per il preavviso serve una data.");
   if (repeat && noticeDays >= shortestInterval(repeat)) throw new DomainError("Il preavviso deve essere più corto della ripetizione.");
   return { ...next, repeat: anchored(repeat, before, dueOn) };
@@ -439,7 +439,7 @@ function add(state: DomainState, ctx: PlanContext, text: string): DomainEvent[] 
   if (parsed.threshold !== null) checkCents(parsed.threshold.cents, "La soglia", "alta");
   const key = normalizeText(name);
   const existing = [...state.items.values()].find((i) => normalizeText(i.name) === key);
-  if (existing?.state === "reminder") throw new DomainError("C'è già un memo con questo nome.");
+  if (existing?.state === "reminder") throw new DomainError("C'è già un promemoria con questo nome.");
   if (existing) {
     const nextThreshold = parsed.threshold ? thresholdFor(existing, parsed.threshold) : null;
     if (nextThreshold) checkMaxText(nextThreshold.note, "La nota", "lunga");
@@ -474,7 +474,7 @@ function add(state: DomainState, ctx: PlanContext, text: string): DomainEvent[] 
  */
 function addMemo(state: DomainState, ctx: PlanContext, text: string): DomainEvent[] {
   const parsed = parseMemoEntry(text);
-  const name = cleanName(parsed.name, "Scrivi il nome del memo.", "Il nome del memo");
+  const name = cleanName(parsed.name, "Scrivi il nome del promemoria.", "Il nome del promemoria");
   const { repeat } = parsed;
   const dueOn = repeat && addInterval(ctx.today, repeat.every, repeat.unit);
   const key = normalizeText(name);
@@ -521,8 +521,8 @@ function editItem(state: DomainState, ctx: PlanContext, itemId: string, fields: 
       continue;
     }
     if (field === "shelfDays" || field === "putAwayAt" || field === "boughtExpiry" || field === "boughtPieces") throw new DomainError("Questo dato si scrive solo mettendo via la spesa.");
-    if (field === "doneOn") throw new DomainError("L'ultima volta si scrive solo spuntando il memo.");
-    if (field === "reminderSince") throw new DomainError("La data di creazione del memo non si può modificare.");
+    if (field === "doneOn") throw new DomainError("L'ultima volta si scrive solo spuntando il promemoria.");
+    if (field === "reminderSince") throw new DomainError("La data di creazione del promemoria non si può modificare.");
     if (field === "checkPlace") throw new DomainError("Il luogo della spunta si scrive solo spuntando in un luogo.");
     let value: unknown = raw;
     if (field === "name") value = cleanName(raw, "Il nome dell'articolo non può essere vuoto.", "Il nome dell'articolo");

@@ -20,17 +20,17 @@ const memos = (page: Page) => region(page, /Da ricordare/);
 /** Adds a memo from the Memo screen and opens its sheet. */
 async function newMemo(page: Page, name: string) {
   await page.goto("/#/memo");
-  const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un memo" });
+  const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un promemoria" });
   await quickAdd.fill(name);
   await quickAdd.press("Enter");
   await page.getByRole("button", { name, exact: true }).click();
   backHome = true;
-  return page.getByRole("dialog", { name: `Memo ${name}` });
+  return page.getByRole("dialog", { name: `Promemoria ${name}` });
 }
 
 async function reopen(page: Page, name: string) {
   await memos(page).getByRole("button", { name, exact: true }).click();
-  return page.getByRole("dialog", { name: `Memo ${name}` });
+  return page.getByRole("dialog", { name: `Promemoria ${name}` });
 }
 
 /** True from a memo made on the Memo screen until its first save, which then goes back to Home, where the checks of the tests are. */
@@ -127,14 +127,14 @@ test("an upcoming memo is counted on Home and listed on the Memo screen, where i
 
   await upcoming.click();
   await expect(page).toHaveURL(/#\/memo$/);
-  await expect(page.getByRole("heading", { name: "Memo", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Promemoria", exact: true })).toBeVisible();
   const row = coming(page).getByRole("listitem").filter({ hasText: "Bollo in arrivo" });
   await expect(row).toContainText("Domani");
   await expect(row.getByRole("button", { name: /^Trascina / })).toHaveCount(0);
   await expect(byName(due(page), "Bollo in arrivo")).toHaveCount(0);
 
   await byName(coming(page), "Bollo in arrivo").click();
-  const sheet = page.getByRole("dialog", { name: "Memo Bollo in arrivo" });
+  const sheet = page.getByRole("dialog", { name: "Promemoria Bollo in arrivo" });
   await sheet.getByLabel("Giorno", { exact: true }).fill(day(-2));
   await save(page);
   await expect(due(page).getByRole("listitem").filter({ hasText: "Bollo in arrivo" })).toContainText("Da 2 giorni");
@@ -142,13 +142,13 @@ test("an upcoming memo is counted on Home and listed on the Memo screen, where i
 
   await page.getByRole("link", { name: "Torna a Casa" }).click();
   await expect(byName(memos(page), "Bollo in arrivo")).toBeVisible();
-  await memos(page).getByRole("link", { name: "Tutti i memo" }).click();
+  await memos(page).getByRole("link", { name: "Tutti i promemoria" }).click();
   await expect(byName(due(page), "Bollo in arrivo")).toBeVisible();
 });
 
 test("a checked repeating memo moves to In arrivo with its next date, also early, and Annulla puts it back", async ({ page }) => {
   await newDatedMemo(page, "Filtri ripetuti", "Si ripete", day());
-  await page.getByRole("link", { name: "Tutti i memo" }).click();
+  await page.getByRole("link", { name: "Tutti i promemoria" }).click();
   const row = (scope: Locator) => scope.getByRole("listitem").filter({ hasText: "Filtri ripetuti" });
   await expect(row(due(page))).toContainText("Oggi");
   await expect(row(due(page))).toContainText("ogni mese");
@@ -163,7 +163,7 @@ test("a checked repeating memo moves to In arrivo with its next date, also early
 
   // Early, from "In arrivo": the next time counts from the day of this check.
   await byName(due(page), "Filtri ripetuti").click();
-  const sheet = page.getByRole("dialog", { name: "Memo Filtri ripetuti" });
+  const sheet = page.getByRole("dialog", { name: "Promemoria Filtri ripetuti" });
   await sheet.getByLabel("Prossima volta").fill(day(3));
   await save(page);
   await page.getByRole("checkbox", { name: "Spunta Filtri ripetuti" }).click();
@@ -210,7 +210,7 @@ test("in Store mode a checked repeating memo goes into the cart and comes back w
 
   const chip = page.getByRole("group", { name: "Modalità e luoghi" }).getByRole("button", { name: "Store A dei memo" });
   await chip.click();
-  const here = region(page, /^Memo/);
+  const here = region(page, /^Promemoria/);
   const row = here.getByRole("listitem").filter({ hasText: "Lama ripetuta" });
   await expect(row).toContainText("Da 1 giorno");
 
@@ -227,18 +227,18 @@ test("in Store mode a checked repeating memo goes into the cart and comes back w
   await waitSynced(page);
 });
 
-const addBar = (page: Page, what: "articolo" | "memo" = "articolo") => page.getByRole("textbox", { name: `Aggiungi o cerca un ${what}` });
-const choices = (page: Page) => page.getByRole("region", { name: "Suggerimenti" }).getByRole("button", { name: /^(Da comprare|Memo) · / });
+const addBar = (page: Page, what: "articolo" | "promemoria" = "articolo") => page.getByRole("textbox", { name: `Aggiungi o cerca un ${what}` });
+const choices = (page: Page) => page.getByRole("region", { name: "Suggerimenti" }).getByRole("button", { name: /^(Da comprare|Promemoria) · / });
 
 test("quick add from Home: a text ending in a repetition makes a memo, and Annulla takes it back", async ({ page }) => {
   await page.goto("/");
   await addBar(page).fill("Sfiato caldaia ogni 3 mesi");
-  await expect(choices(page)).toHaveText([/^Memo · Sfiato caldaiaogni 3 mesi, la prima volta (il|l')/, "Da comprare · Sfiato caldaia ogni 3 mesi"]);
+  await expect(choices(page)).toHaveText([/^Promemoria · Sfiato caldaiaogni 3 mesi, la prima volta (il|l')/, "Da comprare · Sfiato caldaia ogni 3 mesi"]);
   await addBar(page).press("Enter");
-  await expect(toast(page)).toContainText(/Memo: Sfiato caldaia · la prima volta (il|l')/);
+  await expect(toast(page)).toContainText(/Promemoria: Sfiato caldaia · la prima volta (il|l')/);
   await expect(byName(needed(page), "Sfiato caldaia")).toHaveCount(0);
   await expect(memos(page).getByRole("link", { name: /in arrivo ·/ })).toBeVisible();
-  await memos(page).getByRole("link", { name: "Tutti i memo" }).click();
+  await memos(page).getByRole("link", { name: "Tutti i promemoria" }).click();
   await expect(coming(page).getByRole("listitem").filter({ hasText: "Sfiato caldaia" })).toContainText("ogni 3 mesi");
 
   await page.getByRole("link", { name: "Torna a Casa" }).click();
@@ -254,13 +254,13 @@ test("quick add from Home: a text ending in a repetition makes a memo, and Annul
 
 test("the add bar of the Memo screen makes an undated memo with Enter, and a repeating one with a toast", async ({ page }) => {
   await page.goto("/#/memo");
-  await addBar(page, "memo").fill("Chiamare interno 3");
-  await expect(choices(page)).toHaveText(["Memo · Chiamare interno 3", "Da comprare · Chiamare interno 3"]);
-  await addBar(page, "memo").press("Enter");
+  await addBar(page, "promemoria").fill("Chiamare interno 3");
+  await expect(choices(page)).toHaveText(["Promemoria · Chiamare interno 3", "Da comprare · Chiamare interno 3"]);
+  await addBar(page, "promemoria").press("Enter");
   await expect(byName(due(page), "Chiamare interno 3")).toBeVisible();
-  await expect(toast(page)).toContainText("Memo: Chiamare interno 3");
-  await addBar(page, "memo").fill("Spurgo termosifoni ogni anno");
-  await addBar(page, "memo").press("Enter");
+  await expect(toast(page)).toContainText("Promemoria: Chiamare interno 3");
+  await addBar(page, "promemoria").fill("Spurgo termosifoni ogni anno");
+  await addBar(page, "promemoria").press("Enter");
   await expect(byName(coming(page), "Spurgo termosifoni")).toBeVisible();
   await page.getByRole("link", { name: "Torna a Casa" }).click();
   await waitSynced(page);
@@ -269,8 +269,8 @@ test("the add bar of the Memo screen makes an undated memo with Enter, and a rep
 test("the popover adds a plain text as a memo, and keeps a repetition in the name of a thing to buy", async ({ page }) => {
   await page.goto("/");
   await addBar(page).fill("Orlo dei pantaloni");
-  await expect(choices(page)).toHaveText(["Da comprare · Orlo dei pantaloni", "Memo · Orlo dei pantaloni"]);
-  await choices(page).filter({ hasText: "Memo ·" }).click();
+  await expect(choices(page)).toHaveText(["Da comprare · Orlo dei pantaloni", "Promemoria · Orlo dei pantaloni"]);
+  await choices(page).filter({ hasText: "Promemoria ·" }).click();
   await expect(byName(memos(page), "Orlo dei pantaloni")).toBeVisible();
   await expect(byName(needed(page), "Orlo dei pantaloni")).toHaveCount(0);
 
@@ -283,12 +283,12 @@ test("the popover adds a plain text as a memo, and keeps a repetition in the nam
 test("a name taken by a memo is not turned into an article by the add bar, nor the other way round", async ({ page }) => {
   await page.goto("/");
   await addBar(page).fill("Spurgo tubi");
-  await choices(page).filter({ hasText: "Memo ·" }).click();
+  await choices(page).filter({ hasText: "Promemoria ·" }).click();
   await expect(byName(memos(page), "Spurgo tubi")).toBeVisible();
 
   await addBar(page).fill("spurgo tubi");
   await choices(page).filter({ hasText: "Da comprare ·" }).click();
-  await expect(page.getByText("C'è già un memo con questo nome.")).toBeVisible();
+  await expect(page.getByText("C'è già un promemoria con questo nome.")).toBeVisible();
   await expect(byName(needed(page), "Spurgo tubi")).toHaveCount(0);
   await waitSynced(page);
 });

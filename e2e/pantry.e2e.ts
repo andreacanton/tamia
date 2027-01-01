@@ -79,7 +79,7 @@ test("bad input brings the In casa card into view; a half typed date is refused"
 test("a memo sheet has no In casa card, and an article sheet has no schedule", async ({ page }) => {
   const sheet = await newItem(page, "Sbrinare il freezer");
   await expect(pantryCard(page)).toBeVisible();
-  await expect(sheet.getByRole("group", { name: "Quando" })).toHaveCount(0);
+  await expect(sheet.getByLabel("Si ripete")).toHaveCount(0);
   await save(page);
   await page.goto("/#/memo");
   const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un promemoria" });
@@ -87,7 +87,7 @@ test("a memo sheet has no In casa card, and an article sheet has no schedule", a
   await quickAdd.press("Enter");
   await page.getByRole("button", { name: "Sbrinare il congelatore", exact: true }).click();
   const memo = page.getByRole("dialog", { name: "Promemoria Sbrinare il congelatore" });
-  await expect(memo.getByRole("group", { name: "Quando" })).toBeVisible();
+  await expect(memo.getByLabel("Si ripete")).toBeVisible();
   await expect(pantryCard(page)).toHaveCount(0);
   await expect(memo.getByRole("group", { name: "Stato" })).toHaveCount(0);
 });

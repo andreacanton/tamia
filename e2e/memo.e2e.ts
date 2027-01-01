@@ -42,12 +42,13 @@ const save = async (page: Page) => {
     await page.getByRole("link", { name: "Torna a Casa" }).click();
   }
 };
+const repeats = (sheet: Locator) => sheet.getByLabel("Si ripete", { exact: true });
 const pressed = (page: Page, group: string, button: string) =>
   expect(page.getByRole("dialog").getByRole("group", { name: group }).getByRole("button", { name: button, exact: true })).toHaveAttribute("aria-pressed", "true");
 
 test("a memo every 3 months keeps its schedule, and Senza data removes it", async ({ page }) => {
   const sheet = await newMemo(page, "Filtro trimestrale");
-  await sheet.getByRole("group", { name: "Quando" }).getByRole("button", { name: "Si ripete" }).click();
+  await repeats(sheet).check();
   await sheet.getByLabel("Ogni", { exact: true }).fill("3");
   await expect(sheet.getByLabel("Prossima volta")).toHaveValue(addInterval(day(), 3, "month"));
   // An empty number is refused, and nothing is saved.
@@ -62,36 +63,35 @@ test("a memo every 3 months keeps its schedule, and Senza data removes it", asyn
   await expect(sheet).toBeHidden();
 
   await reopen(page, "Filtro trimestrale");
-  await pressed(page, "Quando", "Si ripete");
+  await expect(repeats(sheet)).toBeChecked();
   await expect(sheet.getByLabel("Ogni", { exact: true })).toHaveValue("3");
   await expect(sheet.getByLabel("Unità di tempo")).toHaveValue("month");
   await pressed(page, "Riparte da", "Quando lo faccio");
   await expect(sheet.getByLabel("Prossima volta")).toHaveValue(day());
   await expect(sheet.getByLabel("Avvisa")).toHaveValue("7");
 
-  await sheet.getByRole("group", { name: "Quando" }).getByRole("button", { name: "Senza data" }).click();
+  await sheet.getByLabel("Prossima volta").fill("");
+  await repeats(sheet).uncheck();
   await save(page);
   await reopen(page, "Filtro trimestrale");
-  await pressed(page, "Quando", "Senza data");
-  await expect(sheet.getByLabel("Prossima volta")).toHaveCount(0);
+  await expect(repeats(sheet)).not.toBeChecked();
+  await expect(sheet.getByLabel("Data (facoltativa)")).toHaveValue("");
 });
 
 test("a memo to do once keeps its date and notice", async ({ page }) => {
   const sheet = await newMemo(page, "Tagliando una volta");
-  await sheet.getByRole("group", { name: "Quando" }).getByRole("button", { name: "Una volta" }).click();
-  await expect(sheet.getByLabel("Giorno", { exact: true })).toHaveValue(day());
-  await sheet.getByLabel("Giorno", { exact: true }).fill(day(2));
+  await sheet.getByLabel("Data (facoltativa)", { exact: true }).fill(day(2));
   await sheet.getByLabel("Avvisa").selectOption({ label: "3 giorni prima" });
   await save(page);
   await reopen(page, "Tagliando una volta");
-  await pressed(page, "Quando", "Una volta");
-  await expect(sheet.getByLabel("Giorno", { exact: true })).toHaveValue(day(2));
+  await expect(repeats(sheet)).not.toBeChecked();
+  await expect(sheet.getByLabel("Data (facoltativa)", { exact: true })).toHaveValue(day(2));
   await expect(sheet.getByLabel("Avvisa")).toHaveValue("3");
 });
 
 test("checking a repeating memo due today takes it off Home; Annulla brings it back with its date", async ({ page }) => {
   const sheet = await newMemo(page, "Piante mensili");
-  await sheet.getByRole("group", { name: "Quando" }).getByRole("button", { name: "Si ripete" }).click();
+  await repeats(sheet).check();
   await sheet.getByLabel("Prossima volta").fill(day());
   await save(page);
   const row = memos(page).getByRole("button", { name: "Piante mensili", exact: true });
@@ -111,8 +111,8 @@ test("checking a repeating memo due today takes it off Home; Annulla brings it b
 /** A memo to do once or repeating on `dueOn`, saved from its sheet. */
 async function newDatedMemo(page: Page, name: string, kind: "Una volta" | "Si ripete", dueOn: string, notice?: string) {
   const sheet = await newMemo(page, name);
-  await sheet.getByRole("group", { name: "Quando" }).getByRole("button", { name: kind }).click();
-  await sheet.getByLabel(kind === "Una volta" ? "Giorno" : "Prossima volta", { exact: true }).fill(dueOn);
+  if (kind === "Si ripete") await repeats(sheet).check();
+  await sheet.getByLabel(kind === "Una volta" ? "Data (facoltativa)" : "Prossima volta", { exact: true }).fill(dueOn);
   if (notice) await sheet.getByLabel("Avvisa").selectOption({ label: notice });
   await save(page);
   await expect(sheet).toBeHidden();
@@ -135,7 +135,7 @@ test("an upcoming memo is counted on Home and listed on the Memo screen, where i
 
   await byName(coming(page), "Bollo in arrivo").click();
   const sheet = page.getByRole("dialog", { name: "Promemoria Bollo in arrivo" });
-  await sheet.getByLabel("Giorno", { exact: true }).fill(day(-2));
+  await sheet.getByLabel("Data (facoltativa)", { exact: true }).fill(day(-2));
   await save(page);
   await expect(due(page).getByRole("listitem").filter({ hasText: "Bollo in arrivo" })).toContainText("Da 2 giorni");
   await expect(byName(coming(page), "Bollo in arrivo")).toHaveCount(0);
@@ -200,7 +200,7 @@ test("in Store mode a checked repeating memo goes into the cart and comes back w
   expect(seeded.ok()).toBe(true);
 
   const sheet = await newMemo(page, "Lama ripetuta");
-  await sheet.getByRole("group", { name: "Quando" }).getByRole("button", { name: "Si ripete" }).click();
+  await repeats(sheet).check();
   await sheet.getByLabel("Prossima volta").fill(day(-1));
   await sheet.getByRole("button", { name: "Collega un luogo" }).click();
   const add = sheet.getByRole("group", { name: "Collega un luogo" });

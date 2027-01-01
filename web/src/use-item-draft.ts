@@ -136,13 +136,23 @@ export function chooseKind(schedule: ScheduleDraft, kind: ScheduleKind, today: s
   return kind === "once" ? { ...next, dueOn: today, followsEvery: false } : { ...next, dueOn: proposedDay(next, today), followsEvery: true };
 }
 
+/** The "Si ripete" switch: on proposes a date when there is none; off goes back to the date alone, or to none. */
+export function setRepeats(schedule: ScheduleDraft, repeats: boolean, today: string): ScheduleDraft {
+  if (repeats) return chooseKind(schedule, "repeat", today);
+  return { ...schedule, kind: schedule.dueOn === "" ? "none" : "once" };
+}
+
 export function changeSchedule(
   schedule: ScheduleDraft,
   patch: Partial<Pick<ScheduleDraft, "dueOn" | "every" | "unit" | "from" | "noticeDays">>,
   today: string,
 ): ScheduleDraft {
   const next = { ...schedule, ...patch };
-  if (patch.dueOn !== undefined) return { ...next, followsEvery: false };
+  if (patch.dueOn !== undefined) {
+    // The date alone turns "no date" into "once" and back; a repeating memo stays one.
+    const kind = next.kind === "repeat" ? "repeat" : patch.dueOn === "" ? "none" : "once";
+    return { ...next, kind, followsEvery: false };
+  }
   const newInterval = patch.every !== undefined || patch.unit !== undefined;
   return newInterval && next.followsEvery && next.kind === "repeat" ? { ...next, dueOn: proposedDay(next, today) } : next;
 }

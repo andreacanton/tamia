@@ -11,6 +11,7 @@ import {
   openDraft,
   openSchedule,
   saveDraft,
+  setRepeats,
   scheduleFields,
   type ItemDraft,
   type ScheduleDraft,
@@ -136,7 +137,7 @@ describe("saving a schedule", () => {
 describe("schedule fields", () => {
   const render = (schedule: ScheduleDraft, doneOn: string | null = null) => {
     const changes: ScheduleDraft[] = [];
-    const nodes = collectNodes(<ScheduleFields schedule={schedule} storedNotice={0} doneOn={doneOn} today={today} onChange={(next) => changes.push(next)} />);
+    const nodes = collectNodes(<ScheduleFields name="Filtro" onName={() => {}} schedule={schedule} storedNotice={0} doneOn={doneOn} today={today} onChange={(next) => changes.push(next)} />);
     const names = nodes.filter((n) => n.type === "input" || n.type === "select").map((n) => n.props.name);
     const button = (label: string) => nodes.find((n) => n.type === "button" && textContent(n) === label)!;
     const options = (name: string) =>
@@ -147,11 +148,10 @@ describe("schedule fields", () => {
   };
 
   test("each kind shows its own fields", () => {
-    expect(render(empty).names).toEqual([]);
-    expect(render(empty).button("Senza data").props["aria-pressed"]).toBe(true);
-    expect(render({ ...empty, kind: "once" }).names).toEqual(["due-on", "notice-days"]);
+    expect(render(empty).names).toEqual(["name", "due-on", undefined]);
+    expect(render({ ...empty, kind: "once" }).names).toEqual(["name", "due-on", undefined, "notice-days"]);
     const repeating = render({ ...empty, kind: "repeat" });
-    expect(repeating.names).toEqual(["every", "every-unit", "due-on", "notice-days"]);
+    expect(repeating.names).toEqual(["name", "due-on", undefined, "every", "every-unit", "notice-days"]);
     expect(repeating.button("Quando lo faccio").props["aria-pressed"]).toBe(true);
     expect(repeating.text).toContain("si conta da quando lo spunti");
     expect(render({ ...empty, kind: "repeat", from: "due" }).text).toContain("anche se lo spunti in ritardo");
@@ -164,17 +164,27 @@ describe("schedule fields", () => {
     expect(render(empty, "2026-01-10").text).toContain("Fatto l'ultima volta: 3 settimane fa · 10/01/2026");
   });
 
-  test("buttons change the draft", () => {
+  test("the switch changes the draft", () => {
     const view = render(empty);
-    (view.button("Si ripete").props.onClick as () => void)();
+    const toggle = view.nodes.find((n) => n.type === "input" && n.props.type === "checkbox")!;
+    (toggle.props.onChange as (e: unknown) => void)({ currentTarget: { checked: true } });
     expect(view.changes).toEqual([chooseKind(empty, "repeat", today)]);
   });
 
+  test("the date alone moves between no date and once; the switch off keeps the date", () => {
+    expect(changeSchedule(empty, { dueOn: "2026-03-01" }, today).kind).toBe("once");
+    expect(changeSchedule({ ...empty, kind: "once", dueOn: "2026-03-01" }, { dueOn: "" }, today).kind).toBe("none");
+    const repeating = setRepeats(empty, true, today);
+    expect(changeSchedule(repeating, { dueOn: "" }, today).kind).toBe("repeat");
+    expect(setRepeats({ ...repeating, dueOn: "2026-03-01" }, false, today)).toMatchObject({ kind: "once", dueOn: "2026-03-01" });
+    expect(setRepeats({ ...repeating, dueOn: "" }, false, today).kind).toBe("none");
+  });
+
   test("a once schedule asks for the day first, then the notice", () => {
-    const names = collectNodes(<ScheduleFields schedule={{ ...empty, kind: "once" }} storedNotice={0} doneOn={null} onChange={() => {}} />)
+    const names = collectNodes(<ScheduleFields name="Filtro" onName={() => {}} schedule={{ ...empty, kind: "once" }} storedNotice={0} doneOn={null} onChange={() => {}} />)
       .map((n) => n.props.name)
       .filter(Boolean);
-    expect(names).toEqual(["due-on", "notice-days"]);
+    expect(names).toEqual(["name", "due-on", "notice-days"]);
   });
 
 });

@@ -228,14 +228,18 @@ export function ItemSheet({ store, item, onClose, onSaved, onDeleted }: ItemShee
 
           <div class="sheet-header">
             <div class="sheet-header-text">
-              <input
-                class="sheet-title sheet-title-input"
-                name="name"
-                aria-label="Nome"
-                maxLength={MAX_TEXT}
-                value={draft.name}
-                onInput={(e) => edit("name", e.currentTarget.value)}
-              />
+              {isMemo ? (
+                <h2 class="sheet-title">Modifica Promemoria</h2>
+              ) : (
+                <input
+                  class="sheet-title sheet-title-input"
+                  name="name"
+                  aria-label="Nome"
+                  maxLength={MAX_TEXT}
+                  value={draft.name}
+                  onInput={(e) => edit("name", e.currentTarget.value)}
+                />
+              )}
             </div>
             <button type="button" class="sheet-close" aria-label="Chiudi" onClick={onClose}>
               <CloseIcon size={18} />
@@ -269,8 +273,8 @@ export function ItemSheet({ store, item, onClose, onSaved, onDeleted }: ItemShee
           <div class="sheet-body thin-scroll item-sheet-cards">
             {isMemo ? (
               <>
-                <section class="sheet-card" id="item-card-details" aria-label="Quando">
-                  <ScheduleFields schedule={draft.schedule} storedNotice={opened.state === "reminder" ? opened.noticeDays : 0} doneOn={item.doneOn} onChange={(next) => edit("schedule", next)} />
+                <section class="sheet-card" id="item-card-details" aria-label="Promemoria">
+                  <ScheduleFields name={draft.name} onName={(next) => edit("name", next)} schedule={draft.schedule} storedNotice={opened.state === "reminder" ? opened.noticeDays : 0} doneOn={item.doneOn} onChange={(next) => edit("schedule", next)} />
                 </section>
                 <section class="sheet-card" id="item-card-places" aria-label="Luoghi">
                   {placesList}

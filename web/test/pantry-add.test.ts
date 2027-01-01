@@ -33,7 +33,7 @@ describe("itemForPantry", () => {
   test("the name of a memo is refused and the memo stays", () => {
     const store = setup();
     const id = store.dispatch({ type: "add", text: "Pulire i filtri", as: "reminder" })[0]!.entityId;
-    expect(() => itemForPantry(store, "pulire i filtri")).toThrow("C'è già un memo con questo nome.");
+    expect(() => itemForPantry(store, "pulire i filtri")).toThrow("C'è già un promemoria con questo nome.");
     expect(store.getState().domain.items.get(id)!.state).toBe("reminder");
   });
 });

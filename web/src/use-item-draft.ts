@@ -180,7 +180,7 @@ export function scheduleFields(schedule: ScheduleDraft, stored: number): Schedul
   if (kind === "none") return { dueOn: null, repeat: null, noticeDays: 0 };
   const every = parseEvery(schedule.every);
   if (kind === "repeat" && every === undefined) return `Scrivi ogni quanto si ripete: un numero intero da 1 a ${MAX_EVERY}.`;
-  if (dueOn === "") return kind === "once" ? "Scrivi il giorno del memo." : "Scrivi la data della prossima volta.";
+  if (dueOn === "") return kind === "once" ? "Scrivi il giorno del promemoria." : "Scrivi la data della prossima volta.";
   return { dueOn, repeat: kind === "repeat" ? { every: every!, unit, from } : null, noticeDays: effectiveNotice(schedule, stored) };
 }
 

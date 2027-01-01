@@ -148,7 +148,7 @@ describe("MemoList", () => {
   });
   test("empty states: nothing at all, and nothing due", () => {
     expect(headings(list([], []))).toEqual([]);
-    expect(textContent(list([], []))).toContain("Nessun memo.");
+    expect(textContent(list([], []))).toContain("Nessun promemoria.");
     expect(textContent(list([], [memo("Bollo", { dueOn: "2027-02-01" })]))).toContain("Niente da fare per ora.");
   });
 });

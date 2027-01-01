@@ -174,8 +174,8 @@ describe("validation", () => {
     refused("Filtri", { dueOn: "2026-02-30" }, "La data non è valida.");
     refused("Filtri", { dueOn: "1999-12-31" }, "La data deve essere tra il 2000 e il 2100.");
     refused("Filtri", { dueOn: "2101-01-01" }, "La data deve essere tra il 2000 e il 2100.");
-    refused("Filtri", { repeat: every(1, "day") }, "Per ripetere un memo serve una data.");
-    refused("Filtri", { dueOn: null, repeat: every(1, "day") }, "Per ripetere un memo serve una data.");
+    refused("Filtri", { repeat: every(1, "day") }, "Per ripetere un promemoria serve una data.");
+    refused("Filtri", { dueOn: null, repeat: every(1, "day") }, "Per ripetere un promemoria serve una data.");
     refused("Filtri", { noticeDays: 2 }, "Per il preavviso serve una data.");
     refused("Filtri", { noticeDays: -1 }, "Il preavviso non è valido.");
     refused("Filtri", { dueOn: "2026-04-01", repeat: every(0, "day") }, "La ripetizione non è valida.");
@@ -188,10 +188,10 @@ describe("validation", () => {
       refused("Filtri", { dueOn: "2026-04-01", repeat, noticeDays: days }, "Il preavviso deve essere più corto della ripetizione.");
       expect(plan(h.state, { type: "editItem", itemId: h.id("Filtri"), fields: { dueOn: "2026-04-01", repeat, noticeDays: days - 1 } }, ctx(9999, "2026-03-10")).length).toBeGreaterThan(0);
     }
-    refused("Pane", { dueOn: "2026-04-01" }, "Solo un memo può avere una data, una ripetizione o un preavviso.");
-    refused("Filtri", { state: "catalog", dueOn: "2026-04-01" }, "Solo un memo può avere una data, una ripetizione o un preavviso.");
-    refused("Filtri", { doneOn: "2026-04-01" }, "L'ultima volta si scrive solo spuntando il memo.");
-    refused("Filtri", { reminderSince: 5 }, "La data di creazione del memo non si può modificare.");
+    refused("Pane", { dueOn: "2026-04-01" }, "Solo un promemoria può avere una data, una ripetizione o un preavviso.");
+    refused("Filtri", { state: "catalog", dueOn: "2026-04-01" }, "Solo un promemoria può avere una data, una ripetizione o un preavviso.");
+    refused("Filtri", { doneOn: "2026-04-01" }, "L'ultima volta si scrive solo spuntando il promemoria.");
+    refused("Filtri", { reminderSince: 5 }, "La data di creazione del promemoria non si può modificare.");
   });
 });
 
@@ -207,7 +207,7 @@ describe("editing", () => {
     h.undo(archived);
     expect(h.item("Filtri")).toMatchObject({ state: "reminder", dueOn: "2026-04-01", repeat: every(1, "month"), noticeDays: 2, reminderSince: since });
     // Quick add never turns a memo into an article.
-    expect(() => h.step({ type: "add", text: "Filtri" })).toThrow("C'è già un memo con questo nome.");
+    expect(() => h.step({ type: "add", text: "Filtri" })).toThrow("C'è già un promemoria con questo nome.");
     expect(h.item("Filtri")).toMatchObject({ state: "reminder", dueOn: "2026-04-01" });
   });
 

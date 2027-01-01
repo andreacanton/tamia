@@ -86,7 +86,7 @@ describe("schedule draft", () => {
     expect(scheduleFields({ ...repeating, kind: "none" }, 0)).toEqual({ dueOn: null, repeat: null, noticeDays: 0 });
     for (const every of ["", "0", "366", "1,5", "-1", "due"]) expect(scheduleFields({ ...repeating, every }, 0)).toContain("da 1 a 365");
     expect(scheduleFields({ ...repeating, dueOn: "" }, 0)).toBe("Scrivi la data della prossima volta.");
-    expect(scheduleFields({ ...repeating, kind: "once", dueOn: "" }, 0)).toBe("Scrivi il giorno del memo.");
+    expect(scheduleFields({ ...repeating, kind: "once", dueOn: "" }, 0)).toBe("Scrivi il giorno del promemoria.");
   });
 });
 

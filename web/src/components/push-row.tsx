@@ -15,15 +15,18 @@ export interface PushSwitchProps {
   /** What went wrong with the last tap. */
   failure: string | null;
   onToggle(): void;
+  /** "HH:MM" of the notification; the time field shows only when it is on and this is known. */
+  time?: string | null;
+  onTime?(time: string): void;
 }
 
-export function PushSwitch({ state, busy, failure, onToggle }: PushSwitchProps) {
+export function PushSwitch({ state, busy, failure, onToggle, time = null, onTime }: PushSwitchProps) {
   const note = failure ?? (state ? NOTES[state] : undefined);
   return (
     <div class="push-row">
       <div class="push-row-text">
         <p class="push-row-title" id="push-title">
-          Notifica alle 9:00
+          Notifica giornaliera
         </p>
         <p class="push-row-sub" id="push-sub">
           Una al giorno, solo se c'è qualcosa da fare o da consumare
@@ -42,6 +45,22 @@ export function PushSwitch({ state, busy, failure, onToggle }: PushSwitchProps) 
       >
         <span class="push-switch-knob" />
       </button>
+      {state === "on" && time !== null && onTime ? (
+        <label class="push-time">
+          <span>A che ora</span>
+          <input
+            type="time"
+            required
+            value={time}
+            disabled={busy}
+            onChange={(e) => {
+              const value = (e.currentTarget as HTMLInputElement).value;
+              // An empty field, half typed, changes nothing.
+              if (value) onTime(value);
+            }}
+          />
+        </label>
+      ) : null}
       {/* Always there, so that a new message is announced. */}
       <p class="push-row-note" id="push-note" aria-live="polite">
         {note}
@@ -50,13 +69,23 @@ export function PushSwitch({ state, busy, failure, onToggle }: PushSwitchProps) 
   );
 }
 
-/** The switch of this device's daily notification, at the bottom of the "Memo" screen. */
+/** The switch of this device's daily notification, at the bottom of the "Promemoria" screen. */
 export function PushRow({ push = appPush }: { push?: Push }) {
   const [state, setState] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [time, setTime] = useState<string | null>(null);
 
   const read = () => push.state().then(setState, () => setState("unsupported"));
+  // The time is the server's: read whenever the notification is on.
+  useEffect(() => {
+    if (state !== "on") return setTime(null);
+    let current = true;
+    void push.time().then((t) => current && setTime(t));
+    return () => {
+      current = false;
+    };
+  }, [push, state]);
   useEffect(() => {
     void read();
     // The permission may have been changed in the settings meanwhile.
@@ -83,5 +112,15 @@ export function PushRow({ push = appPush }: { push?: Push }) {
       .finally(() => setBusy(false));
   };
 
-  return <PushSwitch state={state} busy={busy} failure={failure} onToggle={toggle} />;
+  const changeTime = (next: string) => {
+    const before = time;
+    setTime(next);
+    setFailure(null);
+    push.setTime(next).catch(() => {
+      setTime(before);
+      setFailure("Non sono riuscito a cambiare l'ora: riprova.");
+    });
+  };
+
+  return <PushSwitch state={state} busy={busy} failure={failure} onToggle={toggle} time={time} onTime={changeTime} />;
 }

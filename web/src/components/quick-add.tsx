@@ -39,7 +39,7 @@ export function quickAddDefault(text: string, memoScreen = false): QuickAddTarge
 
 /** The toast of a memo made by quick add. A repeating one is upcoming, so it says when it is first due. */
 export function memoAddedLabel(item: Pick<Item, "name" | "dueOn">, today: string): string {
-  return item.dueOn ? `Memo: ${item.name} · la prima volta ${onDay(item.dueOn, today)}` : `Memo: ${item.name}`;
+  return item.dueOn ? `Promemoria: ${item.name} · la prima volta ${onDay(item.dueOn, today)}` : `Promemoria: ${item.name}`;
 }
 
 /** Offers the undo of the memo that `events` made. */
@@ -116,7 +116,7 @@ export function QuickAddPopover({ text, matches, showAll, target, today, onShowA
     { as: "needed", label: `Da comprare · ${trimmed}`, detail: null },
     {
       as: "reminder",
-      label: `Memo · ${name}`,
+      label: `Promemoria · ${name}`,
       detail: repeat && `${repeatLabel(repeat)}, la prima volta ${onDay(addInterval(today, repeat.every, repeat.unit), today)}`,
     },
   ];
@@ -144,7 +144,7 @@ export function QuickAddPopover({ text, matches, showAll, target, today, onShowA
                       </p>
                     </div>
                     <span class={isCatalog ? "popover-badge popover-badge--reactivate" : "popover-badge popover-badge--in-list"}>
-                      {isCatalog ? "Riattiva" : target === "reminder" ? "Già nei memo" : "Già in lista"}
+                      {isCatalog ? "Riattiva" : target === "reminder" ? "Già nei promemoria" : "Già in lista"}
                     </span>
                   </button>
                 </li>
@@ -282,7 +282,7 @@ export function QuickAdd({ store, domain, offer, onOpen, memoScreen = false, hid
             maxLength={MAX_TEXT}
             type="text"
             placeholder={memoScreen ? "Es. «Filtri ogni 3 mesi»" : "Aggiungi o cerca · es. «2 latte»"}
-            aria-label={memoScreen ? "Aggiungi o cerca un memo" : "Aggiungi o cerca un articolo"}
+            aria-label={memoScreen ? "Aggiungi o cerca un promemoria" : "Aggiungi o cerca un articolo"}
             autocomplete="off"
             enterKeyHint="done"
             value={text}

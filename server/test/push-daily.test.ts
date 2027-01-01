@@ -55,7 +55,7 @@ const status = (code: number, headers?: Record<string, string>) => new Response(
 
 describe("when to send", () => {
   test("the decision", () => {
-    const time = (hour: number) => ({ day: TODAY, hour });
+    const time = (hour: number, minute = 0) => ({ day: TODAY, hour, minute });
     expect(dailyStep(time(8), null, true)).toBe("wait");
     expect(dailyStep(time(9), null, true)).toBe("send");
     expect(dailyStep(time(9), null, false)).toBe("skip");
@@ -66,6 +66,31 @@ describe("when to send", () => {
     expect(dailyStep(time(10), "2026-12-29", true)).toBe("wait");
     expect(firstDay(time(8))).toBeNull();
     expect(firstDay(time(9))).toBe(TODAY);
+  });
+
+  test("the decision at another time", () => {
+    const time = (hour: number, minute = 0) => ({ day: TODAY, hour, minute });
+    const at = 18 * 60 + 30;
+    expect(dailyStep(time(18, 29), null, true, at)).toBe("wait");
+    expect(dailyStep(time(18, 30), null, true, at)).toBe("send");
+    expect(dailyStep(time(20, 59), null, true, at)).toBe("send");
+    expect(dailyStep(time(21, 30), null, true, at)).toBe("wait");
+    // After 20:00 a time has an hour to catch up.
+    expect(dailyStep(time(22, 29), null, true, 21 * 60 + 30)).toBe("send");
+    expect(dailyStep(time(22, 30), null, true, 21 * 60 + 30)).toBe("wait");
+    expect(firstDay(time(18, 29), at)).toBeNull();
+    expect(firstDay(time(18, 30), at)).toBe(TODAY);
+  });
+
+  test("each device is notified at its own time", async () => {
+    due();
+    addDevice(db, "early");
+    addDevice(db, "late");
+    db.run(`UPDATE push_device SET notify_at = ${18 * 60} WHERE endpoint LIKE '%late'`);
+    await run(NINE);
+    expect(sentTo()).toEqual(["early"]);
+    await run(at("2026-12-28T17:00:00Z")); // 18:00
+    expect(sentTo()).toEqual(["early", "late"]);
   });
 
   test("nothing before 9:00, then one notification, once", async () => {

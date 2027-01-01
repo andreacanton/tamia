@@ -265,12 +265,12 @@ test.describe("reminders order", () => {
     await page.getByRole("link", { name: "Torna a Casa" }).click();
 
     await page.goto("/#/memo");
-    const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un memo" });
+    const quickAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un promemoria" });
     for (const name of ["Ricordo A di prova", "Ricordo B di prova", "Ricordo C di prova"]) {
       await quickAdd.fill(name);
       await quickAdd.press("Enter");
       await page.getByRole("button", { name, exact: true }).click();
-      const sheet = page.getByRole("dialog", { name: new RegExp(`Memo ${name}`) });
+      const sheet = page.getByRole("dialog", { name: new RegExp(`Promemoria ${name}`) });
       // The first place added becomes the preferred one, where the reminder shows.
       await sheet.getByRole("button", { name: "Collega un luogo" }).click();
       const add = sheet.getByRole("group", { name: "Collega un luogo" });
@@ -317,7 +317,7 @@ test.describe("reminders order", () => {
     await expect.poll(() => serverField(page, "Ricordo A di prova", "homeOrder")).toEqual(expect.any(Number));
     await reloadSynced(page);
     await expect(modeChips.getByRole("button", { name: "Store R di prova" })).toHaveAttribute("aria-pressed", "true");
-    const storeReminders = page.getByRole("region", { name: /Memo/ });
+    const storeReminders = page.getByRole("region", { name: /Promemoria/ });
     await expect.poll(() => storeReminders.locator("li .item-main").allTextContents()).toEqual(moved);
     await expect(storeReminders.getByRole("button", { name: /^Trascina / })).toHaveCount(0);
   });

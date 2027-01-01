@@ -16,7 +16,7 @@ const nameKey = (typed: string) => normalizeText(parseEntry(typed).name);
 export function itemForPantry(store: Store, name: string): string {
   const typed = name.trim();
   const same = [...store.getState().domain.items.values()].find((i) => normalizeText(i.name) === nameKey(typed));
-  if (same?.state === "reminder") throw new DomainError("C'è già un memo con questo nome.");
+  if (same?.state === "reminder") throw new DomainError("C'è già un promemoria con questo nome.");
   if (same) return same.id;
   const events = store.dispatch({ type: "add", text: typed, as: "needed" });
   const itemId = events[0]!.entityId;

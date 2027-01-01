@@ -9,11 +9,18 @@ const ENDPOINT = "https://push.invalid/e2e-device";
 const KEY = "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8";
 
 /** Fakes the browser's permission and push manager, and records the calls to the push API. */
-async function fakePush(page: Page, permission: "default" | "denied") {
+async function fakePush(page: Page, permission: "default" | "denied", times: string[] = []) {
   const calls: string[] = [];
   await page.route("**/api/push/**", async (route) => {
     const request = route.request();
-    calls.push(`${request.method()} ${new URL(request.url()).pathname}`);
+    const path = new URL(request.url()).pathname;
+    // The time of the notification is kept apart, so that the other tests need not know of it.
+    if (path.endsWith("/time")) {
+      if (request.method() === "GET") return route.fulfill({ json: { time: times.at(-1) ?? "09:00" } });
+      times.push((request.postDataJSON() as { time: string }).time);
+      return route.fulfill({ status: 204 });
+    }
+    calls.push(`${request.method()} ${path}`);
     if (request.method() === "GET") await route.fulfill({ json: { key: KEY } });
     else await route.fulfill({ status: 204 });
   });
@@ -49,7 +56,7 @@ async function fakePush(page: Page, permission: "default" | "denied") {
   return calls;
 }
 
-const toggle = (page: Page) => page.getByRole("switch", { name: "Notifica alle 9:00" });
+const toggle = (page: Page) => page.getByRole("switch", { name: "Notifica giornaliera" });
 const POST = "POST /api/push/subscription";
 const DELETE = "DELETE /api/push/subscription";
 
@@ -74,6 +81,22 @@ test("the switch turns the notification of this device on and off", async ({ pag
   await toggle(page).click();
   await expect(toggle(page)).not.toBeChecked();
   expect(calls).toEqual([DELETE]);
+});
+
+test("the time of the notification shows once it is on, and is sent to the server", async ({ page }) => {
+  const times: string[] = [];
+  await fakePush(page, "default", times);
+  await page.goto("/#/memo");
+  const time = page.getByLabel("A che ora");
+  await expect(time).toHaveCount(0);
+  await toggle(page).click();
+  await expect(time).toHaveValue("09:00");
+  await time.fill("18:30");
+  await expect.poll(() => times).toEqual(["18:30"]);
+  await page.reload();
+  await expect(time).toHaveValue("18:30");
+  await toggle(page).click();
+  await expect(time).toHaveCount(0);
 });
 
 test("with the permission denied the switch is off and says how to get it back", async ({ page }) => {
@@ -148,7 +171,7 @@ test.describe("opened from the notification with a place detected", () => {
       const synced = page.waitForResponse(/\/api\/events/);
       await page.goto("/#/memo");
       await synced;
-      const title = page.getByRole("heading", { name: "Memo", exact: true });
+      const title = page.getByRole("heading", { name: "Promemoria", exact: true });
       const offers = page.getByTestId("gps-switch-toast").or(page.getByTestId("mode-suggestion"));
       await expect(title).toBeVisible();
       await expect(offers).toHaveCount(0);
@@ -177,7 +200,7 @@ test("the worker asks for the pantry screen and for Home", async ({ page }) => {
       (screen) => navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "OPEN_SCREEN", screen } })),
       screen,
     );
-  await expect(page.getByRole("heading", { name: "Memo", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Promemoria", exact: true })).toBeVisible();
 
   await ask("pantry");
   await expect(page).toHaveURL(/#\/dispensa$/);

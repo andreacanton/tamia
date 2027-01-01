@@ -103,6 +103,32 @@ export function createPush(env: PushEnv) {
       });
     },
 
+    /** The time of this device's notification, "HH:MM"; null when there is none to read. */
+    async time(): Promise<string | null> {
+      try {
+        const current = await (await env.pushManager())?.getSubscription();
+        if (!current) return null;
+        const answer = await call(`/api/push/time?endpoint=${encodeURIComponent(current.endpoint)}`);
+        const { time } = (await answer.json()) as { time?: unknown };
+        return typeof time === "string" ? time : null;
+      } catch {
+        return null;
+      }
+    },
+
+    /** Rejects when the server could not be told. */
+    setTime(time: string): Promise<void> {
+      return queued(async () => {
+        const current = await (await env.pushManager())?.getSubscription();
+        if (!current) throw new Error("no subscription");
+        await call("/api/push/time", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ endpoint: current.endpoint, time }),
+        });
+      });
+    },
+
     disable(): Promise<PushState> {
       return queued<PushState>(async () => {
         const current = await (await env.pushManager())?.getSubscription();

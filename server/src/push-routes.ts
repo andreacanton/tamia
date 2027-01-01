@@ -2,9 +2,9 @@ import type { Database } from "bun:sqlite";
 import { Hono } from "hono";
 import type { User } from "./db/users.ts";
 import { firstDay } from "./push/daily.ts";
-import { removeOwnDevice, saveDevice, vapidKeys } from "./push/devices.ts";
+import { ownNotifyAt, removeOwnDevice, saveDevice, setOwnNotifyAt, vapidKeys } from "./push/devices.ts";
 import { parseSubscription } from "./push/subscription.ts";
-import { localTime } from "./push/time.ts";
+import { formatClock, localTime, parseClock } from "./push/time.ts";
 
 export interface PushOptions {
   /** Zone of the daily notification. */
@@ -22,6 +22,23 @@ export function pushRoutes(db: Database, { timeZone, now = Date.now }: PushOptio
     const subscription = await parseSubscription(await c.req.json().catch(() => null));
     if (!subscription) return c.json({ error: "invalid subscription" }, 400);
     saveDevice(db, c.get("user").id, subscription, firstDay(localTime(now(), timeZone)));
+    return c.body(null, 204);
+  });
+
+  // The time of the notification of the calling device, "HH:MM" in the zone of the server.
+  app.get("/push/time", (c) => {
+    const notifyAt = ownNotifyAt(db, c.get("user").id, c.req.query("endpoint") ?? "");
+    return notifyAt === null ? c.json({ error: "unknown device" }, 404) : c.json({ time: formatClock(notifyAt) });
+  });
+
+  app.put("/push/time", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { endpoint?: unknown; time?: unknown } | null;
+    const notifyAt = parseClock(body?.time);
+    if (typeof body?.endpoint !== "string" || notifyAt === null) return c.json({ error: "endpoint and time are required" }, 400);
+    const at = localTime(now(), timeZone);
+    if (!setOwnNotifyAt(db, c.get("user").id, body.endpoint, notifyAt, { day: at.day, minutes: at.hour * 60 + at.minute })) {
+      return c.json({ error: "unknown device" }, 404);
+    }
     return c.body(null, 204);
   });
 

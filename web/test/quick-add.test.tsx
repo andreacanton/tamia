@@ -92,7 +92,7 @@ describe("QuickAddPopover", () => {
     expect(fullText).toContain("Già in lista");
     expect(fullText).toContain("Mercato Sud · 3,20 €/kg");
     expect(fullText).toContain("Nessun prezzo salvato");
-    expect(fullText).toContain("Da comprare · PaneMemo · Pane");
+    expect(fullText).toContain("Da comprare · PanePromemoria · Pane");
 
     const firstItemBtn = nodes.find((n) => n.type === "button" && n.props.class === "popover-item");
     expect(firstItemBtn).toBeDefined();
@@ -184,7 +184,7 @@ describe("submitQuickAdd and reactivateQuickAddItem", () => {
     const item = () => [...store.getState().domain.items.values()][0]!;
     const before = item();
     const offers: string[] = [];
-    expect(submitQuickAdd(store, "filtri", "needed", (label) => void offers.push(label))).toBe("C'è già un memo con questo nome.");
+    expect(submitQuickAdd(store, "filtri", "needed", (label) => void offers.push(label))).toBe("C'è già un promemoria con questo nome.");
     expect(item()).toEqual(before);
     expect(offers).toEqual([]);
     submitQuickAdd(store, "Latte", "needed");
@@ -242,13 +242,13 @@ describe("quick add of a memo", () => {
       onCreate: () => {},
     });
     expect(textContent(tree)).toContain(
-      "Memo · Pulire i filtriogni 3 mesi, la prima volta il 28 mar 2027Da comprare · Pulire i filtri ogni 3 mesi",
+      "Promemoria · Pulire i filtriogni 3 mesi, la prima volta il 28 mar 2027Da comprare · Pulire i filtri ogni 3 mesi",
     );
   });
 
   test("the toast of a memo", () => {
-    expect(memoAddedLabel({ name: "Filtri", dueOn: "2027-03-28" }, "2027-01-01")).toBe("Memo: Filtri · la prima volta il 28 mar");
-    expect(memoAddedLabel({ name: "Orlo", dueOn: null }, "2027-01-01")).toBe("Memo: Orlo");
+    expect(memoAddedLabel({ name: "Filtri", dueOn: "2027-03-28" }, "2027-01-01")).toBe("Promemoria: Filtri · la prima volta il 28 mar");
+    expect(memoAddedLabel({ name: "Orlo", dueOn: null }, "2027-01-01")).toBe("Promemoria: Orlo");
   });
 
   test("submit offers the undo of a memo, and nothing for an item to buy or an unchanged memo", async () => {
@@ -259,7 +259,7 @@ describe("quick add of a memo", () => {
     expect(submitQuickAdd(store, "Latte", "needed", offer)).toBeNull();
     expect(submitQuickAdd(store, "Orlo", "reminder", offer)).toBeNull();
     expect(submitQuickAdd(store, "Orlo", "reminder", offer)).toBeNull();
-    expect(offers.map((o) => o.label)).toEqual(["Memo: Orlo"]);
+    expect(offers.map((o) => o.label)).toEqual(["Promemoria: Orlo"]);
     store.undo(offers[0]!.events);
     expect(Object.fromEntries([...store.getState().domain.items.values()].map((i) => [i.name, i.state]))).toEqual({ Latte: "needed", Orlo: "catalog" });
   });

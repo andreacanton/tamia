@@ -122,11 +122,11 @@ test.describe("inside the radius", () => {
 
     for (const [name, place] of [["Ricordo G di prova", "Store G di prova"], ["Ricordo H di prova", "Store H di prova"]] as [string, string][]) {
       await page.goto("/#/memo");
-      const memoAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un memo" });
+      const memoAdd = page.getByRole("textbox", { name: "Aggiungi o cerca un promemoria" });
       await memoAdd.fill(name);
       await memoAdd.press("Enter");
       await page.getByRole("button", { name, exact: true }).click();
-      sheet = page.getByRole("dialog", { name: new RegExp(`Memo ${name}`) });
+      sheet = page.getByRole("dialog", { name: new RegExp(`Promemoria ${name}`) });
       await sheet.getByRole("button", { name: "Collega un luogo" }).click();
       const add = sheet.getByRole("group", { name: "Collega un luogo" });
       await add.locator('select[name="new-place"]').selectOption({ label: place });
@@ -155,7 +155,7 @@ test.describe("inside the radius", () => {
     await expect(watch).not.toContainText("Sotto soglia");
     await expect(watch.locator("li .item-main").filter({ hasText: /^(Aceto|Olio) di prova$/ })).toHaveText(["Aceto di prova", "Olio di prova"]);
     await expect(watch.getByRole("listitem").filter({ hasText: "Aceto di prova" })).toContainText("+ prezzo");
-    const reminders = page.getByRole("region", { name: /Memo/ });
+    const reminders = page.getByRole("region", { name: /Promemoria/ });
     await expect(reminders.getByText("Ricordo G di prova")).toBeVisible();
     await expect(reminders.getByText("Ricordo H di prova")).toBeHidden();
 

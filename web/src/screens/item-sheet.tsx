@@ -33,7 +33,7 @@ import {
 
 const SEGMENT_LABELS: Partial<Record<ItemState, string>> = {
   needed: "Da comprare",
-  reminder: "Memo",
+  reminder: "Promemoria",
   catalog: "Catalogo",
 };
 /** Watchlist is not a segment: it is the "Da tenere d'occhio" checkbox of a thing to buy. */
@@ -215,7 +215,7 @@ export function ItemSheet({ store, item, onClose, onSaved, onDeleted }: ItemShee
         class={`sheet bottom-sheet item-detail-sheet is-${isMemo ? "memo" : "article"}`}
         role="dialog"
         aria-modal="true"
-        aria-label={`${isMemo ? "Memo" : "Articolo"} ${item.name}`}
+        aria-label={`${isMemo ? "Promemoria" : "Articolo"} ${item.name}`}
         onClick={(e) => e.stopPropagation()}
         {...sheetDrag(onClose)}
       >

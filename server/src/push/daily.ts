@@ -1,4 +1,4 @@
-// The daily notification: at 9:00 local time, one to each device when a dated memo is to do
+// The daily notification: at the time of each device (9:00 until changed), one to each device when a dated memo is to do
 // or something in the pantry is to consume.
 
 import type { Database } from "bun:sqlite";
@@ -9,9 +9,10 @@ import { claimDay, deleteDevice, pendingDevices, vapidKeys, type Device } from "
 import { pushEndpoint } from "./subscription.ts";
 import { localTime, type LocalTime } from "./time.ts";
 
-export const NOTIFY_HOUR = 9;
-/** A server that was off at 9:00 catches up only before this hour. */
-export const LAST_HOUR = 21;
+/** Minutes after midnight: 9:00, until a device asks for another time. */
+export const NOTIFY_AT = 9 * 60;
+/** A server that was off at the time catches up only before 21:00, or an hour after a later time. */
+export const LAST_AT = 21 * 60;
 
 const TICK_MS = 60_000;
 /** A phone that stays off all day does not get the notification the day after. */
@@ -27,14 +28,18 @@ const BOTH = "Da ricordare e da consumare";
 const NAMES = 3;
 const MAX_NAME = 80;
 
-/** The day a device subscribing now counts as dealt with: after 9:00 it starts from the next day. */
-export const firstDay = ({ day, hour }: LocalTime): string | null => (hour >= NOTIFY_HOUR ? day : null);
+const minutesOf = ({ hour, minute }: LocalTime) => hour * 60 + minute;
+
+/** The day a device subscribing now counts as dealt with: after its time it starts from the next day. */
+export const firstDay = (time: LocalTime, notifyAt = NOTIFY_AT): string | null => (minutesOf(time) >= notifyAt ? time.day : null);
 
 export type Step = "wait" | "send" | "skip";
 
 /** What to do now with a device: `skip` marks the day as done without sending. */
-export function dailyStep({ day, hour }: LocalTime, lastNotifiedOn: string | null, hasDue: boolean): Step {
-  if (hour < NOTIFY_HOUR || hour >= LAST_HOUR) return "wait";
+export function dailyStep(time: LocalTime, lastNotifiedOn: string | null, hasDue: boolean, notifyAt = NOTIFY_AT): Step {
+  const { day } = time;
+  const minutes = minutesOf(time);
+  if (minutes < notifyAt || minutes >= Math.max(LAST_AT, notifyAt + 60)) return "wait";
   if (lastNotifiedOn !== null && lastNotifiedOn >= day) return "wait";
   return hasDue ? "send" : "skip";
 }
@@ -159,8 +164,7 @@ export async function runDaily(options: DailyOptions): Promise<void> {
   const deps = withDefaults(options);
   const { db } = deps;
   const time = localTime(deps.now(), deps.timeZone);
-  if (dailyStep(time, null, true) === "wait") return;
-  const devices = pendingDevices(db, time.day);
+  const devices = pendingDevices(db, time.day).filter((device) => dailyStep(time, null, true, device.notifyAt) !== "wait");
   if (devices.length === 0) return;
   const content = dailyPayload(dueNames(allEvents(db), time.day));
   const message = content ? { payload: new TextEncoder().encode(JSON.stringify(content)), keys: await vapidKeys(db) } : null;

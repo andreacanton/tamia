@@ -136,9 +136,13 @@ export function chooseKind(schedule: ScheduleDraft, kind: ScheduleKind, today: s
   return kind === "once" ? { ...next, dueOn: today, followsEvery: false } : { ...next, dueOn: proposedDay(next, today), followsEvery: true };
 }
 
-/** The "Si ripete" switch: on proposes a date when there is none; off goes back to the date alone, or to none. */
+/**
+ * The "Si ripete" switch: on proposes a date when there is none; off goes back to the date alone, or to none.
+ * A date the switch proposed and nobody wrote goes with it, so on and off again leaves nothing behind.
+ */
 export function setRepeats(schedule: ScheduleDraft, repeats: boolean, today: string): ScheduleDraft {
   if (repeats) return chooseKind(schedule, "repeat", today);
+  if (schedule.followsEvery) return { ...schedule, kind: "none", dueOn: "", followsEvery: false };
   return { ...schedule, kind: schedule.dueOn === "" ? "none" : "once" };
 }
 

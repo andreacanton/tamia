@@ -176,8 +176,11 @@ describe("schedule fields", () => {
     expect(changeSchedule({ ...empty, kind: "once", dueOn: "2026-03-01" }, { dueOn: "" }, today).kind).toBe("none");
     const repeating = setRepeats(empty, true, today);
     expect(changeSchedule(repeating, { dueOn: "" }, today).kind).toBe("repeat");
-    expect(setRepeats({ ...repeating, dueOn: "2026-03-01" }, false, today)).toMatchObject({ kind: "once", dueOn: "2026-03-01" });
+    expect(setRepeats({ ...repeating, dueOn: "2026-03-01", followsEvery: false }, false, today)).toMatchObject({ kind: "once", dueOn: "2026-03-01" });
     expect(setRepeats({ ...repeating, dueOn: "" }, false, today).kind).toBe("none");
+    // On and off again leaves nothing: the proposed date goes, a written one stays.
+    expect(setRepeats(repeating, false, today)).toEqual(empty);
+    expect(setRepeats(changeSchedule(repeating, { dueOn: "2026-03-01" }, today), false, today)).toMatchObject({ kind: "once", dueOn: "2026-03-01" });
   });
 
   test("a once schedule asks for the day first, then the notice", () => {

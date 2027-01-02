@@ -70,22 +70,23 @@ test("a memo every 3 months keeps its schedule, and Senza data removes it", asyn
   await expect(sheet.getByLabel("Prossima volta")).toHaveValue(day());
   await expect(sheet.getByLabel("Avvisa")).toHaveValue("7");
 
-  await sheet.getByLabel("Prossima volta").fill("");
+  await sheet.getByRole("button", { name: "Togli la data" }).click();
+  await expect(sheet.getByLabel("Prossima volta")).toHaveValue("");
   await repeats(sheet).uncheck();
   await save(page);
   await reopen(page, "Filtro trimestrale");
   await expect(repeats(sheet)).not.toBeChecked();
-  await expect(sheet.getByLabel("Data (facoltativa)")).toHaveValue("");
+  await expect(sheet.getByLabel("Data")).toHaveValue("");
 });
 
 test("a memo to do once keeps its date and notice", async ({ page }) => {
   const sheet = await newMemo(page, "Tagliando una volta");
-  await sheet.getByLabel("Data (facoltativa)", { exact: true }).fill(day(2));
+  await sheet.getByLabel("Data", { exact: true }).fill(day(2));
   await sheet.getByLabel("Avvisa").selectOption({ label: "3 giorni prima" });
   await save(page);
   await reopen(page, "Tagliando una volta");
   await expect(repeats(sheet)).not.toBeChecked();
-  await expect(sheet.getByLabel("Data (facoltativa)", { exact: true })).toHaveValue(day(2));
+  await expect(sheet.getByLabel("Data", { exact: true })).toHaveValue(day(2));
   await expect(sheet.getByLabel("Avvisa")).toHaveValue("3");
 });
 
@@ -112,7 +113,7 @@ test("checking a repeating memo due today takes it off Home; Annulla brings it b
 async function newDatedMemo(page: Page, name: string, kind: "Una volta" | "Si ripete", dueOn: string, notice?: string) {
   const sheet = await newMemo(page, name);
   if (kind === "Si ripete") await repeats(sheet).check();
-  await sheet.getByLabel(kind === "Una volta" ? "Data (facoltativa)" : "Prossima volta", { exact: true }).fill(dueOn);
+  await sheet.getByLabel(kind === "Una volta" ? "Data" : "Prossima volta", { exact: true }).fill(dueOn);
   if (notice) await sheet.getByLabel("Avvisa").selectOption({ label: notice });
   await save(page);
   await expect(sheet).toBeHidden();
@@ -135,7 +136,7 @@ test("an upcoming memo is counted on Home and listed on the Memo screen, where i
 
   await byName(coming(page), "Bollo in arrivo").click();
   const sheet = page.getByRole("dialog", { name: "Promemoria Bollo in arrivo" });
-  await sheet.getByLabel("Data (facoltativa)", { exact: true }).fill(day(-2));
+  await sheet.getByLabel("Data", { exact: true }).fill(day(-2));
   await save(page);
   await expect(due(page).getByRole("listitem").filter({ hasText: "Bollo in arrivo" })).toContainText("Da 2 giorni");
   await expect(byName(coming(page), "Bollo in arrivo")).toHaveCount(0);

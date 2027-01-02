@@ -1,5 +1,6 @@
 /** @jsxImportSource preact */
 import { MAX_EVERY, MAX_TEXT, REPEAT_UNITS, type RepeatFrom, type RepeatUnit } from "@tamia/domain";
+import { CloseIcon } from "./icons.tsx";
 import { formatAgo, formatDay, localDay, REPEAT_UNIT_NAMES } from "../format.ts";
 import {
   changeSchedule,
@@ -47,11 +48,21 @@ export function ScheduleFields({ name, onName, schedule, storedNotice, doneOn, o
   const change = (patch: Parameters<typeof changeSchedule>[1]) => onChange(changeSchedule(schedule, patch, today));
   const one = parseEvery(every) === 1;
 
+  // The label is beside the row, not around it, so the button is not part of the field's name.
   const date = (
-    <label class="sheet-field">
-      <span class="sheet-field-label">{kind === "repeat" ? "Prossima volta" : "Data (facoltativa)"}</span>
-      <input name="due-on" type="date" value={schedule.dueOn} onInput={(e) => change({ dueOn: e.currentTarget.value })} />
-    </label>
+    <div class="sheet-field">
+      <label class="sheet-field-label" for="item-due-on">
+        {kind === "repeat" ? "Prossima volta" : "Data"}
+      </label>
+      <div class="date-clear-row">
+        <input id="item-due-on" name="due-on" type="date" value={schedule.dueOn} onInput={(e) => change({ dueOn: e.currentTarget.value })} />
+        {schedule.dueOn !== "" ? (
+          <button type="button" class="date-clear" aria-label="Togli la data" onClick={() => change({ dueOn: "" })}>
+            <CloseIcon size={16} />
+          </button>
+        ) : null}
+      </div>
+    </div>
   );
   // Label beside the select, not around it: its options would become part of the field's name.
   const notice = (

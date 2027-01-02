@@ -2986,13 +2986,11 @@ input.qty-field-input {
   color: var(--on-accent);
   font-weight: 700;
 }
-/* The schedule of a memo, above the fields every item has. */
+/* The card of a memo: title, date and repetition. */
 .schedule-fields {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--line);
 }
 .unit-segmented.unit-segmented--two {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3005,6 +3003,25 @@ input.qty-field-input {
   opacity: 0.4;
 }
 
+.date-clear-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.date-clear-row input {
+  flex: 1;
+  min-width: 0;
+}
+button.date-clear {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-secondary);
+}
 .every-field {
   display: grid;
   grid-template-columns: 5rem minmax(0, 1fr);

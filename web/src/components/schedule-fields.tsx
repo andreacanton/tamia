@@ -1,21 +1,14 @@
 /** @jsxImportSource preact */
-import { MAX_EVERY, REPEAT_UNITS, type RepeatFrom, type RepeatUnit } from "@tamia/domain";
+import { MAX_EVERY, MAX_TEXT, REPEAT_UNITS, type RepeatFrom, type RepeatUnit } from "@tamia/domain";
 import { formatAgo, formatDay, localDay, REPEAT_UNIT_NAMES } from "../format.ts";
 import {
   changeSchedule,
-  chooseKind,
   effectiveNotice,
   noticeChoices,
   parseEvery,
+  setRepeats,
   type ScheduleDraft,
-  type ScheduleKind,
 } from "../use-item-draft.ts";
-
-const KIND_CHOICES: [ScheduleKind, string][] = [
-  ["none", "Senza data"],
-  ["once", "Una volta"],
-  ["repeat", "Si ripete"],
-];
 
 const FROM_CHOICES: [RepeatFrom, string][] = [
   ["done", "Quando lo faccio"],
@@ -39,6 +32,8 @@ export const noticeLabel = (days: number): string => NOTICE_NAMES[days] ?? `${da
 
 interface ScheduleFieldsProps {
   schedule: ScheduleDraft;
+  name: string;
+  onName(next: string): void;
   /** The notice the memo had when the sheet opened. */
   storedNotice: number;
   doneOn: string | null;
@@ -46,15 +41,15 @@ interface ScheduleFieldsProps {
   today?: string;
 }
 
-/** When a memo is to do: with no date, once or repeating. It only changes the draft. */
-export function ScheduleFields({ schedule, storedNotice, doneOn, onChange, today = localDay() }: ScheduleFieldsProps) {
+/** The one card of a memo: its title, an optional date and a "Si ripete" switch. It only changes the draft. */
+export function ScheduleFields({ name, onName, schedule, storedNotice, doneOn, onChange, today = localDay() }: ScheduleFieldsProps) {
   const { kind, every, unit, from } = schedule;
   const change = (patch: Parameters<typeof changeSchedule>[1]) => onChange(changeSchedule(schedule, patch, today));
   const one = parseEvery(every) === 1;
 
-  const date = (label: string) => (
+  const date = (
     <label class="sheet-field">
-      <span class="sheet-field-label">{label}</span>
+      <span class="sheet-field-label">{kind === "repeat" ? "Prossima volta" : "Data (facoltativa)"}</span>
       <input name="due-on" type="date" value={schedule.dueOn} onInput={(e) => change({ dueOn: e.currentTarget.value })} />
     </label>
   );
@@ -76,31 +71,16 @@ export function ScheduleFields({ schedule, storedNotice, doneOn, onChange, today
 
   return (
     <div class="schedule-fields">
-      <div class="sheet-field">
-        <span class="sheet-field-label" id="item-when-label">
-          Quando
-        </span>
-        <div class="unit-segmented" role="group" aria-labelledby="item-when-label">
-          {KIND_CHOICES.map(([k, label]) => (
-            <button
-              key={k}
-              type="button"
-              aria-pressed={kind === k}
-              class={`unit-seg-btn${kind === k ? " is-active" : ""}`}
-              onClick={() => kind !== k && onChange(chooseKind(schedule, k, today))}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {kind === "once" ? (
-        <>
-          {date("Giorno")}
-          {notice}
-        </>
-      ) : null}
+      <label class="sheet-field">
+        <span class="sheet-field-label">Titolo</span>
+        <input name="name" maxLength={MAX_TEXT} autocomplete="off" value={name} onInput={(e) => onName(e.currentTarget.value)} />
+      </label>
+      {date}
+      <label class="check watch-check item-switch">
+        <input type="checkbox" checked={kind === "repeat"} onChange={(e) => onChange(setRepeats(schedule, e.currentTarget.checked, today))} />
+        Si ripete
+      </label>
+      {kind !== "none" && kind !== "repeat" ? notice : null}
 
       {kind === "repeat" ? (
         <>
@@ -146,7 +126,6 @@ export function ScheduleFields({ schedule, storedNotice, doneOn, onChange, today
             </div>
             <p class="schedule-help">{FROM_HELP[from]}</p>
           </div>
-          {date("Prossima volta")}
           {notice}
         </>
       ) : null}
